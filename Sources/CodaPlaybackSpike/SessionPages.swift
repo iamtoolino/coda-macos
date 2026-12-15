@@ -7,6 +7,7 @@ final class SessionPages<Page: Sendable> {
   private var requests: [String: (token: UUID, task: Task<Page?, Never>)] = [:]
 
   subscript(id: String) -> Page? { pages[id] }
+  var all: some Collection<Page> { pages.values }
 
   /// The remembered page, else the server's; nil when it can't be read.
   func page(_ id: String, read: @escaping @Sendable () async throws -> Page) async -> Page? {

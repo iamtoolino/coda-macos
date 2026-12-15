@@ -25,7 +25,7 @@ struct LibraryInteractionTests {
     #expect(result.map(\.id) == ["artist-1", "artist-2", "artist-3"])
   }
 
-  @Test("BP-UI-6: pages read before are there at once, each until it is forgotten")
+  @Test("pages read before are there at once, each until it is forgotten")
   func rememberedAlbumPages() async {
     let session = AppSession(loadCredentials: false)
     let first = RemoteAlbum(id: "album-1", name: "First")
@@ -39,6 +39,31 @@ struct LibraryInteractionTests {
     #expect(session.cachedAlbumMetadata(id: "album-2") == second)
     // Without a connected session an uncached album cannot be fetched.
     #expect(await session.albumMetadata(id: "album-1") == nil)
+  }
+
+  @Test("readers of one page share its request, and one forgotten while loading is not remembered")
+  func sharedPageRequests() async {
+    let pages = SessionPages<Int>()
+    let gate = AsyncStream<Void>.makeStream()
+    var reads = 0
+    var answers: [Int?] = []
+    let readers = (0..<2).map { _ in
+      Task { @MainActor in
+        answers.append(
+          await pages.page("a") {
+            await MainActor.run { reads += 1 }
+            for await _ in gate.stream { break }
+            return 7
+          })
+      }
+    }
+    while reads == 0 { await Task.yield() }
+    pages.forget("a")
+    gate.continuation.yield()
+    for reader in readers { await reader.value }
+    #expect(answers == [7, 7])
+    #expect(pages["a"] == nil)
+    #expect(reads == 1)
   }
 
   @Test("album rating updates are globally serialized")

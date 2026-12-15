@@ -33,6 +33,7 @@ is listed here, with its reason also beside the code.
 | Seek line | a `Slider` moves in steps with each time update and draws no line this thin, and a continuous fill in SwiftUI redraws every frame |
 | Play button with a menu | a system menu with a primary action draws its own grey bezel and takes neither the glass nor the accent |
 | Rating stars | SwiftUI has no rating control, and AppKit's dims unset stars, which a grey accent makes hard to tell apart |
+| Pie for an unfinished album | the system's circular gauge is a ring, and too large for a row or a cover's corner |
 | Genres that wrap | SwiftUI has no wrapping row; a small layout places the texts |
 | Backdrop drawn with Core Animation | the system has no background made from a cover, and SwiftUI would blur it again on every step of a resize |
 | Event monitor for the mouse's side buttons and the trackpad swipe | SwiftUI has no Back or Forward gesture |
@@ -72,4 +73,3 @@ is listed here, with its reason also beside the code.
   format shows only when all songs share it.
 - Previous Album and Next Album step through the artist's albums in this page's place. Back still
   leads to where the album was opened from.
-- A page read before shows at once and is read again in the background.

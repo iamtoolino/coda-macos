@@ -80,7 +80,7 @@ struct AlbumFactsTests {
     #expect(AlbumPrimaryAction(isCurrent: true, isPlaying: false, resumePoint: point) == .continueQueue)
   }
 
-  @Test("lengths round to the minute, at least one")
+  @Test("BP-UI-6: lengths round to the minute, at least one")
   func lengths() {
     #expect([0, 20, 89, 90, 3_570, 4_271].map(formatCollectionDuration) == ["", "1m", "1m", "2m", "1h 0m", "1h 11m"])
   }

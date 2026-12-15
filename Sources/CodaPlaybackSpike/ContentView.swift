@@ -362,6 +362,8 @@ private struct RouteContentView: View {
         PlaylistDetailView(playlistID: id)
       }
     }
+    // Another page in the same place, as with Next Album, starts with state of its own.
+    .id(route)
     .modifier(LibraryPageFrame(page: route))
   }
 }

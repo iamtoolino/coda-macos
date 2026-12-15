@@ -60,7 +60,7 @@ enum AlbumFacts {
     let album = page.album
     let played = LibraryRangeLabel.parseDate(album.played).map { sentenceCased(relative($0, now: now, calendar: calendar)) }
     let added = LibraryRangeLabel.parseDate(album.created).map { monthAndYear($0, style: "MMM yyyy", calendar: calendar) }
-    let labels = (album.recordLabels ?? []).compactMap(\.name.nonEmpty).joined(separator: ", ")
+    let labels = (album.recordLabels ?? []).compactMap { $0.name?.nonEmpty }.joined(separator: ", ")
     return [("Last Played", played), ("Added", added), ("Label", labels.nonEmpty), ("Format", format(page.songs))]
       .compactMap { label, value in value.map { Fact(label: label, value: $0) } }
   }
@@ -121,6 +121,8 @@ struct AlbumResumePoint: Equatable {
   let index: Int
   let songID: String
   let changed: Date?
+  /// The share of the album before the song.
+  let progress: Double
 
   /// Nil when the album no longer has the song.
   init?(_ item: AlbumResumeItem, in page: AlbumPage) {
@@ -128,6 +130,7 @@ struct AlbumResumePoint: Equatable {
     self.index = index
     songID = item.resumeSongID
     changed = LibraryRangeLabel.parseDate(item.changed)
+    progress = Double(index) / Double(page.songs.count)
   }
 }
 

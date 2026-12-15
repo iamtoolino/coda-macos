@@ -51,10 +51,6 @@ primitives.
   A failed album lookup or missing resume target does not start track 1 or delete the marker.
   The marker is omitted if its target is missing from the loaded album.
 
-Prototype verification: click a Continue card and confirm normal album navigation, check the
-marker on its saved track (also on a later disc), and exercise Resume and Append from there.
-Check albums without progress have no marker.
-
 ## BP-AR-2 Completion mutation path
 
 Do not call `getBookmarks` when a track completes.

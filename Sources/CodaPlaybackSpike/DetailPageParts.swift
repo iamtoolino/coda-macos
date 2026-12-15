@@ -21,6 +21,7 @@ struct DetailPageFrame<Cover: View, Header: View, Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {
+    // Measured: the cover's size follows the page's width and height, which no stack or grid can express.
     GeometryReader { geometry in
       let layout = DetailPageLayout(size: geometry.size)
       HStack(alignment: .top, spacing: layout.margin) {
@@ -66,6 +67,7 @@ struct DetailPageTitle: View {
 struct PlayMenuButton<MenuItems: View>: View {
   @Environment(ThemeModel.self) private var theme
   let title: String
+  let symbol: String
   let help: String
   let action: () -> Void
   @ViewBuilder let menu: MenuItems
@@ -77,7 +79,7 @@ struct PlayMenuButton<MenuItems: View>: View {
     HStack(spacing: 0) {
       Button(action: action) {
         HStack(spacing: 8) {
-          Image(systemName: title == "Pause" ? "pause.fill" : "play.fill")
+          Image(systemName: symbol)
             .font(.system(size: 11))
             .foregroundStyle(theme.page.fill)
             .fadesWithTheme(theme.page)
@@ -258,7 +260,8 @@ struct TagFlow: Layout {
   }
 }
 
-/// How far into an album its saved song is: a wedge of a circle.
+/// How far into an album its saved song is: a wedge of a circle. The system's circular gauge is a ring, and far larger
+/// (BP-UI-3).
 struct ProgressPie: View {
   let progress: Double
   let size: CGFloat

@@ -43,7 +43,9 @@ struct AlbumDetailView: View {
     .navigationTitle(album?.name ?? "Album")
     .focusedSceneValue(
       \.albumPage,
-      AlbumPageActions(previousAlbum: step(by: -1), nextAlbum: step(by: 1), upALevel: upALevel(from: album)))
+      // The pages beneath are alive too, and only the one on show may answer the menu.
+      navigation.path.last == .album(albumID)
+        ? AlbumPageActions(previousAlbum: step(by: -1), nextAlbum: step(by: 1), upALevel: upALevel(from: album)) : nil)
     .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction(perform: refresh))
     .task(id: albumID) { await load() }
   }
@@ -69,7 +71,7 @@ struct AlbumDetailView: View {
   private func primaryControls(_ page: AlbumPage?) -> some View {
     let action = AlbumPrimaryAction(
       isCurrent: isCurrent, isPlaying: player.isPlaying, resumePoint: page.flatMap(resumePoint(in:)))
-    PlayMenuButton(title: action.title, help: help(for: action)) {
+    PlayMenuButton(title: action.title, symbol: action == .pause ? "pause.fill" : "play.fill", help: help(for: action)) {
       switch action {
       case .play: play(page, from: 0)
       case .resume(let point): play(page, from: point.index, continues: true)
@@ -162,24 +164,20 @@ struct AlbumDetailView: View {
   }
 
   private func load() async {
-    guard let request = session.sessionRequestContext() else { return }
     errorMessage = nil
     if let known = session.cachedAlbumPage(id: albumID) {
       page = known
       if let artist = known.album.artistCredit.artists.first {
         artistAlbums = session.cachedArtistPage(id: artist.id)?.albums ?? artistAlbums
       }
-      await showTheme(of: known.album)
     }
+    if let album = session.openedAlbum(id: albumID) { await showTheme(of: album) }
     do {
-      let loaded = try await request.client.album(id: albumID)
-      guard !Task.isCancelled, session.isCurrent(request) else { return }
+      guard let loaded = try await session.readAlbumPage(id: albumID) else { return }
       if page != loaded { page = loaded }
-      session.rememberAlbumPage(loaded)
       await showTheme(of: loaded.album)
       await loadNeighbours(of: loaded.album)
     } catch {
-      guard !Task.isCancelled, session.isCurrent(request) else { return }
       errorMessage = error.localizedDescription
     }
   }
@@ -288,7 +286,8 @@ private struct AlbumSongList: View {
     .scrollContentBackground(.hidden)
     .environment(\.defaultMinListRowHeight, AlbumSongRow.height)
     .contentMargins(.bottom, pageFootMargin, for: .scrollContent)
-    // The sidebar style insets its rows; the numbers start under the title.
+    // The sidebar style has the system's rounded selection and no separators, and insets its rows: the numbers start
+    // under the title.
     .padding(.leading, -14)
     .contextMenu(forSelectionType: String.self) { ids in
       menu(for: songs(ids))
@@ -320,8 +319,7 @@ private struct AlbumSongList: View {
       namesArtist: page.album.isCompilation == true,
       isSelected: selection.contains(song.id),
       isPlaying: player.currentEntry?.sourceID == song.id ? player.isPlaying : nil,
-      savedPlace: song.id == resumePoint?.songID
-        ? Double(resumePoint?.index ?? 0) / Double(page.songs.count) : nil
+      savedPlace: song.id == resumePoint?.songID ? resumePoint?.progress : nil
     )
     .notesPointer(pointer, song.id)
     .accessibilityAction(named: "Play") { play(song.id) }
@@ -411,7 +409,11 @@ private struct AlbumSongRow: View {
     .frame(height: Self.height)
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("\(song.title), \(song.artistName), \(spokenDuration(song.duration ?? 0))")
+    .accessibilityLabel(
+      [
+        song.track.map { "Song \($0)" }, song.title, namesArtist ? song.artistName : nil,
+        spokenDuration(song.duration ?? 0),
+      ].compactMap { $0 }.joined(separator: ", "))
     .accessibilityValue(isPlaying.map { $0 ? "Playing" : "Paused" } ?? (savedPlace == nil ? "" : "Saved place"))
   }
 }

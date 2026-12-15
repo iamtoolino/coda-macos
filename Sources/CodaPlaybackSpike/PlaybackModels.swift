@@ -284,7 +284,7 @@ struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
     ArtistCredit(name: artistName, artists: artists ?? [], legacyArtistID: artistId)
   }
   var artworkID: String { coverArt ?? id }
-  var genreNames: [String] { genres?.compactMap(\.name.nonEmpty) ?? genre.flatMap(\.nonEmpty).map { [$0] } ?? [] }
+  var genreNames: [String] { genres?.compactMap { $0.name?.nonEmpty } ?? genre.flatMap(\.nonEmpty).map { [$0] } ?? [] }
 
   var releaseYear: Int? {
     originalReleaseDate?.year ?? releaseDate?.year ?? year
@@ -301,7 +301,7 @@ struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
 
 /// A genre or a record label.
 struct RemoteName: Decodable, Hashable, Sendable {
-  let name: String
+  let name: String?
 }
 
 struct RemoteDiscTitle: Decodable, Hashable, Sendable {
