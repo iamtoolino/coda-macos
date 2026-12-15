@@ -97,16 +97,6 @@ struct AlbumResumePlaybackTests {
       == .delete(anchorSongID: "first"))
   }
 
-  @Test("Resume drag intent round-trips independently of ordinary song drags")
-  func continuationDrag() throws {
-    let resume = LibraryQueueDragItem.songs(["final"], albumContinuationID: "A")
-    let decoded = try JSONDecoder().decode(LibraryQueueDragItem.self, from: JSONEncoder().encode(resume))
-    #expect(decoded.albumContinuationID == "A")
-    let ordinary = try JSONDecoder().decode(LibraryQueueDragItem.self,
-      from: Data(#"{"kind":"songs","id":"final","songIDs":["final"]}"#.utf8))
-    #expect(ordinary.albumContinuationID == nil)
-  }
-
   private func entry(_ id: String, album: String? = "A") -> QueueEntry {
     QueueEntry(sourceID: id, url: URL(string: "https://example.test/\(id)")!,
                title: id, albumID: album)

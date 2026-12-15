@@ -28,6 +28,7 @@ The queue is a system list; the system draws selection, the insertion line and t
   sections, their actions and lengths stay separate.
 - Double-click, or Return with one song selected, plays. A double-click on a header does nothing.
 - A drop goes before the next song that isn't being dragged.
+- Songs dragged from a list arrive in that list's order, whichever was grabbed.
 - The current song moves to the middle when the column appears, when another queue takes its place and
   with Go to Current Song, never on a song change.
 

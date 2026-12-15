@@ -12,12 +12,20 @@ enum ArtworkPurpose: Int, CaseIterable, Sendable {
   /// Covers in rows, and the one a cover's colours and backdrop are made from.
   case small = 192
   case standard = 472
+  /// A detail page's cover.
+  case hero = 960
   case nowPlaying = 1_440
 }
 
 struct PreparedQueueSongs: Sendable {
   let songs: [RemoteSong]
   let canonicalArtworkIDsBySongID: [String: String]
+}
+
+/// A rating or favourite the server refused; the album shows its old one again.
+struct AlbumUpdateFailure: Equatable {
+  let title: String
+  let message: String
 }
 
 struct SessionRequestContext: Sendable {
@@ -35,15 +43,17 @@ final class AppSession: ObservableObject {
   @Published private(set) var handledPlayQueueIdentity: String?
   @Published private var albumRatingOverrides: [String: Int] = [:]
   @Published private(set) var isUpdatingAlbumRating = false
-  @Published private(set) var albumRatingErrorMessage: String?
+  @Published private var albumFavouriteOverrides: [String: Bool] = [:]
+  @Published private(set) var albumUpdateFailure: AlbumUpdateFailure?
   @Published private(set) var isSigningOut = false
   /// Counts playlists saved from the queue, so Home reads its Playlists again after each (REQ-QUEUE-1).
   @Published private(set) var savedPlaylistCount = 0
 
   private var artworkURLs: [String: URL] = [:]
-  private var albumMetadataCache: [String: RemoteAlbum] = [:]
-  private var albumMetadataRequests: [String: (token: UUID, task: Task<RemoteAlbum?, Never>)] =
-    [:]
+  private let albumPages = SessionPages<AlbumPage>()
+  private let artistPages = SessionPages<ArtistPage>()
+  /// Albums as a list showed them when they were opened, for a page's first frame.
+  private var openedAlbums: [String: RemoteAlbum] = [:]
   private var automaticConnectionTask: Task<Void, Never>?
   /// Whether Coda keeps asking an unreachable server until it answers (REQ-SRV-5).
   @Published private(set) var isRetryingConnection = false
@@ -259,11 +269,12 @@ final class AppSession: ObservableObject {
     ArtworkImageCache.shared.resetMemory()
     activeSessionID = nil
     connectionAttemptID = attemptID
-    clearAlbumMetadata()
+    forgetPages()
     handledPlayQueueIdentity = nil
     albumRatingOverrides.removeAll()
+    albumFavouriteOverrides.removeAll()
     isUpdatingAlbumRating = false
-    albumRatingErrorMessage = nil
+    albumUpdateFailure = nil
     ratingUpdateSessionID = nil
     if !preservingExistingClient {
       client = nil
@@ -282,10 +293,10 @@ final class AppSession: ObservableObject {
     activeSessionID = nil
     connectionAttemptID = nil
     serverDetails = nil
-    clearAlbumMetadata()
+    forgetPages()
     self.configuration = configuration
     isUpdatingAlbumRating = false
-    albumRatingErrorMessage = nil
+    albumUpdateFailure = nil
     ratingUpdateSessionID = nil
     connectionState = .failed(error.localizedDescription)
     stopRetryingConnection()
@@ -358,11 +369,12 @@ final class AppSession: ObservableObject {
     serverDetails = nil
     handledPlayQueueIdentity = nil
     albumRatingOverrides.removeAll()
+    albumFavouriteOverrides.removeAll()
     isUpdatingAlbumRating = false
-    albumRatingErrorMessage = nil
+    albumUpdateFailure = nil
     ratingUpdateSessionID = nil
     artworkURLs.removeAll()
-    clearAlbumMetadata()
+    forgetPages()
     connectionState = state
   }
 
@@ -397,7 +409,7 @@ final class AppSession: ObservableObject {
     defer { finishAlbumRatingUpdate(for: request) }
 
     let previousRating = self.rating(forAlbumID: albumID, fallback: fallback)
-    albumRatingErrorMessage = nil
+    albumUpdateFailure = nil
     rememberRating(rating, forAlbumID: albumID)
 
     do {
@@ -406,7 +418,26 @@ final class AppSession: ObservableObject {
     } catch {
       guard isCurrent(request) else { return }
       rememberRating(previousRating, forAlbumID: albumID)
-      albumRatingErrorMessage = error.localizedDescription
+      albumUpdateFailure = AlbumUpdateFailure(
+        title: "Could Not Update Rating", message: error.localizedDescription)
+    }
+  }
+
+  func isFavourite(_ album: RemoteAlbum) -> Bool {
+    albumFavouriteOverrides[album.id] ?? (album.starred?.nonEmpty != nil)
+  }
+
+  func setFavourite(_ isFavourite: Bool, album: RemoteAlbum) async {
+    guard let request = sessionRequestContext() else { return }
+    let previous = self.isFavourite(album)
+    albumFavouriteOverrides[album.id] = isFavourite
+    do {
+      try await request.client.setFavourite(albumID: album.id, isFavourite: isFavourite)
+    } catch {
+      guard isCurrent(request) else { return }
+      albumFavouriteOverrides[album.id] = previous
+      albumUpdateFailure = AlbumUpdateFailure(
+        title: "Could Not Update Favourite", message: error.localizedDescription)
     }
   }
 
@@ -414,8 +445,8 @@ final class AppSession: ObservableObject {
     savedPlaylistCount += 1
   }
 
-  func dismissAlbumRatingError() {
-    albumRatingErrorMessage = nil
+  func dismissAlbumUpdateFailure() {
+    albumUpdateFailure = nil
   }
 
   func beginAlbumRatingUpdate() -> Bool {
@@ -443,40 +474,36 @@ final class AppSession: ObservableObject {
     handledPlayQueueIdentity = queue.handoffIdentity
   }
 
-  /// Album summaries for optional context such as queue headers, Now Playing and playlist groups.
-  /// Results are shared for the current session and concurrent requests share one fetch.
-  func albumMetadata(id albumID: String) async -> RemoteAlbum? {
-    if let album = albumMetadataCache[albumID] { return album }
-    if let pending = albumMetadataRequests[albumID] { return await pending.task.value }
-    guard let request = sessionRequestContext() else { return nil }
-    let token = UUID()
-    let task = Task { try? await request.client.album(id: albumID).album }
-    albumMetadataRequests[albumID] = (token, task)
-    let album = await task.value
-    // A refresh or session change while loading discards the request without caching it.
-    if albumMetadataRequests[albumID]?.token == token {
-      albumMetadataRequests[albumID] = nil
-      if let album { albumMetadataCache[albumID] = album }
-    }
-    return isCurrent(request) ? album : nil
+  /// An album with its songs, read once per session however many views ask: queue headers, Now Playing, playlists and
+  /// the albums around an opened one.
+  func albumPage(id albumID: String) async -> AlbumPage? {
+    guard let request = sessionRequestContext() else { return albumPages[albumID] }
+    let page = await albumPages.page(albumID) { try await request.client.album(id: albumID) }
+    return isCurrent(request) ? page : nil
   }
 
-  func cachedAlbumMetadata(id albumID: String) -> RemoteAlbum? {
-    albumMetadataCache[albumID]
+  func albumMetadata(id albumID: String) async -> RemoteAlbum? { await albumPage(id: albumID)?.album }
+
+  func artistPage(id artistID: String) async -> ArtistPage? {
+    guard let request = sessionRequestContext() else { return artistPages[artistID] }
+    let page = await artistPages.page(artistID) { try await request.client.artist(id: artistID) }
+    return isCurrent(request) ? page : nil
   }
 
-  func rememberAlbumMetadata(_ album: RemoteAlbum) {
-    albumMetadataCache[album.id] = album
-  }
+  func cachedAlbumPage(id albumID: String) -> AlbumPage? { albumPages[albumID] }
+  func cachedArtistPage(id artistID: String) -> ArtistPage? { artistPages[artistID] }
+  func cachedAlbumMetadata(id albumID: String) -> RemoteAlbum? { albumPages[albumID]?.album }
+  func openedAlbum(id albumID: String) -> RemoteAlbum? { cachedAlbumMetadata(id: albumID) ?? openedAlbums[albumID] }
 
-  func invalidateAlbumMetadata(id albumID: String) {
-    albumMetadataCache[albumID] = nil
-    albumMetadataRequests[albumID] = nil
-  }
+  func rememberAlbumPage(_ page: AlbumPage) { albumPages.remember(page, id: page.album.id) }
+  func noteOpenedAlbum(_ album: RemoteAlbum) { openedAlbums[album.id] = album }
+  func forgetAlbumPage(id albumID: String) { albumPages.forget(albumID) }
+  func forgetArtistPage(id artistID: String) { artistPages.forget(artistID) }
 
-  private func clearAlbumMetadata() {
-    albumMetadataCache.removeAll()
-    albumMetadataRequests.removeAll()
+  private func forgetPages() {
+    albumPages.forgetAll()
+    artistPages.forgetAll()
+    openedAlbums.removeAll()
   }
 
   func refreshArtwork(id: String?) async {
@@ -606,6 +633,20 @@ final class AppSession: ObservableObject {
     }
   }
 
+  /// After the current song; with none, or with none after it, at the end.
+  func playNext(songs: [RemoteSong], canonicalAlbumArtworkID: String? = nil, in player: PlayerController) {
+    do {
+      let entries = try queueEntries(for: songs, canonicalAlbumArtworkID: canonicalAlbumArtworkID)
+      if let next = player.nextEntry {
+        player.insert(entries, before: next.id)
+      } else {
+        player.enqueue(entries)
+      }
+    } catch {
+      player.report(error: error)
+    }
+  }
+
   func append(libraryItems: [LibraryQueueDragItem], to player: PlayerController) async {
     await insert(libraryItems: libraryItems, before: nil, into: player)
   }
@@ -619,9 +660,7 @@ final class AppSession: ObservableObject {
     do {
       var songs: [RemoteSong] = []
       var canonicalArtworkIDsBySongID: [String: String] = [:]
-      var continuationIDs: [String?] = []
       for item in libraryItems {
-        let previousCount = songs.count
         switch item.kind {
         case .album:
           let page = try await client.album(id: item.id)
@@ -669,20 +708,13 @@ final class AppSession: ObservableObject {
             in: &canonicalArtworkIDsBySongID
           )
         }
-        continuationIDs.append(contentsOf: repeatElement(
-          item.kind == .songs ? item.albumContinuationID : nil,
-          count: songs.count - previousCount
-        ))
         guard isCurrentSession(sessionID) else { return }
       }
       guard isCurrentSession(sessionID) else { return }
-      var entries = try queueEntries(
+      let entries = try queueEntries(
         for: songs,
         canonicalAlbumArtworkIDsBySongID: canonicalArtworkIDsBySongID
       )
-      for index in entries.indices {
-        entries[index].albumContinuationID = continuationIDs[index]
-      }
       player.insert(entries, before: entryID)
     } catch {
       guard isCurrentSession(sessionID) else { return }

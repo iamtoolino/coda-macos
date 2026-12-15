@@ -78,15 +78,16 @@ struct ContentView: View {
         .environmentObject(playlistSaver)
     }
     .alert(
-      "Could Not Update Rating",
+      session.albumUpdateFailure?.title ?? "",
       isPresented: Binding(
-        get: { session.albumRatingErrorMessage != nil },
-        set: { if !$0 { session.dismissAlbumRatingError() } }
-      )
-    ) {
-      Button("OK", role: .cancel) { session.dismissAlbumRatingError() }
-    } message: {
-      Text(session.albumRatingErrorMessage ?? "The server rejected the rating.")
+        get: { session.albumUpdateFailure != nil },
+        set: { if !$0 { session.dismissAlbumUpdateFailure() } }
+      ),
+      presenting: session.albumUpdateFailure
+    ) { _ in
+      Button("OK", role: .cancel) { session.dismissAlbumUpdateFailure() }
+    } message: { failure in
+      Text(failure.message)
     }
     .onAppear {
       session.startAutomaticConnection()
@@ -611,13 +612,20 @@ func spokenDuration(_ seconds: Int) -> String {
   Duration.seconds(max(0, seconds)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
 }
 
+/// "38m", "1h 11m": rounded to the minute, at least "1m"; empty for no length.
 func formatCollectionDuration(_ seconds: Int) -> String {
   guard seconds > 0 else { return "" }
-  let hours = seconds / 3_600
-  let minutes = (seconds % 3_600) / 60
-  if hours > 0 { return "\(hours)h \(minutes)m" }
-  return "\(minutes)m"
+  let minutes = roundedMinutes(seconds)
+  return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(minutes % 60)m"
 }
+
+/// The same length for VoiceOver, in words.
+func spokenCollectionDuration(_ seconds: Int) -> String {
+  guard seconds > 0 else { return "" }
+  return Duration.seconds(roundedMinutes(seconds) * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+}
+
+private func roundedMinutes(_ seconds: Int) -> Int { max(1, (seconds + 30) / 60) }
 
 /// "1 album", "3 albums".
 func countLabel(_ count: Int, _ singular: String, plural: String? = nil) -> String {

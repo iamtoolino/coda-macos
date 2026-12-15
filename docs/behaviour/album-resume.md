@@ -9,7 +9,7 @@ primitives.
 
 - Album progress is recorded only for an album-listening occurrence: the shared album-sequence
   resolver found a same-album neighbour when playback started, or the entry came from an explicit
-  Resume Play, Append, or remaining-tracks drag action for that album. Playlist origin alone does
+  Resume or Append action for that album. Playlist origin alone does
   not disqualify an album run. A complete album need not be present, and track numbers need not
   be consecutive. Disc boundaries do not split an album.
 - Completing a qualifying non-final canonical track records the next canonical track. Completing
@@ -17,7 +17,7 @@ primitives.
   creates nor advances nor deletes album progress, including when a marker already exists.
 - Capture eligibility with the playback occurrence. Later queue edits must not retroactively
   change it. A paused item that has never started can still adopt edited queue context.
-- Explicit Resume intent handles a final remaining singleton, including Append and drag. It is
+- Explicit Resume intent handles a final remaining singleton, including Append. It is
   a local queue hint validated against the entry's album ID, not a new bookmark field or a
   ReplayGain override. Reordering retains the hint; standard server queue handoff and saved
   playlists do not carry it. A restored singleton without explicit intent is conservatively
@@ -30,21 +30,19 @@ primitives.
 - A card initially shows only artwork, album title, and album artist. Resume-track text and
   remaining runtime are intentionally deferred.
 - Include the currently playing or paused album in Continue Listening; cards only navigate.
-- Hide the Resume header and remaining-track highlight in album detail when that album is
-  the current playback entry, including while paused. Merely queued albums retain the treatment.
-  This only changes presentation; the saved bookmark remains intact.
+- Album detail offers no resume and marks no saved song while that album is the current playback
+  entry, including while paused. Merely queued albums keep both. This only changes presentation;
+  the saved bookmark remains intact.
 - Clicking a Continue card opens ordinary album detail without changing playback or the queue.
-  Album detail highlights the saved track and all remaining tracks as one continuous group,
-  including intervening disc headings. A Resume header uses the same Play and Append icons as
-  the album header, with explicit tooltips and accessibility labels. The group is also visible
-  when the album is opened elsewhere.
-  Play replaces the queue with the entire album in canonical order and starts at the saved track,
-  keeping earlier tracks available for backward navigation. Append adds only the saved track
-  and remaining tracks. Append preserves existing playback and stays
-  paused if the queue was empty. Neither action automatically opens NPS or leaves album detail.
-  The existing album-header buttons still operate on the entire album.
-  Dragging the Resume label inserts all remaining tracks at the chosen queue position.
-  The saved marker is not movable; dragging, Play, and Append do not edit the bookmark.
+  Album detail marks the saved song with a small pie in its number's place, and the page's Play
+  button becomes Resume with the song's place in the album and when the album was left. The same
+  shows when the album is opened elsewhere.
+  Resume replaces the queue with the entire album in canonical order and starts at the saved track,
+  keeping earlier tracks available for backward navigation. Append, "Add Remaining Songs to Queue"
+  in the button's menu, adds only the saved track and remaining tracks. Append preserves existing
+  playback and stays paused if the queue was empty. Neither action automatically opens NPS or
+  leaves album detail. The menu's other items still operate on the entire album.
+  Resume and Append do not edit the bookmark.
   Receiving bookmark updates alone never navigates to Home or dismisses NPS.
 - Ordinary album Play still starts track 1. Saved-queue handoff and all other playback/navigation
   behavior remain unchanged.
@@ -54,9 +52,8 @@ primitives.
   The marker is omitted if its target is missing from the loaded album.
 
 Prototype verification: click a Continue card and confirm normal album navigation, check the
-marker above its saved track (including disc boundaries), and exercise Play and Append from
-that boundary. Check albums without progress have no marker, and inspect the row at minimum
-and wider window sizes. The same inline row can be used on Android without changing its header.
+marker on its saved track (also on a later disc), and exercise Resume and Append from there.
+Check albums without progress have no marker.
 
 ## BP-AR-2 Completion mutation path
 
@@ -126,8 +123,8 @@ client and are replaced by the next authoritative refresh.
 
 `AlbumResumeCoordinator` owns session refresh, completion mutation serialization, opportunistic
 Home-state updates, and fresh-snapshot housekeeping. `HomeView` renders the shelf, opens album
-detail, and exposes explicit refresh. Album detail owns the continuation controls and hides their
-treatment for the current album. The player publishes natural completion events; views do not
+detail, and exposes explicit refresh. Album detail owns the Resume button and the saved song's mark, and
+hides both for the current album. The player publishes natural completion events; views do not
 infer completion from progress. The event includes the frozen `AlbumSequenceResolver` context;
 the coordinator owns the decision about whether that context permits bookmark mutation.
 

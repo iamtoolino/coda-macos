@@ -73,6 +73,23 @@ struct LibraryNavigationTests {
     #expect(navigation.rootToken != search)
   }
 
+  @Test("BP-UI-6: the artist's next album takes this one's place and arrives from its side")
+  func neighbouringAlbum() {
+    let clock = TestClock()
+    let navigation = LibraryNavigation(clock: { clock.now })
+    navigation.open(artist)
+    navigation.open(album)
+    clock.advance(.seconds(1))
+    navigation.replaceAlbum(with: "album-2", direction: -1)
+    #expect(navigation.path == [artist, .album("album-2")])
+    #expect(navigation.lastStep?.kind == .neighbour(direction: -1))
+    #expect(navigation.lastStep?.arrival(reduceMotion: false)?.offset == -24)
+    navigation.back()
+    #expect(navigation.path == [artist])
+    navigation.replaceAlbum(with: "album-3", direction: 1)
+    #expect(navigation.path == [artist])
+  }
+
   @Test("REQ-PLAT-2: a pop by the stack itself counts as Back")
   func stackPop() {
     let navigation = LibraryNavigation()

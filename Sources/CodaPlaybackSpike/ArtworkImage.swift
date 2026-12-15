@@ -55,6 +55,8 @@ struct CoverPicture: View {
 /// so a cover never blanks or flickers (REQ-UI-4).
 struct ArtworkImage: View {
   let url: URL?
+  /// The same cover in another size, shown while `url` loads if it is in memory.
+  var interimURL: URL?
   var cornerRadius: CGFloat?
   @ObservedObject private var cache = ArtworkImageCache.shared
   @State private var shown: Shown?
@@ -74,7 +76,7 @@ struct ArtworkImage: View {
     let request = Request(url: url, cacheGeneration: cache.generation)
     let isMissing = url == nil || missing == request
     CoverPicture(
-      image: isMissing ? nil : url.flatMap(cache.cachedImage(for:)) ?? shown?.image,
+      image: isMissing ? nil : url.flatMap(cache.cachedImage(for:)) ?? shown?.image ?? interimURL.flatMap(cache.cachedImage(for:)),
       isMissing: isMissing,
       cornerRadius: cornerRadius
     )

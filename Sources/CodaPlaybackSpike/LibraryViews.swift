@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Between a page's end and the playback capsule.
-private let pageFootMargin: CGFloat = 16
+let pageFootMargin: CGFloat = 16
 private let trackHighlightHorizontalInset: CGFloat = 12
 
 private struct HomeData {
@@ -1115,7 +1115,7 @@ private struct ArtistCodaHero: View {
   }
 }
 
-private extension View {
+extension View {
   func artistDragSource(_ artistID: String) -> some View {
     draggable(QueueDropItem.library(.artist(artistID)))
       .dragConfiguration(.codaInternal())
@@ -1124,348 +1124,6 @@ private extension View {
   func albumDragSource(_ albumID: String) -> some View {
     draggable(QueueDropItem.library(.album(albumID)))
       .dragConfiguration(.codaInternal())
-  }
-}
-
-struct AlbumDetailView: View {
-  @EnvironmentObject private var albumResume: AlbumResumeCoordinator
-  @EnvironmentObject private var session: AppSession
-  @Environment(LibraryNavigation.self) private var navigation
-  @EnvironmentObject private var player: PlayerController
-  @Environment(ThemeModel.self) private var theme
-  let albumID: String
-
-  @State private var page: AlbumPage?
-  @State private var errorMessage: String?
-  @State private var ratingHighlightTrigger = 0
-  @State private var selectedSongIDs: [String] = []
-  @State private var selectionAnchorSongID: String?
-  @FocusState private var trackListHasFocus: Bool
-
-  var body: some View {
-    Group {
-      if let page {
-        let remainingIDs = remainingSongIDs(in: page)
-        GeometryReader { geometry in
-          ScrollView {
-            ZStack(alignment: .topLeading) {
-              Color.clear
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: geometry.size.height)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                  clearTrackSelection()
-                  trackListHasFocus = true
-                }
-
-              LazyVStack(alignment: .leading, spacing: 0) {
-                albumDetailHeader(page: page, availableWidth: geometry.size.width)
-                ForEach(page.discSections) { section in
-                  if page.showsDiscHeadings {
-                    DiscSectionHeading(
-                      number: section.number,
-                      subtitle: section.subtitle,
-                      durationSeconds: section.durationSeconds
-                    )
-                    .padding(.horizontal, 22)
-                    .frame(maxWidth: 840, alignment: .leading)
-                    .padding(.top, section.number == page.discSections.first?.number ? 12 : 18)
-                    .padding(.bottom, 5)
-                    .draggable(
-                      QueueDropItem.library(
-                        .albumDisc(
-                          page.album.id,
-                          discNumber: section.number
-                        )
-                      )
-                    ) {
-                      LibraryDragPreview(
-                        title: "\(page.album.name) Disc \(section.number)",
-                        detail: formatDuration(section.durationSeconds)
-                      )
-                    }
-                    .dragConfiguration(.codaInternal())
-                    .contextMenu {
-                      Button("Add Disc to Queue", systemImage: "text.badge.plus") {
-                        session.append(
-                          songs: section.songs,
-                          canonicalAlbumArtworkID: page.album.artworkID,
-                          to: player
-                        )
-                      }
-                    }
-                    .help("Drag Disc \(section.number) to the queue")
-                    .background {
-                      if let firstSong = section.songs.first,
-                        remainingIDs.contains(firstSong.id), firstSong.id != resumeSongID {
-                        continuationBackground()
-                      }
-                    }
-                  }
-
-                  ForEach(section.songs) { song in
-                    if song.id == resumeSongID {
-                      continueMarker(song: song, page: page)
-                    }
-                    SongRow(
-                      song: song,
-                      isPlaying: player.currentEntry?.sourceID == song.id,
-                      playbackActive: player.isPlaying,
-                      isCompilation: page.album.isCompilation == true,
-                      horizontalPadding: 22,
-                      isSelected: selectedSongIDs.contains(song.id),
-                      roundsSelectionBottom: remainingIDs.contains(song.id)
-                        && song.id == page.songs.last?.id,
-                      dragSongIDs: selectedSongIDs.contains(song.id)
-                        ? selectedSongIDs : [song.id],
-                      canonicalAlbumArtworkID: page.album.artworkID,
-                      selectionAction: { modifiers in
-                        selectTrack(song.id, in: page, modifiers: modifiers)
-                        trackListHasFocus = true
-                      }
-                    ) {
-                      play(song, from: page)
-                    }
-                    .frame(maxWidth: 840, alignment: .leading)
-                    .background {
-                      if remainingIDs.contains(song.id) {
-                        continuationBackground(isEnd: song.id == page.songs.last?.id)
-                      }
-                    }
-                  }
-                }
-              }
-              .padding(.bottom, 22)
-              .padding(.bottom, pageFootMargin)
-            }
-            .background(NativeScrollIndicators())
-          }
-        }
-      } else if let errorMessage {
-        LibraryErrorView(title: "Could Not Load Album", message: errorMessage) {
-          Task { await load() }
-        }
-      } else {
-        LibraryLoadingView(label: "Loading Album…")
-      }
-    }
-    .focusable()
-    .focused($trackListHasFocus)
-    .focusEffectDisabled()
-    .onKeyPress(.return) {
-      guard let page,
-        selectedSongIDs.count == 1,
-        let selectedSongID = selectedSongIDs.first,
-        let song = page.songs.first(where: { $0.id == selectedSongID })
-      else { return .ignored }
-      play(song, from: page)
-      return .handled
-    }
-    .onExitCommand { clearTrackSelection() }
-    .navigationTitle(page?.album.name ?? "Album")
-    .focusedSceneValue(\.albumPage, AlbumPageActions(upALevel: upALevel))
-    .focusedSceneValue(
-      \.codaRefreshAction,
-      CodaRefreshAction {
-        let artworkID = page?.album.artworkID ?? albumID
-        session.invalidateAlbumMetadata(id: albumID)
-        Task {
-          await session.refreshArtwork(id: artworkID)
-          await load()
-        }
-      }
-    )
-    .task(id: albumID) {
-      clearTrackSelection()
-      await load()
-    }
-  }
-
-  private var upALevel: (@MainActor () -> Void)? {
-    guard let artistID = page?.album.artistCredit.artists.first?.id else { return nil }
-    return { navigation.open(.artist(artistID)) }
-  }
-
-  private var resumeSongID: String? {
-    // The current album already has playback controls, including while paused.
-    guard player.currentEntry?.albumID != albumID else { return nil }
-    return albumResume.items.first { $0.album.id == albumID }?.resumeSongID
-  }
-
-  private func remainingSongIDs(in page: AlbumPage) -> Set<String> {
-    guard let index = page.songs.firstIndex(where: { $0.id == resumeSongID }) else { return [] }
-    return Set(page.songs[index...].map(\.id))
-  }
-
-  private func continuationBackground(isStart: Bool = false, isEnd: Bool = false) -> some View {
-    UnevenRoundedRectangle(
-      topLeadingRadius: isStart ? 8 : 0,
-      bottomLeadingRadius: isEnd ? 8 : 0,
-      bottomTrailingRadius: isEnd ? 8 : 0,
-      topTrailingRadius: isStart ? 8 : 0
-    )
-    .fill(theme.page.fill.opacity(0.10))
-    .padding(.horizontal, trackHighlightHorizontalInset)
-    .allowsHitTesting(false)
-  }
-
-  private func continueMarker(song: RemoteSong, page: AlbumPage) -> some View {
-    let remainingIDs = page.songs.drop(while: { $0.id != song.id }).map(\.id)
-    return HStack(spacing: 8) {
-      Label("RESUME", systemImage: "bookmark.fill")
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(theme.page.text)
-        .frame(minHeight: 30)
-        .contentShape(Rectangle())
-        .draggable(
-          QueueDropItem.library(
-            .songs(remainingIDs, canonicalAlbumArtworkID: page.album.artworkID,
-                   albumContinuationID: page.album.id)
-          )
-        ) {
-          LibraryDragPreview(
-            title: page.album.name,
-            detail: countLabel(remainingIDs.count, "remaining track")
-          )
-        }
-        .dragConfiguration(.codaInternal())
-        .help("Drag remaining tracks from \(song.title) to the queue")
-      Spacer()
-      Button {
-        continueAlbum(from: song, page: page, appending: false)
-      } label: {
-        PlayAlbumQueueIcon()
-          .frame(width: 18, height: 18)
-          .frame(width: 34, height: 30)
-          .contentShape(Rectangle())
-      }
-      .help("Play album from \(song.title)")
-      .accessibilityLabel("Resume album playback")
-      Button {
-        continueAlbum(from: song, page: page, appending: true)
-      } label: {
-        Image(systemName: "text.badge.plus")
-          .frame(width: 34, height: 30)
-          .contentShape(Rectangle())
-      }
-      .help("Append remaining tracks from \(song.title)")
-      .accessibilityLabel("Append remaining tracks")
-    }
-    .buttonStyle(.plain)
-    .foregroundStyle(.secondary)
-    .padding(.horizontal, 22)
-    .padding(.top, 5)
-    .frame(maxWidth: 840, alignment: .leading)
-    .background(continuationBackground(isStart: true))
-  }
-
-  private func continueAlbum(from song: RemoteSong, page: AlbumPage, appending: Bool) {
-    guard let index = page.songs.firstIndex(where: { $0.id == song.id }) else { return }
-    if appending {
-      session.append(
-        songs: Array(page.songs[index...]),
-        canonicalAlbumArtworkID: page.album.artworkID,
-        albumContinuationID: page.album.id,
-        to: player
-      )
-    } else {
-      session.play(
-        songs: page.songs,
-        startAt: index,
-        canonicalAlbumArtworkID: page.album.artworkID,
-        albumContinuationID: page.album.id,
-        with: player
-      )
-    }
-  }
-
-  private func selectTrack(
-    _ songID: String,
-    in page: AlbumPage,
-    modifiers: TrackSelectionModifiers
-  ) {
-    let selection = updatedQueueSelection(
-      current: selectedSongIDs,
-      anchorIDs: selectionAnchorSongID.map { [$0] } ?? [],
-      clickedIDs: [songID],
-      ordered: page.songs.map(\.id),
-      modifiers: modifiers
-    )
-    selectedSongIDs = selection.ids
-    selectionAnchorSongID = selection.anchorIDs.first
-  }
-
-  private func clearTrackSelection() {
-    selectedSongIDs = []
-    selectionAnchorSongID = nil
-  }
-
-  private func albumDetailHeader(page: AlbumPage, availableWidth: CGFloat) -> some View {
-    let albumArtworkID = page.album.artworkID
-    let artworkURL = session.artworkURL(id: albumArtworkID)
-    return AlbumMockupHero(
-      availableWidth: availableWidth,
-      artworkURL: artworkURL,
-      title: page.album.name,
-      artistCredit: page.album.artistCredit,
-      metadata: albumMetadata(page),
-      rating: session.rating(for: page.album),
-      ratingIsUpdating: session.isUpdatingAlbumRating,
-      ratingHighlightTrigger: ratingHighlightTrigger,
-      ratingAction: { rating in
-        ratingHighlightTrigger &+= 1
-        Task {
-          await session.updateAlbumRating(
-            rating,
-            forAlbumID: page.album.id,
-            fallback: page.album.userRating
-          )
-        }
-      },
-      artistAction: { navigation.open(.artist($0)) },
-      playAction: {
-        session.play(
-          songs: page.songs,
-          canonicalAlbumArtworkID: albumArtworkID,
-          with: player
-        )
-      },
-      queueAction: {
-        session.append(
-          songs: page.songs,
-          canonicalAlbumArtworkID: albumArtworkID,
-          to: player
-        )
-      },
-      queueDragItem: .album(page.album.id)
-    )
-  }
-
-  private func play(_ song: RemoteSong, from page: AlbumPage) {
-    let index = page.songs.firstIndex(where: { $0.id == song.id }) ?? 0
-    session.play(
-      songs: page.songs,
-      startAt: index,
-      canonicalAlbumArtworkID: page.album.artworkID,
-      with: player
-    )
-  }
-
-  @MainActor
-  private func load() async {
-    guard let client = session.client else { return }
-    let sessionID = session.activeSessionID
-    errorMessage = nil
-    do {
-      let loadedPage = try await client.album(id: albumID)
-      page = loadedPage
-      if let sessionID, session.isCurrentSession(sessionID) {
-        session.rememberAlbumMetadata(loadedPage.album)
-      }
-      await theme.showAlbumPage(albumID: albumID, cover: session.cover(id: loadedPage.album.artworkID))
-    } catch {
-      errorMessage = error.localizedDescription
-    }
   }
 }
 
@@ -1873,6 +1531,7 @@ private struct AlbumCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Button {
+        session.noteOpenedAlbum(album)
         navigation.open(.album(album.id))
       } label: {
         VStack(alignment: .leading, spacing: 6) {
@@ -2334,7 +1993,7 @@ private struct PlaylistAlbumHeader: View {
   }
 }
 
-private struct LibraryLoadingView: View {
+struct LibraryLoadingView: View {
   let label: String
   @State private var showsIndicator = false
 
@@ -2361,7 +2020,7 @@ private struct LibraryLoadingView: View {
   }
 }
 
-private struct LibraryErrorView: View {
+struct LibraryErrorView: View {
   let title: String
   let message: String
   let retry: () -> Void
@@ -2407,14 +2066,6 @@ func recentArtistEntries(
     }
   }
   return result
-}
-
-private func albumMetadata(_ page: AlbumPage) -> String {
-  let year = page.album.releaseYear.map(String.init)
-  let tracks = countLabel(page.songs.count, "track")
-  let duration = formatCollectionDuration(
-    page.album.duration ?? page.songs.compactMap(\.duration).reduce(0, +))
-  return [year, tracks, duration.nonEmpty].compactMap { $0 }.joined(separator: " · ")
 }
 
 extension Collection {

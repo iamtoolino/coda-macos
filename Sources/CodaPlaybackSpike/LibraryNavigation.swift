@@ -67,6 +67,8 @@ struct PageStep: Equatable {
     /// Another root, from the right (1, later in the toolbar's order) or the left (−1); 0 for the shown root starting
     /// over (Search again), which only fades.
     case section(direction: Int)
+    /// The artist's next album (1) or the one before (−1), in this page's place.
+    case neighbour(direction: Int)
     /// No arrival: a step beneath Now Playing, which does its own cross-fade.
     case silent
   }
@@ -88,7 +90,7 @@ struct PageStep: Equatable {
     case .push, .forward: (motion, direction) = (Motion.pageArrival, 1)
     case .back: (motion, direction) = (Motion.pageArrival, -1)
     case .section(let toward) where toward == 0: (motion, direction) = (Motion.sectionFade, 0)
-    case .section(let toward): (motion, direction) = (Motion.pageArrival, toward < 0 ? -1 : 1)
+    case .section(let toward), .neighbour(let toward): (motion, direction) = (Motion.pageArrival, toward < 0 ? -1 : 1)
     case .silent: return nil
     }
     return PageArrivalMotion(offset: reduceMotion ? 0 : direction * motion.travel, duration: motion.duration)
@@ -197,6 +199,16 @@ final class LibraryNavigation {
       guard path.last != route else { return }
       forwardPath.removeAll()
       path.append(route)
+    }
+  }
+
+  /// The artist's next album (1) or the one before (−1) takes the shown album's place, so ‹ still leads to where the
+  /// album was opened from.
+  func replaceAlbum(with albumID: String, direction: Int) {
+    guard case .album(let shown) = path.last, shown != albumID else { return }
+    step(.neighbour(direction: direction)) {
+      forwardPath.removeAll()
+      path[path.count - 1] = .album(albumID)
     }
   }
 

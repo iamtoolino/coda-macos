@@ -92,11 +92,6 @@ struct QueueList: View {
     } primaryAction: { ids in
       primaryAction(ids)
     }
-    .onKeyPress(.escape) {
-      guard !selectedSongs.isEmpty else { return .ignored }
-      clearSelection()
-      return .handled
-    }
     // ⌫ is the Edit menu's; a menu item has one shortcut.
     .onKeyPress(.deleteForward) {
       guard !selectedSongs.isEmpty else { return .ignored }
@@ -104,7 +99,7 @@ struct QueueList: View {
       return .handled
     }
     .passesSpaceToPlayback()
-    .onEmptyAreaClick(clearSelection)
+    .clearsSelection(isEmpty: selectedSongs.isEmpty, clearSelection)
     .focusedValue(\.queueRemoval, selectedSongs.isEmpty ? nil : QueueRemoval { remove(rows.ordered(selectedSongs)) })
   }
 
@@ -215,9 +210,7 @@ struct QueueList: View {
       player.move(entryIDs: dragged, before: target)
       return
     }
-    let library = items.compactMap { item -> LibraryQueueDragItem? in
-      if case .library(let item) = item { item } else { nil }
-    }
+    let library = libraryDropItems(items)
     // One after the other: an album that loads slowly must not end up inside the next drop.
     let previous = lastDrop
     lastDrop = Task {

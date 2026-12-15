@@ -31,6 +31,9 @@ is listed here, with its reason also beside the code.
 | Passing Space from a list to the Playback menu | a list keeps the key for finding a row by typing |
 | Playback capsule | the system has no transport bar; its buttons and volume slider are the system's |
 | Seek line | a `Slider` moves in steps with each time update and draws no line this thin, and a continuous fill in SwiftUI redraws every frame |
+| Play button with a menu | a system menu with a primary action draws its own grey bezel and takes neither the glass nor the accent |
+| Rating stars | SwiftUI has no rating control, and AppKit's dims unset stars, which a grey accent makes hard to tell apart |
+| Genres that wrap | SwiftUI has no wrapping row; a small layout places the texts |
 | Backdrop drawn with Core Animation | the system has no background made from a cover, and SwiftUI would blur it again on every step of a resize |
 | Event monitor for the mouse's side buttons and the trackpad swipe | SwiftUI has no Back or Forward gesture |
 | Event monitor for input before Now Playing opens by itself | macOS does not report idle time inside a window |
@@ -48,3 +51,25 @@ is listed here, with its reason also beside the code.
   the volume unmutes.
 - A song that can't be played is named above the controls until it is tried again. Another failure
   shows its message for a few seconds. Neither moves the page.
+
+## BP-UI-5 Menus of albums and songs
+
+- Album: Play, Play Next, Add to Queue, Favourite, Show Artist. Favourite is a switch.
+- Song: Play, Play Next, Add to Queue, Show Artist. With several songs selected the menu acts on
+  all of them; Play starts with the first.
+- Play Next puts songs after the current one. Without a current song they go to the queue's end.
+
+## BP-UI-6 Album page
+
+- The button plays the album. It reads Resume and the saved song's place when the album was left
+  unfinished (BP-AR-1), Pause while a song of the album plays, and Resume while one is paused. It
+  doesn't change its width between Play, Pause and Resume.
+- Its menu always offers Play Next and Add to Queue for the whole album, and Play from Start when
+  the button does something else.
+- A double-click or Return plays the album from that song.
+- A click on a star rates; a click on the rating's own star clears it.
+- Last played, added, label, format, edition and genres show only when the server sends them. The
+  format shows only when all songs share it.
+- Previous Album and Next Album step through the artist's albums in this page's place. Back still
+  leads to where the album was opened from.
+- A page read before shows at once and is read again in the background.

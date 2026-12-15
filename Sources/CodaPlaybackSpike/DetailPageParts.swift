@@ -1,0 +1,303 @@
+import SwiftUI
+
+/// The measures of a page with its cover at the left and a list beside it.
+struct DetailPageLayout: Equatable {
+  let margin: CGFloat
+  let coverSize: CGFloat
+
+  /// `size`: the page's, under the toolbar and above the playback capsule.
+  init(size: CGSize) {
+    margin = size.width < 640 ? 24 : 40
+    let share = 0.42 * (size.width - 2 * margin)
+    // Steps of 8, so most of a resize lays out only the text column.
+    coverSize = (min(max(min(share, size.height - 290), 210), 400) / 8).rounded(.down) * 8
+  }
+}
+
+/// The cover and its facts at the left; the header above the list beside them.
+struct DetailPageFrame<Cover: View, Header: View, Content: View>: View {
+  @ViewBuilder let cover: Cover
+  @ViewBuilder let header: Header
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    GeometryReader { geometry in
+      let layout = DetailPageLayout(size: geometry.size)
+      HStack(alignment: .top, spacing: layout.margin) {
+        VStack(alignment: .leading, spacing: 24) { cover }
+          .frame(width: layout.coverSize)
+          .padding(.leading, layout.margin)
+        VStack(alignment: .leading, spacing: 8) {
+          header
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, layout.margin)
+          content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // The scroll bar stays inside the margin.
+            .padding(.trailing, layout.margin - 16)
+        }
+      }
+    }
+  }
+}
+
+/// One line as large as it fits, from 40 down to 28, then two lines at 28.
+struct DetailPageTitle: View {
+  let text: String
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      ForEach([40, 36, 32, 28], id: \.self) { size in title(size: size).lineLimit(1) }
+      title(size: 28).lineLimit(2)
+    }
+    .accessibilityAddTraits(.isHeader)
+  }
+
+  private func title(size: CGFloat) -> some View {
+    Text(text)
+      .font(.system(size: size, weight: .bold))
+      .tracking(-0.015 * size)
+      .foregroundStyle(CodaInk.primary)
+  }
+}
+
+/// Play ▾: the button and the other ways to play in one glass capsule. Not `Menu(primaryAction:)`, which draws its own
+/// grey bezel and takes neither the glass nor the accent on its symbol (BP-UI-3).
+struct PlayMenuButton<MenuItems: View>: View {
+  @Environment(ThemeModel.self) private var theme
+  let title: String
+  let help: String
+  let action: () -> Void
+  @ViewBuilder let menu: MenuItems
+
+  /// A click turns one of these into another, so the button always has room for the widest.
+  private static var steadyTitles: [String] { ["Play", "Pause", "Resume"] }
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Button(action: action) {
+        HStack(spacing: 8) {
+          Image(systemName: title == "Pause" ? "pause.fill" : "play.fill")
+            .font(.system(size: 11))
+            .foregroundStyle(theme.page.fill)
+            .fadesWithTheme(theme.page)
+            .frame(width: 11)
+          ZStack(alignment: .leading) {
+            ForEach(Self.steadyTitles, id: \.self) { Text($0).hidden() }
+            Text(title)
+          }
+          .font(.system(size: 13, weight: .semibold))
+        }
+        .padding(.leading, 13)
+        .padding(.trailing, 12)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+      }
+      .help(help)
+      .accessibilityLabel(title)
+      Divider()
+        .frame(height: 16)
+      Menu {
+        menu
+      } label: {
+        Image(systemName: "chevron.down")
+          .font(.system(size: 10, weight: .semibold))
+          .foregroundStyle(CodaInk.secondary)
+          .padding(.leading, 8)
+          .padding(.trailing, 10)
+          .frame(maxHeight: .infinity)
+          .contentShape(Rectangle())
+      }
+      .menuStyle(.button)
+      .menuIndicator(.hidden)
+      .help("More ways to play")
+      .accessibilityLabel("More ways to play")
+    }
+    .buttonStyle(.plain)
+    // The window turns focus rings off; these two keep theirs for keyboard navigation.
+    .focusEffectDisabled(false)
+    .frame(height: 28)
+    .glassEffect(.regular.interactive(), in: .capsule)
+    .fixedSize()
+  }
+}
+
+/// Play Next and Add to Queue, the same in every menu.
+struct QueueAddItems: View {
+  let playNext: () -> Void
+  let addToQueue: () -> Void
+
+  var body: some View {
+    Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward", action: playNext)
+    Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward", action: addToQueue)
+  }
+}
+
+/// Five stars: the pointer previews, a click rates, a click on the same star clears. SwiftUI has no rating control, and
+/// `NSLevelIndicator` sets its own size and dims unset stars, which a grey accent makes hard to tell apart (BP-UI-3).
+struct RatingStars: View {
+  @Environment(ThemeModel.self) private var theme
+  let rating: Int
+  let isUpdating: Bool
+  let rate: (Int) -> Void
+  @State private var hovered: Int?
+
+  var body: some View {
+    let shown = hovered ?? rating
+    HStack(spacing: 0) {
+      ForEach(1...5, id: \.self) { star in
+        Button {
+          rate(star == rating ? 0 : star)
+        } label: {
+          Image(systemName: star <= shown ? "star.fill" : "star")
+            .foregroundStyle(star <= shown ? theme.page.fill : CodaInk.quaternary)
+            .fadesWithTheme(theme.page)
+            .padding(.horizontal, 2)
+            .contentShape(Rectangle())
+        }
+        .onHover { isInside in
+          if isInside {
+            hovered = star
+          } else if hovered == star {
+            hovered = nil
+          }
+        }
+      }
+    }
+    .font(.system(size: 14))
+    .buttonStyle(.plain)
+    .focusEffectDisabled(false)
+    .disabled(isUpdating)
+    // A disabled star may miss the pointer leaving.
+    .onChange(of: isUpdating) { if isUpdating { hovered = nil } }
+    .help(rating == 0 ? "Rate this album" : "Click the same star to clear the rating")
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Rating")
+    .accessibilityValue(rating == 0 ? "Not rated" : "\(rating) of 5 stars")
+    .accessibilityAdjustableAction { direction in
+      switch direction {
+      case .increment where rating < 5: rate(rating + 1)
+      case .decrement where rating > 0: rate(rating - 1)
+      default: break
+      }
+    }
+  }
+}
+
+/// The genres as capsules and the facts in two columns, as wide as the cover above them.
+struct FactsAndTags: View {
+  let tags: [String]
+  let facts: [AlbumFacts.Fact]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      if !tags.isEmpty {
+        TagFlow(spacing: 6) {
+          ForEach(tags, id: \.self) { tag in
+            Text(tag)
+              .foregroundStyle(CodaInk.secondary)
+              .lineLimit(1)
+              .padding(.horizontal, 9)
+              .padding(.vertical, 3)
+              .background(.white.opacity(0.06), in: .capsule)
+          }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Genres: \(tags.joined(separator: ", "))")
+      }
+      Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 0, verticalSpacing: 5) {
+        ForEach(facts, id: \.self) { fact in
+          GridRow {
+            Text(fact.label)
+              .foregroundStyle(CodaInk.tertiary)
+              .frame(width: 80, alignment: .leading)
+            Text(fact.value)
+              .foregroundStyle(CodaInk.primary)
+              .monospacedDigit()
+              .lineLimit(1)
+              .help(fact.value)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .accessibilityElement(children: .combine)
+        }
+      }
+    }
+    .font(.system(size: 12))
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// Puts its views beside each other and starts a new line when one doesn't fit; SwiftUI has no wrapping row (BP-UI-3).
+struct TagFlow: Layout {
+  let spacing: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let frames = frames(of: subviews, width: proposal.width ?? .infinity)
+    return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for (subview, frame) in zip(subviews, frames(of: subviews, width: bounds.width)) {
+      subview.place(
+        at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+    }
+  }
+
+  private func frames(of subviews: Subviews, width: CGFloat) -> [CGRect] {
+    var origin = CGPoint.zero
+    return subviews.map { subview in
+      let ideal = subview.sizeThatFits(.unspecified)
+      // One too long for a line is cut instead of running past it.
+      let size = CGSize(width: min(ideal.width, width), height: ideal.height)
+      if origin.x > 0, origin.x + size.width > width {
+        origin = CGPoint(x: 0, y: origin.y + size.height + spacing)
+      }
+      defer { origin.x += size.width + spacing }
+      return CGRect(origin: origin, size: size)
+    }
+  }
+}
+
+/// How far into an album its saved song is: a wedge of a circle.
+struct ProgressPie: View {
+  let progress: Double
+  let size: CGFloat
+
+  var body: some View {
+    ZStack {
+      Circle().opacity(0.25)
+      // A circle half the pie's size, stroked as wide as it is, fills its wedge out to the edge.
+      Circle()
+        .trim(from: 0, to: min(max(progress, 0.08), 1))
+        .stroke(lineWidth: size / 2)
+        .frame(width: size / 2, height: size / 2)
+        .rotationEffect(.degrees(-90))
+    }
+    .frame(width: size, height: size)
+  }
+}
+
+/// The album menu's items (BP-UI-5).
+struct AlbumMenuItems: View {
+  @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
+  let album: RemoteAlbum
+  let play: () -> Void
+  let playNext: () -> Void
+  let addToQueue: () -> Void
+
+  var body: some View {
+    Button("Play", systemImage: "play", action: play)
+    QueueAddItems(playNext: playNext, addToQueue: addToQueue)
+    Divider()
+    Toggle(
+      "Favourite",
+      isOn: Binding(
+        get: { session.isFavourite(album) },
+        set: { isFavourite in Task { await session.setFavourite(isFavourite, album: album) } }))
+    if let artist = album.artistCredit.artists.first {
+      Divider()
+      Button("Show Artist", systemImage: "person") { navigation.open(.artist(artist.id)) }
+    }
+  }
+}

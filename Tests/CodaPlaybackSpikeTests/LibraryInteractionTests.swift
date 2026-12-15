@@ -25,16 +25,16 @@ struct LibraryInteractionTests {
     #expect(result.map(\.id) == ["artist-1", "artist-2", "artist-3"])
   }
 
-  @Test("album metadata cache is shared and invalidated per album")
-  func albumMetadataCacheIsSharedAndInvalidatedPerAlbum() async {
+  @Test("BP-UI-6: pages read before are there at once, each until it is forgotten")
+  func rememberedAlbumPages() async {
     let session = AppSession(loadCredentials: false)
     let first = RemoteAlbum(id: "album-1", name: "First")
     let second = RemoteAlbum(id: "album-2", name: "Second")
-    session.rememberAlbumMetadata(first)
-    session.rememberAlbumMetadata(second)
+    session.rememberAlbumPage(AlbumPage(album: first, songs: []))
+    session.rememberAlbumPage(AlbumPage(album: second, songs: []))
 
     #expect(await session.albumMetadata(id: "album-1") == first)
-    session.invalidateAlbumMetadata(id: "album-1")
+    session.forgetAlbumPage(id: "album-1")
     #expect(session.cachedAlbumMetadata(id: "album-1") == nil)
     #expect(session.cachedAlbumMetadata(id: "album-2") == second)
     // Without a connected session an uncached album cannot be fetched.

@@ -354,7 +354,7 @@ struct NavidromeClient: Sendable {
       throw NavidromeError.server("The server did not return the album.")
     }
     let discSubtitles = Dictionary(
-      (detail.discTitles ?? []).map {
+      (detail.summary.discTitles ?? []).map {
         (max(1, $0.disc), $0.title.trimmingCharacters(in: .whitespacesAndNewlines))
       },
       uniquingKeysWith: { first, _ in first }
@@ -474,6 +474,11 @@ struct NavidromeClient: Sendable {
   func setRating(id: String, rating: Int) async throws {
     let request = URLRequest(url: try configuration.ratingURL(id: id, rating: rating))
     _ = try await checkedResponse(request)
+  }
+
+  func setFavourite(albumID: String, isFavourite: Bool) async throws {
+    _ = try await checkedResponse(
+      endpoint: isFavourite ? "star" : "unstar", parameters: [URLQueryItem(name: "albumId", value: albumID)])
   }
 
   func scrobble(
@@ -678,46 +683,16 @@ private struct ArtistDetailResponse: Decodable {
   }
 }
 
+/// An album's own fields with its songs beside them.
 private struct AlbumDetailResponse: Decodable {
-  let id: String
-  let name: String
-  var artist: String?
-  var displayArtist: String?
-  var artists: [RemoteArtistReference]?
-  var isCompilation: Bool?
-  var artistId: String?
-  var coverArt: String?
-  var songCount: Int?
-  var duration: Int?
-  var created: String?
-  var year: Int?
-  var originalReleaseDate: ItemDate?
-  var releaseDate: ItemDate?
-  var playCount: Int?
-  var userRating: Int?
-  var discTitles: [RemoteDiscTitle]?
-  var song: [RemoteSong]?
+  let summary: RemoteAlbum
+  let song: [RemoteSong]?
 
-  var summary: RemoteAlbum {
-    RemoteAlbum(
-      id: id,
-      name: name,
-      artist: artist,
-      displayArtist: displayArtist,
-      artists: artists,
-      isCompilation: isCompilation,
-      artistId: artistId,
-      coverArt: coverArt,
-      songCount: songCount,
-      duration: duration,
-      created: created,
-      year: year,
-      originalReleaseDate: originalReleaseDate,
-      releaseDate: releaseDate,
-      playCount: playCount,
-      userRating: userRating,
-      discTitles: discTitles
-    )
+  private enum CodingKeys: CodingKey { case song }
+
+  init(from decoder: Decoder) throws {
+    summary = try RemoteAlbum(from: decoder)
+    song = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent([RemoteSong].self, forKey: .song)
   }
 }
 

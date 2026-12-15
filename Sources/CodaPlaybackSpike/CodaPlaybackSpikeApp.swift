@@ -112,7 +112,7 @@ let codaStatusWindowTitle = "Coda Status"
 /// The Save sheet or the rating alert covers the window: its commands wait until it is gone (REQ-PLAT-2).
 @MainActor
 private func windowIsBlocked(_ session: AppSession, _ playlistSaver: QueuePlaylistSaveCoordinator) -> Bool {
-  playlistSaver.isPresented || session.albumRatingErrorMessage != nil
+  playlistSaver.isPresented || session.albumUpdateFailure != nil
 }
 
 private struct CodaViewCommands: Commands {
@@ -166,6 +166,9 @@ private struct CodaViewCommands: Commands {
 
 /// What the Library menu asks of the album page on show.
 struct AlbumPageActions {
+  /// The artist's albums around this one; nil at either end.
+  let previousAlbum: (@MainActor () -> Void)?
+  let nextAlbum: (@MainActor () -> Void)?
   /// Opens the album's artist; nil when it has none.
   let upALevel: (@MainActor () -> Void)?
 }
@@ -204,6 +207,15 @@ private struct CodaLibraryCommands: Commands {
       }
       .keyboardShortcut(.upArrow, modifiers: [.command])
       .disabled(albumPage?.upALevel == nil || nowPlayingPresentation.isPresented || isBlocked)
+
+      // Arrows, because "[" and "]" need ⌥ on a German keyboard.
+      Button("Previous Album") { albumPage?.previousAlbum?() }
+        .keyboardShortcut(.leftArrow, modifiers: [.command, .control])
+        .disabled(albumPage?.previousAlbum == nil || nowPlayingPresentation.isPresented || isBlocked)
+
+      Button("Next Album") { albumPage?.nextAlbum?() }
+        .keyboardShortcut(.rightArrow, modifiers: [.command, .control])
+        .disabled(albumPage?.nextAlbum == nil || nowPlayingPresentation.isPresented || isBlocked)
 
       Divider()
 

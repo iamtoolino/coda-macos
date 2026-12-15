@@ -44,4 +44,14 @@ extension View {
       return .handled
     }
   }
+
+  /// Esc and a click below the rows clear a list's selection. With none, Esc goes on, as to Now Playing.
+  func clearsSelection(isEmpty: Bool, _ clear: @escaping @MainActor () -> Void) -> some View {
+    onKeyPress(.escape) {
+      guard !isEmpty else { return .ignored }
+      clear()
+      return .handled
+    }
+    .onEmptyAreaClick(clear)
+  }
 }

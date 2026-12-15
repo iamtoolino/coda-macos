@@ -25,7 +25,8 @@ struct LibraryQueueDragItem: Codable, Hashable, Sendable {
   var discNumber: Int? = nil
   var songIDs: [String]? = nil
   var canonicalAlbumArtworkID: String? = nil
-  var albumContinuationID: String? = nil
+  /// The song's place in the list it was dragged from.
+  var listIndex: Int? = nil
 
   static func album(_ id: String) -> Self { Self(kind: .album, id: id) }
   static func albumDisc(_ id: String, discNumber: Int) -> Self {
@@ -37,20 +38,32 @@ struct LibraryQueueDragItem: Codable, Hashable, Sendable {
   }
   static func artist(_ id: String) -> Self { Self(kind: .artist, id: id) }
   static func playlist(_ id: String) -> Self { Self(kind: .playlist, id: id) }
-  static func song(_ id: String, canonicalAlbumArtworkID: String? = nil) -> Self {
-    Self(kind: .song, id: id, canonicalAlbumArtworkID: canonicalAlbumArtworkID)
+  static func song(_ id: String, canonicalAlbumArtworkID: String? = nil, listIndex: Int? = nil) -> Self {
+    Self(kind: .song, id: id, canonicalAlbumArtworkID: canonicalAlbumArtworkID, listIndex: listIndex)
   }
   static func songs(
-    _ ids: [String], canonicalAlbumArtworkID: String? = nil, albumContinuationID: String? = nil
+    _ ids: [String], canonicalAlbumArtworkID: String? = nil
   ) -> Self {
     Self(
       kind: .songs,
       id: ids.first ?? "",
       songIDs: ids,
-      canonicalAlbumArtworkID: canonicalAlbumArtworkID,
-      albumContinuationID: albumContinuationID
+      canonicalAlbumArtworkID: canonicalAlbumArtworkID
     )
   }
+}
+
+/// What a drop from the library adds. A system list hands over a dragged selection row by row, the grabbed one first:
+/// its songs go back into the list's order, and into one item so they are read together.
+func libraryDropItems(_ items: [QueueDropItem]) -> [LibraryQueueDragItem] {
+  let library = items.compactMap { item in
+    if case .library(let item) = item { item } else { nil }
+  }
+  let rows = library.filter { $0.kind == .song && $0.listIndex != nil }
+  guard let first = rows.first, rows.count == library.count, library.count > 1 else { return library }
+  let ordered = rows.sorted { ($0.listIndex ?? 0) < ($1.listIndex ?? 0) }
+  guard rows.allSatisfy({ $0.canonicalAlbumArtworkID == first.canonicalAlbumArtworkID }) else { return ordered }
+  return [.songs(ordered.map(\.id), canonicalAlbumArtworkID: first.canonicalAlbumArtworkID)]
 }
 
 enum QueueDropItem: Codable, Hashable, Sendable, Transferable {
@@ -254,7 +267,14 @@ struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
   var userRating: Int? = nil
   var discTitles: [RemoteDiscTitle]? = nil
   var genre: String? = nil
-  /// When the album was last played (OpenSubsonic), for the Recently Played range label.
+  var genres: [RemoteName]? = nil
+  /// The edition's name, such as "Deluxe Edition" (OpenSubsonic).
+  var version: String? = nil
+  var recordLabels: [RemoteName]? = nil
+  var releaseTypes: [String]? = nil
+  /// When the album was marked as a favourite.
+  var starred: String? = nil
+  /// When the album was last played (OpenSubsonic).
   var played: String? = nil
   /// The server's sort name (OpenSubsonic), for the Title sort's range label.
   var sortName: String? = nil
@@ -264,6 +284,7 @@ struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
     ArtistCredit(name: artistName, artists: artists ?? [], legacyArtistID: artistId)
   }
   var artworkID: String { coverArt ?? id }
+  var genreNames: [String] { genres?.compactMap(\.name.nonEmpty) ?? genre.flatMap(\.nonEmpty).map { [$0] } ?? [] }
 
   var releaseYear: Int? {
     originalReleaseDate?.year ?? releaseDate?.year ?? year
@@ -276,6 +297,11 @@ struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
       originalReleaseDate?.day ?? releaseDate?.day ?? 32
     )
   }
+}
+
+/// A genre or a record label.
+struct RemoteName: Decodable, Hashable, Sendable {
+  let name: String
 }
 
 struct RemoteDiscTitle: Decodable, Hashable, Sendable {
