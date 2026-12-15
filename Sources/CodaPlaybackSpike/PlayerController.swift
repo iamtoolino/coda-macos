@@ -636,6 +636,8 @@ final class PlayerController: ObservableObject {
       playbackOccurrenceID = UUID()
       currentAlbumSequence = preparedNextContext
       currentReplayGainDb = preparedNextItem?.replayGainDb ?? 0
+      // An edit that came too late for the engine can have changed the song's gain (REQ-PLAY-4).
+      if engineNextItem?.replayGainDb != currentReplayGainDb { backend.setReplayGain(currentReplayGainDb) }
       hasStartedCurrentOccurrence = true
       timeline.reset(duration: Double(queue[nextIndex].durationSeconds))
       errorMessage = nil

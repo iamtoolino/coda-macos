@@ -245,9 +245,10 @@ private struct CodaPlaybackCommands: Commands {
 @MainActor
 enum TextFieldKeys {
   /// The text a pressed key edits in the key window, if any: a focused text field edits through an NSTextView.
-  /// Nil for a click on the menu item, which means the command itself.
+  /// Nil when the menu item is chosen by click or Return, which means the command itself.
   static var editedText: NSTextView? {
-    guard NSApp.currentEvent?.type == .keyDown,
+    guard let event = NSApp.currentEvent, event.type == .keyDown,
+      event.modifierFlags.contains(.command) || event.characters == " ",
       let textView = NSApp.keyWindow?.firstResponder as? NSTextView, textView.isEditable
     else { return nil }
     return textView

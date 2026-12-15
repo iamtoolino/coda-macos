@@ -324,10 +324,8 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
       isLoadingItem = false
     case CODA_MPV_EVENT_IDLE_CHANGED:
       updateSnapshot(from: event)
-      if !event.is_idle {
-        hasLoadedItem = true
-        return
-      }
+      // `load` already marks the item loaded; after a failure this can still report the file mpv went on to.
+      if !event.is_idle { return }
 
       let wasLoaded = hasLoadedItem
       let wasPlaying = snapshot.isPlaying

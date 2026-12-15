@@ -108,6 +108,19 @@ struct ReplayGainTests {
     #expect(player.completedPlayback?.albumSequence?.isAlbumSequence == true)
   }
 
+  @Test("REQ-PLAY-4: a gain changed as the engine moved on is applied once the song plays")
+  func lateGainChange() {
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
+    player.setReplayGainEnabled(true)
+    player.replaceQueue([entry("A"), entry("B")], startsPlaying: true)
+    backend.acceptsNext = false
+    player.enqueue([entry("B")])
+    backend.emit(.automaticallyAdvanced)
+    #expect(player.currentReplayGainDb == -8)
+    #expect(backend.replayGains.last == -8)
+  }
+
   @Test("Untagged transitions and explicit toggles update current and prepared gain")
   func transitions() {
     let backend = TestPlaybackBackend()

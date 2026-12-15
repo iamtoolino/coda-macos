@@ -22,10 +22,6 @@ static void observe(CodaMPV *engine, uint64_t identifier, const char *name, mpv_
   mpv_observe_property(engine->handle, identifier, name, format);
 }
 
-static void command(CodaMPV *engine, const char *arguments[]) {
-  mpv_command_async(engine->handle, 0, arguments);
-}
-
 static void playlist_command(CodaMPV *engine, const char *arguments[]) {
   // Playlist IDs are assigned when the command completes; media loading remains asynchronous.
   mpv_command(engine->handle, arguments);
@@ -163,8 +159,14 @@ bool coda_mpv_next_event(CodaMPV *engine, CodaMPVEvent *output) {
     return true;
   case MPV_EVENT_PROPERTY_CHANGE: {
     mpv_event_property *property = event->data;
-    if (!property || !property->data)
+    if (!property)
       return true;
+    if (!property->data) {
+      // The ended file's length must not pass for the next file's.
+      if (event->reply_userdata == PROPERTY_DURATION)
+        engine->snapshot.duration = 0;
+      return true;
+    }
     switch (event->reply_userdata) {
     case PROPERTY_TIME_POSITION:
       engine->snapshot.position = *(double *)property->data;
@@ -262,7 +264,8 @@ void coda_mpv_stop(CodaMPV *engine) {
   if (!engine)
     return;
   const char *stop[] = {"stop", NULL};
-  command(engine, stop);
+  // Synchronous like loading, so a stop can never overtake or trail the load after it.
+  playlist_command(engine, stop);
 }
 
 void coda_mpv_set_volume(CodaMPV *engine, double volume) {
