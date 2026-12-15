@@ -74,9 +74,10 @@ struct MPVEndedFileTimes {
     duration = nil
   }
 
-  /// An event's times, each 0 while it is still the ended file's.
+  /// An event's times, each 0 while it is still the ended file's. A new position means the next file plays, so its
+  /// length counts from then on even when both files are equally long.
   mutating func times(position: Double, duration: Double) -> (position: Double, duration: Double) {
-    if position != self.position { self.position = nil }
+    if position != self.position { reset() }
     if duration != self.duration { self.duration = nil }
     return (self.position == nil ? position : 0, self.duration == nil ? duration : 0)
   }
@@ -104,7 +105,8 @@ protocol PlaybackBackend: AnyObject {
   var eventHandler: ((PlaybackBackendEvent) -> Void)? { get set }
 
   func load(current: PlaybackBackendItem, next: PlaybackBackendItem?, position: Double, autoplay: Bool)
-  func updateNext(_ next: PlaybackBackendItem?)
+  /// False when the engine already moved on to the previous next item and its advance is still to come.
+  func updateNext(_ next: PlaybackBackendItem?) -> Bool
   func setReplayGain(_ gainDb: Double)
   func play()
   func pause()
@@ -200,7 +202,7 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
     )
   }
 
-  func updateNext(_ next: PlaybackBackendItem?) {
+  func updateNext(_ next: PlaybackBackendItem?) -> Bool {
     let playlistState = withOptionalCString(next?.url.absoluteString) { nextURL in
       coda_mpv_update_next(engine, nextURL, next?.replayGainDb ?? 0)
     }
@@ -209,6 +211,7 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
       playingEntryID: mpvPlaylistEntryID(playlistState.current_entry_id)
     )
     if isTaken { hasExpectedNext = next != nil }
+    return isTaken
   }
 
   func play() {
@@ -307,6 +310,10 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
         endedID: event.playlist_entry_id
       ) else { return }
       endedFileTimes.fileEnded(position: event.position, duration: event.duration)
+      // mpv would go on to the next entry by itself, but the failed song keeps its place (REQ-PLAY-6).
+      coda_mpv_stop(engine)
+      playlistAdvanceTracker.reset()
+      hasExpectedNext = false
       hasLoadedItem = false
       isLoadingItem = false
       activePlaylistEntryID = nil

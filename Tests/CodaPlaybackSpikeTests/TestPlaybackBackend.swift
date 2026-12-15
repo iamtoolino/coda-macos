@@ -27,9 +27,12 @@ final class TestPlaybackBackend: PlaybackBackend {
                               autoplay: autoplay, currentItem: current, nextItem: next))
   }
 
-  func updateNext(_ next: PlaybackBackendItem?) {
+  var acceptsNext = true
+
+  func updateNext(_ next: PlaybackBackendItem?) -> Bool {
     updatedNextURLs.append(next?.url)
     updatedNextItems.append(next)
+    return acceptsNext
   }
 
   func play() {}

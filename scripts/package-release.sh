@@ -34,7 +34,7 @@ fi
 
 if [[ -n "${CODA_SIGNING_IDENTITY:-}" ]]; then
   print -u2 "CODA_SIGNING_IDENTITY cannot override the public release identity."
-  print -u2 "A signing-identity migration requires an explicit, separately reviewed script change."
+  print -u2 "A signing-identity migration is a separately reviewed change (docs/releasing.md)."
   exit 1
 fi
 

@@ -76,7 +76,7 @@ struct CodaPlaybackSpikeApp: App {
     .defaultLaunchBehavior(.presented)
     .commands {
       CodaStatusCommands()
-      CodaRefreshCommands()
+      CodaRefreshCommands(session: session, playlistSaver: playlistSaver)
       CodaPlaylistCommands(
         session: session,
         player: player,
@@ -87,7 +87,8 @@ struct CodaPlaybackSpikeApp: App {
         session: session,
         player: player,
         artworkTreatments: artworkTreatments,
-        nowPlayingPresentation: nowPlayingPresentation
+        nowPlayingPresentation: nowPlayingPresentation,
+        playlistSaver: playlistSaver
       )
       CodaLibraryCommands(
         session: session,
@@ -114,11 +115,18 @@ let codaStatusWindowTitle = "Coda Status"
 
 // Menu contents live in Commands types that observe only what they show, so the App body
 // does not depend on every state object.
+/// The Save sheet or the rating alert covers the window: its commands wait until it is gone (REQ-PLAT-2).
+@MainActor
+private func windowIsBlocked(_ session: AppSession, _ playlistSaver: QueuePlaylistSaveCoordinator) -> Bool {
+  playlistSaver.isPresented || session.albumRatingErrorMessage != nil
+}
+
 private struct CodaViewCommands: Commands {
   @ObservedObject var session: AppSession
   @ObservedObject var player: PlayerController
   @ObservedObject var artworkTreatments: ArtworkTreatmentSettings
   @ObservedObject var nowPlayingPresentation: NowPlayingPresentationController
+  @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
 
   var body: some Commands {
     CommandGroup(after: .toolbar) {
@@ -131,8 +139,9 @@ private struct CodaViewCommands: Commands {
       }
       .keyboardShortcut("e", modifiers: [.command])
       .disabled(
-        !nowPlayingPresentation.isPresented
-          && (player.currentEntry == nil || !session.hasEstablishedConnection)
+        windowIsBlocked(session, playlistSaver)
+          || (!nowPlayingPresentation.isPresented
+            && (player.currentEntry == nil || !session.hasEstablishedConnection))
       )
 
       Toggle(
@@ -155,18 +164,13 @@ private struct CodaLibraryCommands: Commands {
   let nowPlayingPresentation: NowPlayingPresentationController
   @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
 
-  /// The Save sheet or the rating alert covers the window: its library steps wait until it is gone (REQ-PLAT-2).
-  private var windowIsBlocked: Bool {
-    playlistSaver.isPresented || session.albumRatingErrorMessage != nil
-  }
-
   var body: some Commands {
     CommandMenu("Library") {
       Button("Back") {
         nowPlayingPresentation.navigateBeneath { session.goBack() }
       }
       .keyboardShortcut("[", modifiers: [.command])
-      .disabled(session.path.isEmpty || windowIsBlocked)
+      .disabled(session.path.isEmpty || windowIsBlocked(session, playlistSaver))
 
       Divider()
 
@@ -174,7 +178,7 @@ private struct CodaLibraryCommands: Commands {
         nowPlayingPresentation.navigateBeneath { session.selectRoot(.search) }
       }
       .keyboardShortcut("f", modifiers: [.command])
-      .disabled(windowIsBlocked)
+      .disabled(windowIsBlocked(session, playlistSaver))
     }
   }
 }
@@ -240,12 +244,18 @@ private struct CodaPlaybackCommands: Commands {
 /// Menu shortcuts that are also text keys (Space, ⌘←, ⌘→, ⌘⌫) act on the text while one is edited (REQ-PLAT-2).
 @MainActor
 enum TextFieldKeys {
-  /// The text being edited in the key window, if any: a focused text field edits through an NSTextView.
-  static var editedText: NSTextView? { NSApp.keyWindow?.firstResponder as? NSTextView }
+  /// The text a pressed key edits in the key window, if any: a focused text field edits through an NSTextView.
+  /// Nil for a click on the menu item, which means the command itself.
+  static var editedText: NSTextView? {
+    guard NSApp.currentEvent?.type == .keyDown,
+      let textView = NSApp.keyWindow?.firstResponder as? NSTextView, textView.isEditable
+    else { return nil }
+    return textView
+  }
 
   /// Types a space into `textView`; false when there is nothing to type into.
   static func typeSpace(in textView: NSTextView?) -> Bool {
-    guard let textView, textView.isEditable else { return false }
+    guard let textView else { return false }
     textView.insertText(" ", replacementRange: textView.selectedRange())
     return true
   }
@@ -266,7 +276,7 @@ private struct CodaPlaylistCommands: Commands {
         player.queue.isEmpty
           || session.client == nil
           || !session.hasEstablishedConnection
-          || playlistSaver.isPresented
+          || windowIsBlocked(session, playlistSaver)
       )
     }
   }
@@ -288,6 +298,8 @@ extension FocusedValues {
 }
 
 private struct CodaRefreshCommands: Commands {
+  @ObservedObject var session: AppSession
+  @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
   @FocusedValue(\.codaRefreshAction) private var refreshAction
 
   var body: some Commands {
@@ -296,7 +308,7 @@ private struct CodaRefreshCommands: Commands {
         refreshAction?.perform()
       }
       .keyboardShortcut("r", modifiers: [.command])
-      .disabled(refreshAction == nil)
+      .disabled(refreshAction == nil || windowIsBlocked(session, playlistSaver))
 
       Divider()
     }

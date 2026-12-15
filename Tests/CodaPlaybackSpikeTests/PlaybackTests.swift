@@ -85,6 +85,9 @@ struct PlaybackTests {
     #expect(times.times(position: 0.02, duration: 251.2) == (0.02, 251.2))
     // Once reported, a value that equals the old one is the new file's.
     #expect(times.times(position: 234.5, duration: 251.2) == (234.5, 251.2))
+    // A next file of the same length: its position counts, and so does the length.
+    times.fileEnded(position: 180.3, duration: 180.4)
+    #expect(times.times(position: 0.02, duration: 180.4) == (0.02, 180.4))
     times.fileEnded(position: 1, duration: 2)
     times.reset()
     #expect(times.times(position: 1, duration: 2) == (1, 2))
@@ -131,6 +134,49 @@ struct PlaybackTests {
     #expect(player.position == 100)
     player.play()
     #expect(backend.loadCalls.last?.position == 100)
+  }
+
+  @Test("REQ-PLAY-6: songs added after a failure leave the failed song in place")
+  func addingSongsKeepsTheFailedSong() {
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
+    player.replaceQueue(failingQueue(), startsPlaying: true)
+    backend.emit(.snapshot(PlaybackBackendSnapshot(position: 100, duration: 235, isPlaying: true)))
+    backend.hasLoadedItem = false
+    backend.emit(.failed("libmpv could not play the stream."))
+    player.enqueue(failingQueue())
+    #expect(player.currentIndex == 0)
+    #expect(player.position == 100)
+    #expect(player.errorMessage != nil)
+    #expect(backend.loadCalls.count == 1)
+  }
+
+  @Test("REQ-PLAY-2: a next song replaced as the engine moved on is loaded instead of the old one")
+  func lateQueueEditLoadsTheNewNextSong() {
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
+    let third = QueueEntry(
+      sourceID: "third", url: URL(string: "https://example.test/third")!, title: "third")
+    player.replaceQueue(failingQueue() + [third], startsPlaying: true)
+    backend.acceptsNext = false
+    player.remove(entryID: player.queue[1].id)
+    backend.emit(.automaticallyAdvanced)
+    #expect(player.currentEntry?.sourceID == "third")
+    #expect(backend.loadCalls.last?.url == third.url)
+    #expect(backend.loadCalls.last?.autoplay == true)
+  }
+
+  @Test("REQ-PLAY-2: a next song removed as the engine moved on does not play")
+  func lateRemovalOfTheNextSongFinishes() {
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
+    player.replaceQueue(failingQueue(), startsPlaying: true)
+    backend.acceptsNext = false
+    player.remove(entryID: player.queue[1].id)
+    backend.emit(.automaticallyAdvanced)
+    #expect(player.currentEntry == nil)
+    #expect(player.status == "Finished")
+    #expect(!backend.hasLoadedItem)
   }
 
   @Test("REQ-PLAY-7: Play starts a finished queue again from its first song")

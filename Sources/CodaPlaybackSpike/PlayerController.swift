@@ -101,6 +101,8 @@ final class PlayerController: ObservableObject {
   @Published private(set) var currentReplayGainDb: Double = 0
   private var preparedNextContext: AlbumSequenceContext?
   private var preparedNextItem: PlaybackBackendItem?
+  /// The next item the engine really holds; differs from `preparedNextItem` when an edit came too late for it.
+  private var engineNextItem: PlaybackBackendItem?
   private var hasStartedCurrentOccurrence = false
   @Published private(set) var playbackEngineName = "Unknown"
   @Published private(set) var queueTopScrollRequest = 0
@@ -199,7 +201,8 @@ final class PlayerController: ObservableObject {
       return
     }
 
-    if !backend.hasLoadedItem {
+    // Only a finished queue goes on with the new songs; a failed song keeps its place (REQ-PLAY-6).
+    if currentIndex == nil {
       load(index: oldCount, position: 0, autoplay: startPlayingIfEmpty)
       return
     }
@@ -469,6 +472,10 @@ final class PlayerController: ObservableObject {
     preparedNextItem = playbackItem(at: index + 1)
   }
 
+  private func sendNextItemToEngine() {
+    if backend.updateNext(preparedNextItem) { engineNextItem = preparedNextItem }
+  }
+
   private func load(
     index: Int,
     position: Double,
@@ -498,6 +505,7 @@ final class PlayerController: ObservableObject {
     isPlaying = autoplay
     status = autoplay ? "Playing" : "Ready"
     restartTimelinePublicationTask()
+    engineNextItem = preparedNextItem
     backend.load(
       current: PlaybackBackendItem(url: queue[index].url, replayGainDb: currentReplayGainDb),
       next: preparedNextItem,
@@ -537,7 +545,7 @@ final class PlayerController: ObservableObject {
       }
     }
     prepareNextItem(after: currentIndex)
-    backend.updateNext(preparedNextItem)
+    sendNextItemToEngine()
   }
 
   private func applyReorderedQueue(_ reordered: [QueueEntry]) {
@@ -610,11 +618,18 @@ final class PlayerController: ObservableObject {
 
     case .automaticallyAdvanced:
       guard let currentIndex, queue.indices.contains(currentIndex + 1) else {
+        // The next song was removed as the engine moved on to it.
+        backend.clear()
         handleBackendEvent(.finished)
         return
       }
       publishCurrentPlaybackCompletion()
       let nextIndex = currentIndex + 1
+      guard engineNextItem?.url == queue[nextIndex].url else {
+        // The next song was replaced as the engine moved on to the old one.
+        load(index: nextIndex, position: 0, autoplay: isPlaying)
+        return
+      }
       automaticIdleRecoveryAttempts = 0
       automaticIdleRecoveryPosition = nil
       self.currentIndex = nextIndex
@@ -625,7 +640,7 @@ final class PlayerController: ObservableObject {
       timeline.reset(duration: Double(queue[nextIndex].durationSeconds))
       errorMessage = nil
       prepareNextItem(after: nextIndex)
-      backend.updateNext(preparedNextItem)
+      sendNextItemToEngine()
       status = isPlaying ? "Playing" : "Ready"
       restartTimelinePublicationTask()
       updateNowPlayingInfo()
@@ -668,6 +683,7 @@ final class PlayerController: ObservableObject {
       isPlaying = false
       timeline.reset()
       status = "Finished"
+      errorMessage = nil
       restartTimelinePublicationTask()
       MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
       MPNowPlayingInfoCenter.default().playbackState = .stopped

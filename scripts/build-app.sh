@@ -7,7 +7,7 @@ configuration="${1:-debug}"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
 # Debug builds have their own place, so one never replaces the release build in use.
 if [[ "$configuration" == debug ]]; then
-  app="$root/.build/debug/Coda.app"
+  app="$root/.build/debug-app/Coda.app"
 else
   app="$root/.build/Coda.app"
 fi

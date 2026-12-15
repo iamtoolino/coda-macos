@@ -689,12 +689,13 @@ private struct PlaybackProgressControl: View {
             .frame(width: 38, alignment: .trailing)
           PlaybackSeekBar(
             position: timeline.snapshot.position,
-            duration: timeline.snapshot.duration,
+            duration: displayedDuration,
+            isEnabled: player.currentEntry != nil,
             previewPosition: $previewPosition,
             seekAction: player.seek
           )
           .frame(width: 145)
-          Text(durationLabel)
+          Text(formatDuration(Int(displayedDuration)))
             .frame(width: 38, alignment: .leading)
         }
       }
@@ -706,12 +707,12 @@ private struct PlaybackProgressControl: View {
     formatDuration(Int(previewPosition ?? timeline.snapshot.position))
   }
 
-  private var durationLabel: String {
+  private var displayedDuration: Double {
     // A finished queue waits at its first song (REQ-PLAY-7).
     if player.currentEntry == nil, let first = player.queue.first {
-      return formatDuration(first.durationSeconds)
+      return Double(first.durationSeconds)
     }
-    return formatDuration(Int(timeline.snapshot.duration))
+    return timeline.snapshot.duration
   }
 }
 
@@ -898,6 +899,7 @@ private struct PlaybackSeekBar: View {
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   let position: Double
   let duration: Double
+  let isEnabled: Bool
   @Binding var previewPosition: Double?
   let seekAction: (Double) -> Void
   @State private var isHovering = false
@@ -931,11 +933,11 @@ private struct PlaybackSeekBar: View {
       .gesture(
         DragGesture(minimumDistance: 0)
           .onChanged { value in
-            guard duration > 0 else { return }
+            guard canSeek else { return }
             previewPosition = seekPosition(at: value.location.x, width: width)
           }
           .onEnded { value in
-            guard duration > 0 else { return }
+            guard canSeek else { return }
             let target = seekPosition(at: value.location.x, width: width)
             previewPosition = nil
             seekAction(target)
@@ -943,7 +945,7 @@ private struct PlaybackSeekBar: View {
       )
     }
     .frame(height: 18)
-    .opacity(duration > 0 ? 1 : 0.35)
+    .opacity(canSeek ? 1 : 0.35)
     .onHover { isHovering = $0 }
     .help(
       "\(formatDuration(Int(displayedPosition))) of "
@@ -956,7 +958,7 @@ private struct PlaybackSeekBar: View {
         + formatDuration(Int(duration))
     )
     .accessibilityAdjustableAction { direction in
-      guard duration > 0 else { return }
+      guard canSeek else { return }
       let step = max(5, duration / 20)
       switch direction {
       case .increment:
@@ -976,6 +978,8 @@ private struct PlaybackSeekBar: View {
   private var activeAccent: Color {
     nowPlayingPresentation.resolvedAccent(artworkTreatments.accent).color
   }
+
+  private var canSeek: Bool { isEnabled && duration > 0 }
 
   private var displayedPosition: Double {
     previewPosition ?? position
@@ -2124,6 +2128,7 @@ private struct NoPressEffectButtonStyle: ButtonStyle {
 
 private struct QueueItemContextMenu: View {
   @EnvironmentObject private var session: AppSession
+  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   let albumID: String?
   let album: RemoteAlbum?
   let removalTitle: String
@@ -2133,12 +2138,12 @@ private struct QueueItemContextMenu: View {
   var body: some View {
     if let albumID {
       Button("Show Album", systemImage: "square.stack") {
-        session.open(.album(albumID))
+        nowPlayingPresentation.navigateBeneath { session.open(.album(albumID)) }
       }
 
       if let artist = (artistCredit ?? album?.artistCredit)?.artists.first {
         Button("Show Artist", systemImage: "person") {
-          session.open(.artist(artist.id))
+          nowPlayingPresentation.navigateBeneath { session.open(.artist(artist.id)) }
         }
       }
 

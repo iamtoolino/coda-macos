@@ -184,6 +184,11 @@ final class NowPlayingPresentationController: ObservableObject {
     else { return }
     if automatically {
       guard automaticallyPresents, isPlaying else { return }
+      // Not under a sheet or alert: the wait starts again (REQ-UI-3).
+      guard observedWindow?.attachedSheet == nil else {
+        scheduleAutomaticPresentation()
+        return
+      }
     }
     guard preparedTheme?.playbackKey == playbackKey else {
       schedulePresentationRetry(automatically: automatically)
@@ -357,11 +362,6 @@ final class NowPlayingPresentationController: ObservableObject {
           self.playbackKey != nil,
           self.isPlaying
         else { return }
-        // Not under a sheet or alert: the wait starts again (REQ-UI-3).
-        guard self.observedWindow?.attachedSheet == nil else {
-          self.scheduleAutomaticPresentation()
-          return
-        }
         self.present(automatically: true)
         return
       }

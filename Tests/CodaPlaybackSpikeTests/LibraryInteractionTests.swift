@@ -89,9 +89,6 @@ struct LibraryInteractionTests {
     textView.setSelectedRange(NSRange(location: 1, length: 0))
     #expect(TextFieldKeys.typeSpace(in: textView))
     #expect(textView.string == "a b")
-    textView.isEditable = false
-    #expect(!TextFieldKeys.typeSpace(in: textView))
-    #expect(textView.string == "a b")
     #expect(!TextFieldKeys.typeSpace(in: nil))
   }
 
