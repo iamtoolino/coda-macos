@@ -14,13 +14,24 @@ final class QueueColumn {
   /// Go to Current Song: the list brings it to the middle.
   private(set) var currentSongRequest = 0
 
+  /// Now Playing takes the window; showing the column from there goes back to the library.
+  func toggle(closing nowPlaying: NowPlayingPresentationController) {
+    if nowPlaying.isPresented {
+      isShown = true
+      nowPlaying.dismiss()
+    } else {
+      isShown.toggle()
+    }
+  }
+
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
     isShown = defaults.object(forKey: Self.shownKey) as? Bool ?? true
   }
 
-  func goToCurrentSong() {
-    isShown = true
+  /// Now Playing lists the current song itself; the column stays as it was behind it.
+  func goToCurrentSong(inNowPlaying: Bool = false) {
+    if !inNowPlaying { isShown = true }
     currentSongRequest &+= 1
   }
 }
@@ -52,11 +63,12 @@ private struct QueueColumnSurface: View {
 
 /// Never lit: the column shows the state. Also View ▸ ⌥⌘I.
 struct QueueColumnToggle: View {
+  @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
   @Environment(QueueColumn.self) private var queueColumn
 
   var body: some View {
-    let title = queueColumn.isShown ? "Hide Queue" : "Show Queue"
-    Button(title, systemImage: "sidebar.trailing") { queueColumn.isShown.toggle() }
+    let title = queueColumn.isShown && !nowPlaying.isPresented ? "Hide Queue" : "Show Queue"
+    Button(title, systemImage: "sidebar.trailing") { queueColumn.toggle(closing: nowPlaying) }
       .help("\(title) (⌥⌘I)")
   }
 }

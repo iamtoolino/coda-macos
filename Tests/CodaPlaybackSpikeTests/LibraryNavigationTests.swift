@@ -96,10 +96,37 @@ struct LibraryNavigationTests {
   @Test("REQ-PLAT-2: Forward skips the results Back has left")
   func forwardWithoutSearch() {
     let navigation = LibraryNavigation()
+    navigation.open(artist)
+    navigation.showSearch()
+    navigation.open(.searchResults(.albums, "text"))
+    navigation.open(album)
+    for _ in 0..<3 { navigation.back() }
+    #expect(navigation.path == [artist])
+    navigation.forward()
+    #expect(navigation.path == [artist, album])
+    #expect(!navigation.canGoForward)
+  }
+
+  @Test("BP-UI-12: other results leave nothing for Forward")
+  func typingOnAfterBack() {
+    let navigation = LibraryNavigation()
     navigation.showSearch()
     navigation.open(album)
-    navigation.select(.home)
-    #expect(navigation.forwardPath == [album])
+    navigation.back()
+    #expect(navigation.canGoForward)
+    navigation.showSearch()
+    #expect(!navigation.canGoForward)
+  }
+
+  @Test("BP-UI-12: ending the search from all results of one kind brings back the page beneath")
+  func endingFromShowAll() {
+    let navigation = LibraryNavigation()
+    navigation.open(artist)
+    navigation.showSearch()
+    navigation.open(.searchResults(.songs, "text"))
+    #expect(navigation.isSearching)
+    navigation.endSearch()
+    #expect(navigation.path == [artist])
   }
 
   @Test("BP-UI-6: the artist's next album takes this one's place and arrives from its side")

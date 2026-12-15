@@ -168,6 +168,12 @@ struct SongRow: View {
     .accessibilityLabel(
       [song.title, song.artistName, song.albumName, spokenDuration(song.duration ?? 0)].compactMap(\.nonEmpty)
         .joined(separator: ", "))
-    .accessibilityValue(isPlaying.map { CoverChip.playing($0).accessibilityValue } ?? "")
+    .accessibilityValue(rowAccessibilityValue(isPlaying: isPlaying, isMatch: isMatch))
   }
+}
+
+/// What a row shows by its colour and marks alone.
+func rowAccessibilityValue(isPlaying: Bool?, isMatch: Bool) -> String {
+  [isPlaying.map { CoverChip.playing($0).accessibilityValue }, isMatch ? "Exact match" : nil]
+    .compactMap { $0 }.joined(separator: ", ")
 }

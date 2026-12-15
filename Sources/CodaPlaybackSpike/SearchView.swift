@@ -55,7 +55,7 @@ struct SearchView: View {
     let size: CGFloat = 88, gap: CGFloat = 24
     let columns = max(1, Int((width + gap) / (size + gap)))
     return PagedSection(
-      title: "Artists", count: results.artists.count, pageSize: columns,
+      title: SearchKind.artists.title, count: results.artists.count, pageSize: columns,
       showAll: showAll(.artists, query, if: results.artists.count > columns)
     ) { range in
       HStack(alignment: .top, spacing: gap) {
@@ -71,7 +71,7 @@ struct SearchView: View {
     let columns = ListColumns.count(width: width, gap: gap)
     let shown = columns * 3
     return VStack(alignment: .leading, spacing: 12) {
-      SectionHeader(title: "Albums", showAll: showAll(.albums, query, if: results.albums.count > shown))
+      SectionHeader(title: SearchKind.albums.title, showAll: showAll(.albums, query, if: results.albums.count > shown))
       LazyVGrid(columns: ListColumns.columns(columns, gap: gap), alignment: .leading, spacing: 4) {
         ForEach(results.albums.prefix(shown)) { album in
           AlbumRow(album: album, isMatch: SearchFacts.isExact(album.name, query))
@@ -82,7 +82,7 @@ struct SearchView: View {
 
   private func songs(_ query: String) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      SectionHeader(title: "Songs", showAll: showAll(.songs, query, if: results.songs.count >= Self.songLimit))
+      SectionHeader(title: SearchKind.songs.title, showAll: showAll(.songs, query, if: results.songs.count >= Self.songLimit))
       LazyVStack(spacing: 0) {
         ForEach(results.songs) { song in
           SongResultRow(song: song, isMatch: SearchFacts.isExact(song.title, query))
@@ -92,12 +92,19 @@ struct SearchView: View {
   }
 
   private func showAll(_ kind: SearchKind, _ query: String, if hasMore: Bool) -> (() -> Void)? {
-    hasMore ? { navigation.open(.searchResults(kind, query)) } : nil
+    // The server, which lists them all, finds nothing for a single letter.
+    hasMore && !SearchFacts.isTooShortForServer(query) ? { navigation.open(.searchResults(kind, query)) } : nil
   }
 
   private func openTopResult() {
     opensTopResult = false
-    if let route = SearchFacts.topResult(results, query: search.text) { navigation.open(route) }
+    if let route = SearchFacts.topResult(results, query: answered ?? "") { navigation.open(route) }
+  }
+
+  /// The Artists page's list, when it was read already.
+  private func artists(_ request: SessionRequestContext) async throws -> [RemoteArtist] {
+    if let all = session.artistLists.all { return all.flatMap(\.items) }
+    return try await request.client.artists()
   }
 
   private func load() async {
@@ -113,7 +120,8 @@ struct SearchView: View {
       let found =
         if SearchFacts.isTooShortForServer(text) {
           LibrarySearchResults(
-            artists: SearchFacts.artists(try await request.client.artists(), withLetter: text), albums: [], songs: [])
+            artists: SearchFacts.artists(
+              try await artists(request), withLetter: text, limit: Self.artistLimit), albums: [], songs: [])
         } else {
           try await request.client.search(
             text, artistCount: Self.artistLimit, albumCount: Self.albumLimit, songCount: Self.songLimit)
@@ -147,32 +155,27 @@ struct SearchResultsView: View {
     Group {
       if !results.isEmpty {
         LibraryPage(spacing: 12) { width in
-          CountedHeading(title: "\(title) for “\(query)”")
+          CountedHeading(title: "\(kind.title) for “\(query)”")
           list(width: width)
-          if hasMore {
-            // Another page as soon as the end is near.
-            ProgressView()
-              .controlSize(.small)
-              .frame(maxWidth: .infinity)
-              .task(id: results) { await loadMore() }
+          if let errorMessage {
+            HStack(spacing: 12) {
+              Text(errorMessage)
+                .foregroundStyle(CodaInk.secondary)
+              Button("Try Again") { self.errorMessage = nil }
+            }
+            .frame(maxWidth: .infinity)
           }
         }
       } else if let errorMessage {
         LibraryErrorView(title: "Couldn't Search", message: errorMessage) { reloads += 1 }
-      } else {
+      } else if hasMore {
         LibraryLoadingView(label: "Searching…")
+      } else {
+        ContentUnavailableView.search(text: query)
       }
     }
-    .navigationTitle("\(title): \(query)")
+    .navigationTitle("\(kind.title): \(query)")
     .task(id: reloads) { if results.isEmpty { await loadMore() } }
-  }
-
-  private var title: String {
-    switch kind {
-    case .artists: "Artists"
-    case .albums: "Albums"
-    case .songs: "Songs"
-    }
   }
 
   @ViewBuilder
@@ -183,15 +186,29 @@ struct SearchResultsView: View {
     case .artists:
       LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
         ForEach(results.artists) { ArtistRow(artist: $0, isPlaying: nil) }
+        nextPage
       }
     case .albums:
       LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
         ForEach(results.albums) { AlbumRow(album: $0, isMatch: SearchFacts.isExact($0.name, query)) }
+        nextPage
       }
     case .songs:
       LazyVStack(spacing: 0) {
         ForEach(results.songs) { SongResultRow(song: $0, isMatch: SearchFacts.isExact($0.title, query)) }
+        nextPage
       }
+    }
+  }
+
+  /// The lazy list's last place, so it appears, and reads, only when the end is near.
+  @ViewBuilder
+  private var nextPage: some View {
+    if hasMore, errorMessage == nil {
+      ProgressView()
+        .controlSize(.small)
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .task(id: results.count) { await loadMore() }
     }
   }
 
@@ -205,18 +222,18 @@ struct SearchResultsView: View {
         artistOffset: results.artists.count, albumOffset: results.albums.count, songOffset: results.songs.count)
       guard !Task.isCancelled, session.isCurrent(request) else { return }
       let longer = results.adding(page)
-      // A page without anything new is the end.
-      hasMore = longer != results
+      hasMore = page.count == Self.pageSize && longer.count > results.count
       results = longer
     } catch {
       guard !Task.isCancelled, session.isCurrent(request) else { return }
-      hasMore = false
       errorMessage = error.localizedDescription
     }
   }
 }
 
 extension LibrarySearchResults {
+  var count: Int { artists.count + albums.count + songs.count }
+
   /// The next page's results added, none twice.
   func adding(_ page: LibrarySearchResults) -> LibrarySearchResults {
     func joined<Item: Identifiable>(_ items: [Item], _ more: [Item]) -> [Item] where Item.ID == String {
@@ -266,7 +283,7 @@ private struct AlbumRow: View {
     .buttonStyle(.plain)
     .focusEffectDisabled(false)
     .accessibilityLabel([album.name, AlbumFacts.artistAndYear(album)].compactMap(\.nonEmpty).joined(separator: ", "))
-    .accessibilityValue(isPlaying.map { CoverChip.playing($0).accessibilityValue } ?? "")
+    .accessibilityValue(rowAccessibilityValue(isPlaying: isPlaying, isMatch: isMatch))
     .accessibilityAction(named: "Play", play)
     .overlay(alignment: .leading) {
       if isHovered {
@@ -283,7 +300,8 @@ private struct AlbumRow: View {
   private func play() { session.perform(.play, albums: [album], in: player) }
 }
 
-/// A double-click or ▶ plays the album from the song.
+/// A double-click, Return or ▶ plays the album from the song. Not a system list, which can't stand in a page that
+/// scrolls as one with other sections.
 private struct SongResultRow: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
@@ -299,7 +317,14 @@ private struct SongResultRow: View {
     .hoverPlate(isHovered)
     .onHover { isHovered = $0 }
     .onTapGesture(count: 2, perform: play)
-    .accessibilityAction(named: "Play", play)
+    .focusable(interactions: .activate)
+    .focusEffectDisabled(false)
+    .onKeyPress(.return) {
+      play()
+      return .handled
+    }
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction(.default, play)
     .contextMenu {
       SongMenuItems(songs: [song], showsAlbum: true, play: play) {
         session.playNext(songs: [song], in: player)

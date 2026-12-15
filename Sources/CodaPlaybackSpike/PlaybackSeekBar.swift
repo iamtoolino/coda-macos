@@ -16,6 +16,9 @@ struct PlaybackSeekBar: View {
   let accent: AccentTheme
   @Binding var previewPosition: Double?
   let seek: (Double) -> Void
+  /// Where the line lies in the strip that takes the pointer.
+  var lineCentre = PlaybackCapsuleMetrics.seekLineCentre
+  var thickness: CGFloat = 3
   @Environment(\.colorSchemeContrast) private var contrast
   @State private var isHovered = false
   @State private var draggedSongID: UUID?
@@ -30,24 +33,23 @@ struct PlaybackSeekBar: View {
       let isRunning = isPlaying && !isBuffering && previewPosition == nil && canSeek
       let position = isRunning ? timeline.playingPosition() : position
       let fraction = duration > 0 ? min(max((previewPosition ?? position) / duration, 0), 1) : 0
-      let centre = PlaybackCapsuleMetrics.seekLineCentre
       ZStack(alignment: .topLeading) {
         SeekBarLayers(
           fraction: fraction,
           secondsToEnd: isRunning ? max(duration - position, 0) : nil,
           duration: duration,
           fill: NSColor(accent.fill),
-          thickness: isActive ? 5 : 3,
+          thickness: isActive ? thickness + 2 : thickness,
           fillOpacity: isPlaying || previewPosition != nil || contrast == .increased ? 1 : 0.68,
           trackOpacity: contrast == .increased ? 0.4 : 0.16
         )
-        .frame(height: 2 * centre)
+        .frame(height: 2 * lineCentre)
         if isActive {
           Circle()
             .fill(.white)
             .frame(width: Self.knob, height: Self.knob)
             .shadow(color: .black.opacity(0.35), radius: 1.5)
-            .position(x: min(max(width * fraction, Self.knob / 2), width - Self.knob / 2), y: centre)
+            .position(x: min(max(width * fraction, Self.knob / 2), width - Self.knob / 2), y: lineCentre)
             .allowsHitTesting(false)
         }
       }

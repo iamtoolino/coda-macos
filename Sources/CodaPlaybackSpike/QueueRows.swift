@@ -39,9 +39,10 @@ struct QueueRows {
   /// The songs, in queue order.
   let order: [UUID]
   private let headers: [QueueRowID: [UUID]]
+  /// The song after these, when they aren't the whole queue.
+  private let next: UUID?
 
   init(_ entries: [QueueEntry]) {
-    order = entries.map(\.id)
     var rows: [QueueRow] = []
     for group in queueGroups(entries) {
       guard group.isAlbumBlock else {
@@ -49,16 +50,34 @@ struct QueueRows {
         continue
       }
       rows.append(QueueRow(id: .album(group.id), content: .album(group), entryIDs: group.entryIDs))
-      for disc in group.discSections {
-        if group.showsDiscHeadings {
-          rows.append(QueueRow(id: .disc(disc.entryIDs[0]), content: .disc(disc), entryIDs: disc.entryIDs))
-        }
-        rows += group.entries[disc.range].map {
-          QueueRow(id: .song($0.id), content: .song($0), entryIDs: [$0.id])
-        }
-      }
+      rows += Self.songRows(of: group)
     }
+    self.init(rows: rows, order: entries.map(\.id), next: nil)
+  }
+
+  /// Up Next: one run of the queue, without an album's header, which stands above the list.
+  init(upNext entries: [QueueEntry], isAlbum: Bool, next: UUID?) {
+    let rows =
+      if isAlbum, let first = entries.first {
+        Self.songRows(of: QueueGroup(id: first.id, entries: entries))
+      } else {
+        entries.map { QueueRow(id: .song($0.id), content: .looseSong($0), entryIDs: [$0.id]) }
+      }
+    self.init(rows: rows, order: entries.map(\.id), next: next)
+  }
+
+  private static func songRows(of group: QueueGroup) -> [QueueRow] {
+    group.discSections.flatMap { disc in
+      (group.showsDiscHeadings
+        ? [QueueRow(id: .disc(disc.entryIDs[0]), content: .disc(disc), entryIDs: disc.entryIDs)] : [])
+        + group.entries[disc.range].map { QueueRow(id: .song($0.id), content: .song($0), entryIDs: [$0.id]) }
+    }
+  }
+
+  private init(rows: [QueueRow], order: [UUID], next: UUID?) {
     self.rows = rows
+    self.order = order
+    self.next = next
     headers = Dictionary(
       uniqueKeysWithValues: rows.filter { $0.id.songID == nil }.map { ($0.id, $0.entryIDs) })
   }
@@ -107,9 +126,10 @@ struct QueueRows {
     return rows.first { $0.id.songID == nil && ids.contains($0.id) && $0.entryIDs == songs }
   }
 
-  /// A drop at row `offset` goes before the next song from there that isn't being dragged; nil is the queue's end.
+  /// A drop at row `offset` goes before the next song from there that isn't being dragged, or the one after these rows; nil
+  /// is the queue's end.
   func insertionTarget(atRowOffset offset: Int, dragging: Set<UUID> = []) -> UUID? {
-    rows.dropFirst(max(0, offset)).lazy.compactMap(\.id.songID).first { !dragging.contains($0) }
+    rows.dropFirst(max(0, offset)).lazy.compactMap(\.id.songID).first { !dragging.contains($0) } ?? next
   }
 }
 

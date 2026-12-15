@@ -19,7 +19,7 @@ enum PlaybackCapsuleMetrics {
 /// system's buttons and slider. A finished queue keeps it, because Play starts again (REQ-PLAY-7).
 struct PlaybackCapsule: View {
   @EnvironmentObject private var player: PlayerController
-  @State private var showsVolume = false
+  @Binding var showsVolume: Bool
 
   var body: some View {
     ZStack {
@@ -28,20 +28,36 @@ struct PlaybackCapsule: View {
       }
     }
     .frame(maxWidth: .infinity)
-    // Over the page, so a failure never moves it.
-    .overlay(alignment: .bottom) {
-      if let failure = player.failure {
-        PlaybackFailureNote(failure: failure, title: player.currentEntry?.title)
-          .padding(.bottom, player.canPlay ? PlaybackCapsuleMetrics.height + 8 : 0)
-          .task(id: failure) {
-            try? await Task.sleep(for: .seconds(8))
-            if !Task.isCancelled { player.dismissReport() }
-          }
-      }
-    }
+    .playbackFailureNote(bottomPadding: player.canPlay ? PlaybackCapsuleMetrics.height + 8 : 0)
     .transition(.opacity)
     .animation(.easeInOut(duration: 0.2), value: player.canPlay)
-    .animation(.easeInOut(duration: 0.2), value: player.failure)
+  }
+}
+
+extension View {
+  /// Over the page's foot, so a failure never moves anything.
+  func playbackFailureNote(bottomPadding: CGFloat) -> some View {
+    modifier(PlaybackFailureOverlay(bottomPadding: bottomPadding))
+  }
+}
+
+private struct PlaybackFailureOverlay: ViewModifier {
+  @EnvironmentObject private var player: PlayerController
+  let bottomPadding: CGFloat
+
+  func body(content: Content) -> some View {
+    content
+      .overlay(alignment: .bottom) {
+        if let failure = player.failure {
+          PlaybackFailureNote(failure: failure, title: player.currentEntry?.title)
+            .padding(.bottom, bottomPadding)
+            .task(id: failure) {
+              try? await Task.sleep(for: .seconds(8))
+              if !Task.isCancelled { player.dismissReport() }
+            }
+        }
+      }
+      .animation(.easeInOut(duration: 0.2), value: player.failure)
   }
 }
 
@@ -79,7 +95,6 @@ private struct PlaybackCapsuleRow: View {
   @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
   @Environment(ThemeModel.self) private var theme
   @Binding var showsVolume: Bool
-  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsOn
   @State private var isHovered = false
   @State private var movesVolume = false
   @State private var opensNowPlaying = false
@@ -123,28 +138,7 @@ private struct PlaybackCapsuleRow: View {
     .focusEffectDisabled()
     .onChange(of: player.currentEntry?.id) { previewPosition = nil }
     .onHover { isHovered = $0 }
-    .task(id: VolumeUse(isShown: showsVolume, isHeld: isHovered || movesVolume || voiceOverIsOn, volume: player.volume)) {
-      guard showsVolume, !isHovered, !movesVolume, !voiceOverIsOn else { return }
-      try? await Task.sleep(for: .seconds(PlaybackCapsuleMetrics.volumeCloseDelay))
-      if !Task.isCancelled { showsVolume = false }
-    }
-    .onChange(of: nowPlaying.isPresented) { showsVolume = false }
-    .onDisappear { showsVolume = false }
-    .background {
-      // Esc closes the volume wherever the keyboard is.
-      Button("Hide Volume") { showsVolume = false }
-        .keyboardShortcut(.cancelAction)
-        .disabled(!showsVolume)
-        .opacity(0)
-        .accessibilityHidden(true)
-    }
-  }
-
-  /// The volume closes a while after its last use.
-  private struct VolumeUse: Equatable {
-    let isShown: Bool
-    let isHeld: Bool
-    let volume: Double
+    .closesVolume($showsVolume, isHeld: isHovered || movesVolume)
   }
 
   /// The current song; after the queue's end its first one, where Play starts.
@@ -262,19 +256,78 @@ private struct PlaybackTimeLabel: View {
 
 // MARK: Buttons
 
-private struct PlaybackTransportControls: View {
+struct PlaybackTransportControls: View {
   @EnvironmentObject private var player: PlayerController
+  var playSize: CGFloat = 22
+  var playFrame: CGFloat = 36
+  var sideSize: CGFloat = 15
+  var sideFrame: CGFloat = 28
+  var spacing: CGFloat = 2
 
   var body: some View {
-    HStack(spacing: 2) {
-      PlaybackGlyphButton(title: "Previous", symbol: "backward.fill", action: player.previous)
+    HStack(spacing: spacing) {
+      PlaybackGlyphButton(
+        title: "Previous", symbol: "backward.fill", size: sideSize, frame: sideFrame, action: player.previous)
         .disabled(!player.canGoPrevious)
       PlaybackGlyphButton(
         title: player.isPlaying ? "Pause" : "Play", symbol: player.isPlaying ? "pause.fill" : "play.fill",
-        size: 22, frame: 36, action: player.togglePlayback)
-      PlaybackGlyphButton(title: "Next", symbol: "forward.fill", action: player.next)
+        size: playSize, frame: playFrame, action: player.togglePlayback)
+      PlaybackGlyphButton(title: "Next", symbol: "forward.fill", size: sideSize, frame: sideFrame, action: player.next)
         .disabled(!player.canGoNext)
     }
+  }
+}
+
+/// Now Playing's volume in the toolbar, which unfolds beside the speaker as in the capsule.
+struct NowPlayingVolume: View {
+  @Binding var showsVolume: Bool
+  @State private var isHovered = false
+  @State private var movesVolume = false
+
+  var body: some View {
+    HStack(spacing: 8) {
+      if showsVolume {
+        PlaybackVolumeSlider(isMoving: $movesVolume)
+          .frame(width: 110)
+          .padding(.leading, 12)
+          .transition(.opacity)
+      }
+      PlaybackSpeakerButton(showsVolume: $showsVolume)
+    }
+    .animation(.easeInOut(duration: 0.2), value: showsVolume)
+    .onHover { isHovered = $0 }
+    .closesVolume($showsVolume, isHeld: isHovered || movesVolume)
+  }
+}
+
+extension View {
+  /// The volume closes a while after its last use, and with its place.
+  fileprivate func closesVolume(_ showsVolume: Binding<Bool>, isHeld: Bool) -> some View {
+    modifier(VolumeCloses(showsVolume: showsVolume, isHeld: isHeld))
+  }
+}
+
+private struct VolumeCloses: ViewModifier {
+  @EnvironmentObject private var player: PlayerController
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsOn
+  @Binding var showsVolume: Bool
+  let isHeld: Bool
+
+  private struct Use: Equatable {
+    let isShown: Bool
+    let isHeld: Bool
+    let volume: Double
+  }
+
+  func body(content: Content) -> some View {
+    let isHeld = isHeld || voiceOverIsOn
+    content
+      .task(id: Use(isShown: showsVolume, isHeld: isHeld, volume: player.volume)) {
+        guard showsVolume, !isHeld else { return }
+        try? await Task.sleep(for: .seconds(PlaybackCapsuleMetrics.volumeCloseDelay))
+        if !Task.isCancelled { showsVolume = false }
+      }
+      .onDisappear { showsVolume = false }
   }
 }
 

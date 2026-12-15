@@ -129,10 +129,14 @@ private struct CodaViewCommands: Commands {
   var body: some Commands {
     let queueIsOff = !session.hasEstablishedConnection || windowIsBlocked(session, playlistSaver)
     CommandGroup(after: .toolbar) {
-      Button(queueColumn.isShown ? "Hide Queue" : "Show Queue") { queueColumn.isShown.toggle() }
+      Button(queueColumn.isShown && !nowPlayingPresentation.isPresented ? "Hide Queue" : "Show Queue") {
+        queueColumn.toggle(closing: nowPlayingPresentation)
+      }
         .keyboardShortcut("i", modifiers: [.command, .option])
         .disabled(queueIsOff)
-      Button("Go to Current Song") { queueColumn.goToCurrentSong() }
+      Button("Go to Current Song") {
+        queueColumn.goToCurrentSong(inNowPlaying: nowPlayingPresentation.isPresented)
+      }
         .keyboardShortcut("l", modifiers: [.command])
         .disabled(player.currentEntry == nil || queueIsOff)
 

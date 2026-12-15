@@ -92,6 +92,7 @@ linked from each area.
   on a grey square, never an empty slot.
 - **REQ-UI-5** Coda uses the system's controls. Each exception is listed with its reason in
   [interface behaviour](behaviour/ui.md#bp-ui-3-exceptions-to-system-controls).
+- **REQ-UI-7** A song change never moves anything in Now Playing; long text is cut.
 
 ## Privacy (PRIV)
 

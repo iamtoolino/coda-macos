@@ -37,20 +37,22 @@ extension AppSession {
 
   func perform(_ action: QueueAction, playlistID: String, in player: PlayerController) {
     readThenPlay(startsPlaying: action == .play || action == .shuffle, in: player) { session in
-      let songs = try await session.readPlaylist(id: playlistID)?.songs ?? []
-      return { session.perform(action, songs: songs, in: player) }
+      guard let playlist = try await session.readPlaylist(id: playlistID) else { return {} }
+      return { session.perform(action, songs: playlist.songs, playlistName: playlist.name, in: player) }
     }
   }
 
   func perform(
     _ action: QueueAction, songs: [RemoteSong], canonicalAlbumArtworkIDsBySongID artworkIDs: [String: String] = [:],
-    in player: PlayerController
+    playlistName: String? = nil, in player: PlayerController
   ) {
     // Nothing to play leaves the queue as it is.
     guard !songs.isEmpty else { return }
     switch action {
-    case .play: play(songs: songs, canonicalAlbumArtworkIDsBySongID: artworkIDs, with: player)
-    case .shuffle: play(songs: songs.shuffled(), canonicalAlbumArtworkIDsBySongID: artworkIDs, with: player)
+    case .play, .shuffle:
+      play(
+        songs: action == .shuffle ? songs.shuffled() : songs, canonicalAlbumArtworkIDsBySongID: artworkIDs,
+        playlistName: playlistName, with: player)
     case .playNext: playNext(songs: songs, canonicalAlbumArtworkIDsBySongID: artworkIDs, in: player)
     case .addToQueue: append(songs: songs, canonicalAlbumArtworkIDsBySongID: artworkIDs, to: player)
     }

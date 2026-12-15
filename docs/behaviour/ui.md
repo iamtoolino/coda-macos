@@ -14,7 +14,7 @@ These rules hold on every page. Sizes and layouts live in the code.
 
 - The old page goes at once. The new one fades in and moves a short way into place.
 - Opened pages and Forward arrive from the right, Back from the left. Sections follow the toolbar's
-  order: Home, Artists, Albums, Search.
+  order: Home, Artists, Albums.
 - Steps in quick succession, such as a held key, show their page without motion.
 - With Reduce Motion, pages only fade.
 - The toolbar, the playback controls and the queue stay still.
@@ -29,6 +29,8 @@ is listed here, with its reason also beside the code.
 | Event monitor for a click below a list's rows | SwiftUI gives a list no such click, and it clears the selection as in the Finder |
 | Tracking the list row under the pointer | a list hands a double-click its whole selection, not the row it hit |
 | Passing Space from a list to the Playback menu | a list keeps the key for finding a row by typing |
+| Song rows in the search results | a system list can't stand in a page that scrolls as one with other sections |
+| Hidden button for Esc | SwiftUI gives a view without the keyboard no Esc |
 | Playback capsule | the system has no transport bar; its buttons and volume slider are the system's |
 | Seek line | a `Slider` moves in steps with each time update and draws no line this thin, and a continuous fill in SwiftUI redraws every frame |
 | Play button with a menu | a system menu with a primary action draws its own grey bezel and takes neither the glass nor the accent |
@@ -141,10 +143,31 @@ is listed here, with its reason also beside the code.
   the field brings that page back; a page opened from the results stays.
 - Typing on a page opened from the results goes back to them. Leaving them with Back or for another
   section empties the field.
-- Esc ends the search once Now Playing is closed.
+- Esc on the results, or on all results of one kind, ends the search.
 - A single letter finds artists only, because the server searches from two letters on.
 - Return opens an artist or album with exactly that name, else the first artist, album or song's
   album. Case and accents don't count.
 - Exact matches are in the accent.
-- A double-click or ▶ on a song plays its album from that song.
+- A double-click, Return or ▶ on a song plays its album from that song.
 - Show All lists every match of one kind.
+
+## BP-UI-13 Now Playing and Up Next
+
+- Now Playing takes the whole window. The queue column and the controls at the page's foot step aside
+  and come back as they were. The toolbar stays and gains the speaker. Show Queue goes back to the
+  library with the column open.
+- It opens with ⌘E, the cover or the song's name in the controls, and by itself after a minute
+  without input while music plays. The cover, Esc, Back and ⌘E close it; a click beside them does
+  nothing.
+- The player stands on the left, Up Next on the right. Without room for both the player stands alone,
+  with the album, its year and its stars under the title.
+- Up Next lists what plays, with the songs already played:
+  - a playlist, from when it is started until another queue starts. It keeps its name through edits;
+  - else the album, when at least three of its songs stand together in the queue (BP-QG-1), with its
+    year and stars;
+  - else the songs up to the albums before and after.
+- Up Next's songs take the queue's clicks, menus, keys and drags (BP-QG-2). A drop on the list lands
+  where the line shows, and below the last song before whatever follows in the queue. A drop elsewhere
+  in Now Playing plays next.
+- The list scrolls to the current song when the song changes.
+- The first three times, a hint over the cover says how to go back.

@@ -22,6 +22,8 @@ struct ContentView: View {
   @Environment(LibrarySearch.self) private var search
   /// Measured: a toolbar item can't tell how much room it has.
   @State private var pageWidth: CGFloat = 1_280
+  /// The volume in the capsule, or in Now Playing's toolbar.
+  @State private var showsVolume = false
 
   var body: some View {
     ZStack {
@@ -31,7 +33,7 @@ struct ContentView: View {
       NowPlayingActivityObserver()
         .frame(width: 0, height: 0)
 
-      PageColumn()
+      PageColumn(showsVolume: $showsVolume)
         .frame(minWidth: CodaWindowMetrics.minimumWidth, minHeight: CodaWindowMetrics.minimumHeight)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .toolbar { pageToolbar }
@@ -44,16 +46,23 @@ struct ContentView: View {
         }
     }
     .background {
-      // Esc closes Now Playing, then the search, wherever the keyboard is; a menu item has one shortcut, and Show Now
+      // Esc closes the volume, then Now Playing, then the search, wherever the keyboard is; a menu item has one shortcut, and Show Now
       // Playing's is ⌘E.
       Button("Close") {
-        if nowPlayingPresentation.isPresented { nowPlayingPresentation.dismiss() } else { search.end() }
+        if showsVolume {
+          showsVolume = false
+        } else if nowPlayingPresentation.isPresented {
+          nowPlayingPresentation.dismiss()
+        } else {
+          search.end()
+        }
       }
-        .keyboardShortcut(.cancelAction)
-        .disabled(!nowPlayingPresentation.isPresented && !navigation.isSearching)
-        .opacity(0)
-        .accessibilityHidden(true)
+      .keyboardShortcut(.cancelAction)
+      .disabled(!showsVolume && !nowPlayingPresentation.isPresented && !navigation.isSearching)
+      .opacity(0)
+      .accessibilityHidden(true)
     }
+    .onChange(of: nowPlayingPresentation.isPresented) { showsVolume = false }
     .modifier(ToolbarSearch())
     .task(id: session.activeSessionID) { await session.checkForLibraryChanges() }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -99,10 +108,13 @@ struct ContentView: View {
       }
       ToolbarItem(placement: .principal) {
         SectionSwitch(
-          isCompact: !queueColumn.isShown && pageWidth < CodaWindowMetrics.sectionWordsMinimumWidth)
+          isCompact: !queueIsPresented.wrappedValue && pageWidth < CodaWindowMetrics.sectionWordsMinimumWidth)
       }
       // Not in the column's part of the toolbar: the open search field fills that and would push them into ».
       ToolbarSpacer(.flexible)
+      // Hidden, not left out: an item that goes while the search field is open leaves the others in ».
+      ToolbarItem { NowPlayingVolume(showsVolume: $showsVolume) }
+        .hidden(!nowPlayingPresentation.isPresented)
       if let queue = queueHandoff.continueQueue {
         ToolbarItem { ContinueFromButton(queue: queue) }
       }
@@ -110,11 +122,13 @@ struct ContentView: View {
     }
   }
 
-  /// Only once connected: before that there is no queue.
+  /// Only once connected: before that there is no queue. Now Playing takes the whole window, and the column comes back
+  /// as it was.
   private var queueIsPresented: Binding<Bool> {
-    Binding(
-      get: { session.hasEstablishedConnection && queueColumn.isShown },
-      set: { if session.hasEstablishedConnection { queueColumn.isShown = $0 } })
+    let isAway = !session.hasEstablishedConnection || nowPlayingPresentation.isPresented
+    return Binding(
+      get: { !isAway && queueColumn.isShown },
+      set: { if !isAway { queueColumn.isShown = $0 } })
   }
 }
 
@@ -158,6 +172,7 @@ private struct PageColumn: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   @Environment(LibraryNavigation.self) private var navigation
+  @Binding var showsVolume: Bool
 
   var body: some View {
     @Bindable var navigation = navigation
@@ -169,6 +184,16 @@ private struct PageColumn: View {
             RouteContentView(route: route)
           }
       }
+      // Also for a page that is smaller, so the capsule stays at the foot.
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      // The pages scroll under the capsule and end above it. It goes with them under Now Playing.
+      .safeAreaBar(edge: .bottom) {
+        if session.hasEstablishedConnection {
+          PlaybackCapsule(showsVolume: $showsVolume)
+            .padding(.bottom, PlaybackCapsuleMetrics.bottomInset)
+        }
+      }
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
       .opacity(nowPlayingPresentation.isPresented ? 0 : 1)
       .animation(
         .easeInOut(duration: NowPlayingPresentationMotion.duration),
@@ -178,7 +203,7 @@ private struct PageColumn: View {
       .accessibilityHidden(!nowPlayingPresentation.phase.browsingIsInteractive)
 
       ZStack(alignment: .bottom) {
-        NowPlayingPresentationView()
+        NowPlayingView()
           .opacity(nowPlayingPresentation.isPresented ? 1 : 0)
           .offset(
             y: nowPlayingPresentation.isPresented
@@ -200,16 +225,7 @@ private struct PageColumn: View {
           .onTapGesture {}
           .allowsHitTesting(nowPlayingPresentation.phase.isTransitioning)
       }
-      .padding([.horizontal, .bottom], 10)
     }
-    // The pages scroll under the capsule and end above it.
-    .safeAreaBar(edge: .bottom) {
-      if session.hasEstablishedConnection {
-        PlaybackCapsule()
-          .padding(.bottom, PlaybackCapsuleMetrics.bottomInset)
-      }
-    }
-    .scrollEdgeEffectStyle(.soft, for: .bottom)
   }
 }
 

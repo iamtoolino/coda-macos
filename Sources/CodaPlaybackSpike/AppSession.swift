@@ -676,6 +676,7 @@ final class AppSession: ObservableObject {
     canonicalAlbumArtworkID: String? = nil,
     canonicalAlbumArtworkIDsBySongID: [String: String] = [:],
     albumContinuationID: String? = nil,
+    playlistName: String? = nil,
     with player: PlayerController
   ) {
     do {
@@ -688,7 +689,8 @@ final class AppSession: ObservableObject {
       player.replaceQueue(
         entries,
         startAt: index,
-        positionSeconds: Double(positionMilliseconds) / 1_000
+        positionSeconds: Double(positionMilliseconds) / 1_000,
+        playlistName: playlistName
       )
     } catch {
       player.report(error: error)

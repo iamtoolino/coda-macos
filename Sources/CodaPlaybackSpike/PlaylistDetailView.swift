@@ -28,7 +28,7 @@ struct PlaylistDetailView: View {
             ContentUnavailableView(
               "No Songs", systemImage: "music.note.list", description: Text("Save a queue as a playlist to fill it."))
           } else {
-            PlaylistSongList(songs: playlist.songs)
+            PlaylistSongList(name: playlist.name, songs: playlist.songs)
           }
         }
       } else if let errorMessage {
@@ -119,6 +119,7 @@ private struct PlaylistSongList: View {
   private static let rowHeight: CGFloat = 48
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
+  let name: String
   let songs: [RemoteSong]
   @State private var selection: Set<Int> = []
   @State private var pointer = RowPointer<Int>()
@@ -169,7 +170,7 @@ private struct PlaylistSongList: View {
 
   private func play(from index: Int) {
     guard songs.indices.contains(index) else { return }
-    session.play(songs: songs, startAt: index, with: player)
+    session.play(songs: songs, startAt: index, playlistName: name, with: player)
   }
 }
 

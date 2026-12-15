@@ -224,7 +224,7 @@ struct ArtistCircle: View {
   @Environment(ThemeModel.self) private var theme
 
   var body: some View {
-    ArtistButton(artist: artist, isPlaying: isPlaying) {
+    ArtistButton(artist: artist, isPlaying: isPlaying, isMatch: isMatch) {
       VStack(spacing: 8) {
         ArtworkImage(url: session.artworkURL(id: artist.coverArt, purpose: .small), missingSymbol: "person.fill", isCircle: true)
           .frame(width: size, height: size)
@@ -272,6 +272,7 @@ private struct ArtistButton<Label: View>: View {
   @Environment(LibraryNavigation.self) private var navigation
   let artist: RemoteArtist
   let isPlaying: Bool?
+  var isMatch = false
   @ViewBuilder let label: Label
 
   var body: some View {
@@ -281,7 +282,7 @@ private struct ArtistButton<Label: View>: View {
     .buttonStyle(.plain)
     .focusEffectDisabled(false)
     .accessibilityLabel([artist.name, artist.albumCount.map { countLabel($0, "album") }].compactMap { $0 }.joined(separator: ", "))
-    .accessibilityValue(isPlaying.map { CoverChip.playing($0).accessibilityValue } ?? "")
+    .accessibilityValue(rowAccessibilityValue(isPlaying: isPlaying, isMatch: isMatch))
     // Various Artists isn't played as a whole (BP-UI-8).
     if artist.isVariousArtists {
       button.contextMenu { showArtist }

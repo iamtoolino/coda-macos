@@ -34,6 +34,14 @@ enum SearchKind: Hashable, Sendable {
   case artists
   case albums
   case songs
+
+  var title: String {
+    switch self {
+    case .artists: "Artists"
+    case .albums: "Albums"
+    case .songs: "Songs"
+    }
+  }
 }
 
 enum SearchFacts {
@@ -47,7 +55,7 @@ enum SearchFacts {
   static func isTooShortForServer(_ text: String) -> Bool { text.utf8.count < 2 }
 
   /// Artists with a word that starts with the letter, as the server matches words; first those whose name does.
-  static func artists(_ artists: [RemoteArtist], withLetter letter: String, limit: Int = 24) -> [RemoteArtist] {
+  static func artists(_ artists: [RemoteArtist], withLetter letter: String, limit: Int) -> [RemoteArtist] {
     let letter = BrowserFacts.fold(letter)
     let first = artists.filter { BrowserFacts.fold($0.name).hasPrefix(letter) }
     let others = artists.filter { artist in

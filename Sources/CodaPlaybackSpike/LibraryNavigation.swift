@@ -38,6 +38,13 @@ enum LibraryRoute: Hashable, Sendable {
   /// Search's Show All.
   case searchResults(SearchKind, String)
 
+  var isSearch: Bool {
+    switch self {
+    case .search, .searchResults: true
+    default: false
+    }
+  }
+
   var displayedAlbumID: String? {
     if case .album(let id) = self { id } else { nil }
   }
@@ -199,12 +206,13 @@ final class LibraryNavigation {
   /// The results come over the page shown, or back from what was opened out of them.
   func showSearch() {
     guard path.last != .search else {
+      // Other results: › would lead to pages from the ones before.
+      forwardPath.removeAll()
       presentation?.closeAfterLibraryStep()
       return
     }
     if let index = path.lastIndex(of: .search) {
       step(.back) {
-        // › would lead to pages from other results.
         forwardPath.removeAll()
         path.removeSubrange((index + 1)...)
       }
@@ -215,15 +223,16 @@ final class LibraryNavigation {
 
   /// The results go, and the page they were over comes back. A page opened out of them stays.
   func endSearch() {
-    guard path.contains(.search) else { return }
-    if path.last == .search {
-      step(.back) { path.removeLast() }
+    guard let index = path.lastIndex(of: .search) else { return }
+    if isSearching {
+      step(.back) { path.removeSubrange(index...) }
     } else {
       path.removeAll { $0 == .search }
     }
   }
 
-  var isSearching: Bool { path.last == .search }
+  /// On the results, or all of one kind.
+  var isSearching: Bool { path.last?.isSearch == true }
 
   var canGoBack: Bool { presentation?.isPresented == true || !path.isEmpty }
 
@@ -273,7 +282,7 @@ final class LibraryNavigation {
 
   /// Pages for ›. Not the search results: the field is empty once they are left.
   private func leave(_ pages: some BidirectionalCollection<LibraryRoute>) {
-    forwardPath.append(contentsOf: pages.reversed().filter { $0 != .search })
+    forwardPath.append(contentsOf: pages.reversed().filter { !$0.isSearch })
   }
 
   /// Takes a step with animations off, beneath Now Playing when it is shown, and notes it when the page changed.

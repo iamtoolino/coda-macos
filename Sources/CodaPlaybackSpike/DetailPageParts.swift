@@ -168,19 +168,22 @@ struct RatingStars: View {
   @Environment(ThemeModel.self) private var theme
   let rating: Int
   let isUpdating: Bool
+  /// The page's, when nil.
+  var accent: AccentTheme?
   let rate: (Int) -> Void
   @State private var hovered: Int?
 
   var body: some View {
     let shown = hovered ?? rating
+    let accent = accent ?? theme.page
     HStack(spacing: 0) {
       ForEach(1...5, id: \.self) { star in
         Button {
           rate(star == rating ? 0 : star)
         } label: {
           Image(systemName: star <= shown ? "star.fill" : "star")
-            .foregroundStyle(star <= shown ? theme.page.fill : CodaInk.quaternary)
-            .fadesWithTheme(theme.page)
+            .foregroundStyle(star <= shown ? accent.fill : CodaInk.quaternary)
+            .fadesWithTheme(accent)
             .padding(.horizontal, 2)
             .contentShape(Rectangle())
         }

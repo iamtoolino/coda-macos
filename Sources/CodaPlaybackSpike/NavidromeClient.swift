@@ -507,9 +507,9 @@ struct NavidromeClient: Sendable {
 
   func search(
     _ query: String,
-    artistCount: Int = 16,
-    albumCount: Int = 24,
-    songCount: Int = 40,
+    artistCount: Int,
+    albumCount: Int,
+    songCount: Int,
     artistOffset: Int = 0,
     albumOffset: Int = 0,
     songOffset: Int = 0

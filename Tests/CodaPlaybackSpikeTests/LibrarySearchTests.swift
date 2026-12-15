@@ -27,8 +27,8 @@ struct LibrarySearchTests {
   @Test("REQ-LIB-8: one letter finds artists with a word that starts with it, names first")
   func oneLetter() {
     let artists = ["The Sine Wave", "Élan", "Solace", "Bass"].map(artist)
-    #expect(SearchFacts.artists(artists, withLetter: "s").map(\.name) == ["Solace", "The Sine Wave"])
-    #expect(SearchFacts.artists(artists, withLetter: "e").map(\.name) == ["Élan"])
+    #expect(SearchFacts.artists(artists, withLetter: "s", limit: 24).map(\.name) == ["Solace", "The Sine Wave"])
+    #expect(SearchFacts.artists(artists, withLetter: "e", limit: 24).map(\.name) == ["Élan"])
     #expect(SearchFacts.isTooShortForServer("e"))
     #expect(!SearchFacts.isTooShortForServer("雨"))
   }

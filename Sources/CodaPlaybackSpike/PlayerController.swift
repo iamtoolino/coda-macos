@@ -123,6 +123,8 @@ final class PlayerController: ObservableObject {
   @Published private(set) var playbackEngineName = "Unknown"
   /// Counts whole new queues, as opposed to edits of the same one.
   @Published private(set) var queueReplacements = 0
+  /// The playlist the queue was started from, also after edits (BP-UI-13).
+  private(set) var playlistName: String?
 
   let timeline = PlaybackTimeline()
 
@@ -246,9 +248,11 @@ final class PlayerController: ObservableObject {
     _ entries: [QueueEntry],
     startAt index: Int = 0,
     positionSeconds: Double = 0,
-    startsPlaying: Bool = true
+    startsPlaying: Bool = true,
+    playlistName: String? = nil
   ) {
     backend.clear()
+    self.playlistName = playlistName
     queue = entries
     guard !entries.isEmpty else {
       resetPublishedState()
@@ -262,6 +266,13 @@ final class PlayerController: ObservableObject {
       position: max(0, positionSeconds),
       autoplay: startsPlaying
     )
+  }
+
+  /// After the current song, which stays where it is.
+  func playNext(entryIDs: [UUID]) {
+    guard let currentIndex else { return }
+    let target = queuePlayNext(entryIDs, order: queueEntryIDs, currentIndex: currentIndex)
+    move(entryIDs: target.moving, before: target.before)
   }
 
   func report(error: Error) {
@@ -406,6 +417,7 @@ final class PlayerController: ObservableObject {
   }
 
   func clear() {
+    playlistName = nil
     backend.clear()
     queue.removeAll()
     resetPublishedState()
@@ -417,6 +429,7 @@ final class PlayerController: ObservableObject {
     let currentIndex: Int?
     let positionSeconds: Double
     let wasPlaying: Bool
+    let playlistName: String?
   }
 
   /// Clears the queue as one undoable action ("Undo Clear Queue"), so the one-keystroke
@@ -427,7 +440,8 @@ final class PlayerController: ObservableObject {
       entries: queue,
       currentIndex: currentIndex,
       positionSeconds: position,
-      wasPlaying: isPlaying
+      wasPlaying: isPlaying,
+      playlistName: playlistName
     )
     clear()
     undoManager?.registerUndo(withTarget: self) { player in
@@ -441,7 +455,8 @@ final class PlayerController: ObservableObject {
       snapshot.entries,
       startAt: snapshot.currentIndex ?? 0,
       positionSeconds: snapshot.positionSeconds,
-      startsPlaying: snapshot.wasPlaying
+      startsPlaying: snapshot.wasPlaying,
+      playlistName: snapshot.playlistName
     )
     // Registering the clear again while undoing makes it available as Redo.
     undoManager?.registerUndo(withTarget: self) { player in

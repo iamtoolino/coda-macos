@@ -81,7 +81,7 @@ struct ArtistCreditTests {
     #expect(page.songs.first?.artistName == "Track Performer")
     #expect(page.songs.first?.albumArtistName == "Album Credit")
     #expect(page.songs.first?.isCompilation == true)
-    let results = try await client.search("performer")
+    let results = try await client.search("performer", artistCount: 10, albumCount: 10, songCount: 10)
     #expect(results.artists.map(\.id) == ["album-artist", "legacy"])
     #expect(results.albums.map(\.id) == ["compilation"])
     #expect(results.songs.map(\.id) == ["compilation-track"])

@@ -29,7 +29,11 @@ struct QueueList: View {
   @Environment(ThemeModel.self) private var theme
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
-  @State private var rows = QueueRows([])
+  /// Now Playing's Up Next lists only this run, in larger rows; nil in the queue column.
+  var upNext: UpNextRun?
+  /// The run's album, once known.
+  var album: RemoteAlbum?
+  @State private var queueRows = QueueRows([])
   @State private var rowsRevision: Int?
   /// The albums of the queue's blocks, once known: the year, and whether songs name their artist.
   @State private var albums: [String: RemoteAlbum] = [:]
@@ -38,6 +42,8 @@ struct QueueList: View {
   @State private var reportedRows: Set<QueueRowID>?
   @State private var lastDrop: Task<Void, Never>?
   @State private var pointer = RowPointer<QueueRowID>()
+
+  private var rows: QueueRows { upNext?.rows ?? queueRows }
 
   var body: some View {
     ScrollViewReader { proxy in
@@ -66,6 +72,12 @@ struct QueueList: View {
       // A hidden column keeps its list, so showing it again is no appearance.
       .onChange(of: queueColumn.isShown) { if queueColumn.isShown { reveal(proxy) } }
       .onChange(of: queueColumn.currentSongRequest) { reveal(proxy, animated: true) }
+      // Up Next has no other place to find what plays.
+      .onChange(of: player.currentEntry?.id) {
+        guard upNext != nil else { return }
+        selectedSongs.formIntersection(rows.order)
+        reveal(proxy)
+      }
     }
   }
 
@@ -87,6 +99,7 @@ struct QueueList: View {
     .listStyle(.sidebar)
     .environment(\.sidebarRowSize, .small)
     .scrollContentBackground(.hidden)
+    .scrollBounceBehavior(upNext == nil ? .automatic : .basedOnSize)
     .contextMenu(forSelectionType: QueueRowID.self) { ids in
       menu(for: ids)
     } primaryAction: { ids in
@@ -122,12 +135,12 @@ struct QueueList: View {
       .padding(.top, 4)
     case .song(let entry):
       QueueSongRow(
-        entry: entry, namesArtist: namesArtist(entry), marker: marker(for: entry), ink: ink
+        entry: entry, namesArtist: namesArtist(entry), marker: marker(for: entry), ink: ink, isLarge: upNext != nil
       )
       .notesPointer(pointer, row.id)
       .accessibilityAction(named: "Play") { play(entry.id) }
     case .looseSong(let entry):
-      QueueLooseSongRow(entry: entry, marker: marker(for: entry), ink: ink)
+      QueueLooseSongRow(entry: entry, marker: marker(for: entry), ink: ink, isLarge: upNext != nil)
         .notesPointer(pointer, row.id)
         .accessibilityAction(named: "Play") { play(entry.id) }
     }
@@ -139,7 +152,7 @@ struct QueueList: View {
   }
 
   private func namesArtist(_ entry: QueueEntry) -> Bool {
-    entry.albumID.flatMap { albums[$0]?.isCompilation } ?? entry.isCompilation ?? false
+    (album ?? entry.albumID.flatMap { albums[$0] })?.isCompilation ?? entry.isCompilation ?? false
   }
 
   // MARK: Selection
@@ -186,7 +199,7 @@ struct QueueList: View {
   private func refreshRows() {
     guard rowsRevision != player.queueRevision else { return }
     rowsRevision = player.queueRevision
-    rows = QueueRows(player.queue)
+    if upNext == nil { queueRows = QueueRows(player.queue) }
     selectedSongs.formIntersection(rows.order)
   }
 
@@ -197,12 +210,6 @@ struct QueueList: View {
 
   private func remove(_ entryIDs: [UUID]) {
     player.remove(entryIDs: entryIDs)
-  }
-
-  private func playNext(_ entryIDs: [UUID]) {
-    guard let currentIndex = player.currentIndex else { return }
-    let target = queuePlayNext(entryIDs, order: player.queueEntryIDs, currentIndex: currentIndex)
-    player.move(entryIDs: target.moving, before: target.before)
   }
 
   private func drop(_ items: [QueueDropItem], dragged: [UUID], before target: UUID?) {
@@ -247,7 +254,7 @@ struct QueueList: View {
       let picked = Set(songs)
       let isOneAlbum = Set(player.queue.filter { picked.contains($0.id) }.map(\.albumID)).count == 1
       Button("Play Now", systemImage: "play") { play(first.id) }
-      Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { playNext(songs) }
+      Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(entryIDs: songs) }
         .disabled(player.currentEntry == nil || songs == [player.currentEntry?.id])
       if isOneAlbum {
         Divider()
@@ -317,9 +324,10 @@ private struct QueueSongRow: View {
   let namesArtist: Bool
   let marker: QueuePlayingMarker?
   let ink: RowInk
+  let isLarge: Bool
 
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: isLarge ? 10 : 8) {
       Group {
         if let marker {
           CurrentTrackGlyph(isPlaying: marker.isPlaying).foregroundStyle(ink(marker.accent.fill))
@@ -327,20 +335,21 @@ private struct QueueSongRow: View {
           Text(trackLabel(entry)).foregroundStyle(ink(CodaInk.tertiary))
         }
       }
-      .font(.system(size: 11).monospacedDigit())
+      .font(.system(size: isLarge ? 12 : 11).monospacedDigit())
       .frame(width: 20, alignment: .trailing)
       VStack(alignment: .leading, spacing: 0) {
         Text(entry.title).foregroundStyle(ink(marker?.accent.text ?? CodaInk.primary))
         if namesArtist {
           Text(entry.artist)
-            .font(.system(size: 11))
+            .font(.system(size: isLarge ? 12 : 11))
             .foregroundStyle(ink(CodaInk.secondary))
         }
       }
       .lineLimit(1)
-      QueueRowLength(entry: entry, ink: ink)
+      QueueRowLength(entry: entry, ink: ink, isLarge: isLarge)
     }
-    .modifier(QueueSongRowStyle(entry: entry, marker: marker))
+    .frame(height: isLarge ? 28 : nil)
+    .modifier(QueueSongRowStyle(entry: entry, marker: marker, isLarge: isLarge))
   }
 }
 
@@ -349,11 +358,13 @@ private struct QueueLooseSongRow: View {
   let entry: QueueEntry
   let marker: QueuePlayingMarker?
   let ink: RowInk
+  let isLarge: Bool
 
   var body: some View {
-    HStack(spacing: 8) {
+    let coverSize: CGFloat = isLarge ? 32 : 30
+    HStack(spacing: isLarge ? 10 : 8) {
       ArtworkImage(url: entry.cover?.thumbnailURL)
-        .frame(width: 30, height: 30)
+        .frame(width: coverSize, height: coverSize)
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 4) {
           if let marker {
@@ -364,25 +375,26 @@ private struct QueueLooseSongRow: View {
           Text(entry.title).foregroundStyle(ink(marker?.accent.text ?? CodaInk.primary))
         }
         Text([entry.artist, entry.album].compactMap(\.nonEmpty).joined(separator: " · "))
-          .font(.system(size: 11))
+          .font(.system(size: isLarge ? 12 : 11))
           .foregroundStyle(ink(CodaInk.secondary))
       }
       .lineLimit(1)
-      QueueRowLength(entry: entry, ink: ink)
+      QueueRowLength(entry: entry, ink: ink, isLarge: isLarge)
     }
-    .padding(.vertical, 2)
-    .modifier(QueueSongRowStyle(entry: entry, marker: marker))
+    .padding(.vertical, isLarge ? 4 : 2)
+    .modifier(QueueSongRowStyle(entry: entry, marker: marker, isLarge: isLarge))
   }
 }
 
 private struct QueueRowLength: View {
   let entry: QueueEntry
   let ink: RowInk
+  let isLarge: Bool
 
   var body: some View {
     Spacer(minLength: 4)
     Text(formatDuration(entry.durationSeconds))
-      .font(.system(size: 11).monospacedDigit())
+      .font(.system(size: isLarge ? 12 : 11).monospacedDigit())
       .foregroundStyle(ink(CodaInk.tertiary))
   }
 }
@@ -390,10 +402,11 @@ private struct QueueRowLength: View {
 private struct QueueSongRowStyle: ViewModifier {
   let entry: QueueEntry
   let marker: QueuePlayingMarker?
+  let isLarge: Bool
 
   func body(content: Content) -> some View {
     content
-      .font(.system(size: 13))
+      .font(.system(size: isLarge ? 15 : 13))
       .fadesWithTheme(marker?.accent)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("\(entry.title), \(entry.artist), \(spokenDuration(entry.durationSeconds))")
