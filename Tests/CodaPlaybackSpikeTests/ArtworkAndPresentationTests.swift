@@ -35,7 +35,7 @@ struct ArtworkAndPresentationTests {
   func artworkInvalidationAdvancesTheSharedCacheGeneration() async {
     let cache = ArtworkImageCache.shared
     let previousGeneration = cache.generation
-    await cache.invalidateAll()
+    cache.resetMemory()
     #expect(cache.generation == previousGeneration + 1)
   }
 
@@ -379,69 +379,11 @@ struct ArtworkAndPresentationTests {
     #expect(RemoteAlbum(id: "album-id", name: "Album").artworkID == "album-id")
   }
 
-  @Test("canonical album artwork is preserved when songs enter the queue")
-  func canonicalAlbumArtworkIsPreservedForQueueEntries() throws {
-    let firstSong = RemoteSong(
-      id: "1", title: "Track",
-      albumId: "album-id", coverArt: "embedded-track-artwork")
-    let secondSong = RemoteSong(
-      id: "2", title: "Another Track",
-      albumId: "another-album-id", coverArt: "another-embedded-artwork")
-
-    #expect(
-      AppSession.resolvedAlbumArtworkID(
-        for: firstSong,
-        canonicalAlbumArtworkID: "single-album-artwork",
-        canonicalAlbumArtworkIDsBySongID: ["1": "mapped-album-artwork"]
-      ) == "mapped-album-artwork"
-    )
-    #expect(
-      AppSession.resolvedAlbumArtworkID(
-        for: secondSong,
-        canonicalAlbumArtworkID: "single-album-artwork",
-        canonicalAlbumArtworkIDsBySongID: ["1": "mapped-album-artwork"]
-      ) == "single-album-artwork"
-    )
-    #expect(
-      AppSession.resolvedAlbumArtworkID(
-        for: secondSong,
-        canonicalAlbumArtworkID: nil,
-        canonicalAlbumArtworkIDsBySongID: ["1": "mapped-album-artwork"]
-      ) == "another-album-id"
-    )
-
-    let configuration = try NavidromeConfiguration(
-      server: "https://music.example.test",
-      username: "user",
-      password: "password"
-    )
-    let resolvedID = try #require(
-      AppSession.resolvedAlbumArtworkID(
-        for: firstSong,
-        canonicalAlbumArtworkID: nil,
-        canonicalAlbumArtworkIDsBySongID: ["1": "al-album123_abcd"]
-      )
-    )
-    let browsingURL = try configuration.coverArtURL(
-      id: resolvedID,
-      size: ArtworkPurpose.standard.rawValue,
-      salt: "browsing"
-    )
-    let nowPlayingURL = try configuration.coverArtURL(
-      id: resolvedID,
-      size: ArtworkPurpose.nowPlaying.rawValue,
-      salt: "now-playing"
-    )
-    let browsingParameters = try #require(
-      URLComponents(url: browsingURL, resolvingAgainstBaseURL: false)?.queryItems
-    )
-    let nowPlayingParameters = try #require(
-      URLComponents(url: nowPlayingURL, resolvingAgainstBaseURL: false)?.queryItems
-    )
-
-    #expect(browsingParameters.first(where: { $0.name == "id" })?.value == resolvedID)
-    #expect(nowPlayingParameters.first(where: { $0.name == "id" })?.value == resolvedID)
-    #expect(browsingParameters.first(where: { $0.name == "size" })?.value == "472")
-    #expect(nowPlayingParameters.first(where: { $0.name == "size" })?.value == "1440")
+  @Test("a song read with its album goes into the queue with the album's cover")
+  func queueEntriesHaveTheAlbumsCover() {
+    let song = RemoteSong(id: "1", title: "Track", albumId: "album-id", coverArt: "embedded")
+    #expect(song.albumArtworkID == "album-id")
+    let album = RemoteAlbum(id: "album-id", name: "Album", coverArt: "al-album-id_1")
+    #expect(song.applyingAlbum(album).albumArtworkID == "al-album-id_1")
   }
 }

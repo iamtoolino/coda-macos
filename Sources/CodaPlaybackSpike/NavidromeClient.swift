@@ -97,10 +97,7 @@ struct NavidromeConfiguration: Sendable {
     comment: String? = nil,
     salt: String = Self.makeSalt()
   ) throws -> URLRequest {
-    let trimmedID = songID.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmedID.isEmpty else {
-      throw NavidromeError.invalidConfiguration("The bookmark song ID is empty.")
-    }
+    let trimmedID = try nonEmptyID(songID, "The bookmark song ID")
     var parameters = [URLQueryItem(name: "id", value: trimmedID)]
     if let positionMilliseconds {
       parameters.append(
@@ -113,10 +110,7 @@ struct NavidromeConfiguration: Sendable {
   }
 
   func originalStreamURL(songID: String, salt: String = Self.makeSalt()) throws -> URL {
-    let trimmedID = songID.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmedID.isEmpty else {
-      throw NavidromeError.invalidConfiguration("The song ID is empty.")
-    }
+    let trimmedID = try nonEmptyID(songID, "The song ID")
     return try endpointURL(
       "stream",
       parameters: [
@@ -139,10 +133,7 @@ struct NavidromeConfiguration: Sendable {
   }
 
   func ratingURL(id: String, rating: Int, salt: String = Self.makeSalt()) throws -> URL {
-    let trimmedID = id.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmedID.isEmpty else {
-      throw NavidromeError.invalidConfiguration("The rating item ID is empty.")
-    }
+    let trimmedID = try nonEmptyID(id, "The rating item ID")
     guard (0...5).contains(rating) else {
       throw NavidromeError.invalidConfiguration("Ratings must be between 0 and 5.")
     }
@@ -162,10 +153,7 @@ struct NavidromeConfiguration: Sendable {
     timeMilliseconds: Int64,
     salt: String = Self.makeSalt()
   ) throws -> URL {
-    let trimmedID = songID.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmedID.isEmpty else {
-      throw NavidromeError.invalidConfiguration("The scrobble song ID is empty.")
-    }
+    let trimmedID = try nonEmptyID(songID, "The scrobble song ID")
     return try endpointURL(
       "scrobble",
       parameters: [
@@ -259,9 +247,7 @@ struct NavidromeClient: Sendable {
     let response = try await checkedResponse(endpoint: "ping")
     return ServerDetails(
       software: response.type,
-      version: response.serverVersion,
-      apiVersion: response.version,
-      supportsOpenSubsonic: response.openSubsonic
+      version: response.serverVersion
     )
   }
 
@@ -424,10 +410,7 @@ struct NavidromeClient: Sendable {
   }
 
   func replacePlaylist(id: String, existingSongCount: Int, songIDs: [String]) async throws {
-    let trimmedID = id.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmedID.isEmpty else {
-      throw NavidromeError.invalidConfiguration("The playlist ID is empty.")
-    }
+    let trimmedID = try nonEmptyID(id, "The playlist ID")
     let removalItems = (0..<max(0, existingSongCount)).map {
       URLQueryItem(name: "songIndexToRemove", value: String($0))
     }
@@ -669,10 +652,8 @@ private struct SubsonicEnvelope: Decodable {
 
 private struct SubsonicResponse: Decodable {
   let status: String
-  var version: String?
   var type: String?
   var serverVersion: String?
-  var openSubsonic: Bool?
   var error: SubsonicAPIError?
   var albumList2: AlbumListResponse?
   var artists: ArtistIndexesResponse?
@@ -712,8 +693,6 @@ private struct ArtistDetailResponse: Decodable {
   let name: String
   var albumCount: Int?
   var coverArt: String?
-  var artistImageUrl: String?
-  var genre: String?
   var album: [RemoteAlbum]?
 
   var summary: RemoteArtist {
@@ -721,9 +700,7 @@ private struct ArtistDetailResponse: Decodable {
       id: id,
       name: name,
       albumCount: albumCount,
-      coverArt: coverArt,
-      artistImageUrl: artistImageUrl,
-      genre: genre
+      coverArt: coverArt
     )
   }
 }
@@ -753,4 +730,10 @@ private struct SongSearchResult: Decodable {
   var artist: [RemoteArtist]?
   var album: [RemoteAlbum]?
   var song: [RemoteSong]?
+}
+
+private func nonEmptyID(_ id: String, _ name: String) throws -> String {
+  let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard !trimmed.isEmpty else { throw NavidromeError.invalidConfiguration("\(name) is empty.") }
+  return trimmed
 }

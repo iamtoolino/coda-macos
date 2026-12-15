@@ -138,10 +138,6 @@ final class QueueHandoffCoordinator: ObservableObject {
     )
   }
 
-  func observeRemoteQueue(_ queue: RemotePlayQueue?) {
-    applyRemoteQueue(queue, allowsOwnedQueueRestore: false)
-  }
-
   func continuePlaying() {
     guard let queue = continueQueue else { return }
     session.markPlayQueueHandled(queue)
@@ -414,7 +410,7 @@ final class QueueHandoffCoordinator: ObservableObject {
     scheduleRefresh(after: .milliseconds(250))
   }
 
-  private func applyRemoteQueue(_ queue: RemotePlayQueue?, allowsOwnedQueueRestore: Bool) {
+  func applyRemoteQueue(_ queue: RemotePlayQueue?, allowsOwnedQueueRestore: Bool = false) {
     switch queueHandoffDisposition(
       for: queue,
       allowsOwnedQueueRestore: allowsOwnedQueueRestore,
@@ -426,10 +422,11 @@ final class QueueHandoffCoordinator: ObservableObject {
       guard let queue else { return }
       session.markPlayQueueHandled(queue)
       ownership = .local
-      session.restore(
+      session.play(
         songs: queue.songs,
         startAt: queue.resolvedCurrentIndex,
         positionMilliseconds: queue.position ?? 0,
+        startsPlaying: false,
         with: player
       )
     case .offer:

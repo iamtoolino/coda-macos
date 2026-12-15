@@ -268,6 +268,8 @@ struct AlbumCoverButton: View {
   var showsRating = true
   /// A pie where the user left the album, and ▶ goes on from there.
   var resumes = false
+  /// For VoiceOver: what the page shows of the cover under the pointer (REQ-UI-8).
+  var spokenDetail = ""
   /// Told when the pointer comes and goes.
   var hover: (Bool) -> Void = { _ in }
   @State private var isHovered = false
@@ -286,8 +288,7 @@ struct AlbumCoverButton: View {
     .buttonStyle(.plain)
     .focusEffectDisabled(false)
     .accessibilityLabel([album.name, album.artistName].compactMap(\.nonEmpty).joined(separator: ", "))
-    .accessibilityValue(
-      [chip?.accessibilityValue, rating.map { "Rated \($0)" }].compactMap { $0 }.joined(separator: ", "))
+    .accessibilityValue(spokenMarks(rating: rating, chip: chip, detail: spokenDetail))
     .accessibilityAction(named: "Play") { session.play(album, unfinished: unfinished, in: player) }
     .overlay(alignment: .bottomLeading) {
       if isHovered {

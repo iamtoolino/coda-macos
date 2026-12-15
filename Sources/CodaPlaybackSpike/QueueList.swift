@@ -291,7 +291,7 @@ private struct QueuePlayingMarker {
   let isPlaying: Bool
   let accent: AccentTheme
 
-  var accessibilityValue: String { isPlaying ? "Playing" : "Paused" }
+  var accessibilityValue: String { CoverChip.playing(isPlaying).accessibilityValue }
 }
 
 private struct QueueAlbumHeaderRow: View {

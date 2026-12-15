@@ -31,8 +31,8 @@ struct AlbumDetailView: View {
             AlbumSongList(
               page: page, resumePoint: isCurrent ? nil : resumePoint(in: page),
               play: { play(page, from: $0) },
-              playNext: { session.playNext(songs: $0, canonicalAlbumArtworkID: page.album.artworkID, in: player) },
-              addToQueue: { session.append(songs: $0, canonicalAlbumArtworkID: page.album.artworkID, to: player) })
+              playNext: { session.playNext(songs: $0, in: player) },
+              addToQueue: { session.append(songs: $0, to: player) })
           } else {
             placeholder
           }
@@ -51,13 +51,8 @@ struct AlbumDetailView: View {
     .task(id: albumID) { await load() }
   }
 
-  @ViewBuilder
   private var placeholder: some View {
-    if let errorMessage {
-      LibraryErrorView(title: "Couldn't Load Album", message: errorMessage) { Task { await load() } }
-    } else {
-      LibraryLoadingView(label: "Loading Album…")
-    }
+    PagePlaceholder(name: "Album", errorMessage: errorMessage) { Task { await load() } }
   }
 
   // MARK: Playing
@@ -115,19 +110,19 @@ struct AlbumDetailView: View {
   private func play(_ page: AlbumPage?, from index: Int, continues: Bool = false) {
     guard let page else { return }
     session.play(
-      songs: page.songs, startAt: index, canonicalAlbumArtworkID: page.album.artworkID,
+      songs: page.songs, startAt: index,
       albumContinuationID: continues ? albumID : nil, with: player)
   }
 
   private func playNext(_ page: AlbumPage?) {
     guard let page else { return }
-    session.playNext(songs: page.songs, canonicalAlbumArtworkID: page.album.artworkID, in: player)
+    session.playNext(songs: page.songs, in: player)
   }
 
   private func append(_ page: AlbumPage?, from index: Int = 0, continues: Bool = false) {
     guard let page else { return }
     session.append(
-      songs: Array(page.songs[index...]), canonicalAlbumArtworkID: page.album.artworkID,
+      songs: Array(page.songs[index...]),
       albumContinuationID: continues ? albumID : nil, to: player)
   }
 
@@ -213,18 +208,11 @@ private struct AlbumCover: View {
   let addToQueue: () -> Void
 
   var body: some View {
-    ArtworkImage(
-      url: session.artworkURL(id: album.artworkID, purpose: .hero),
-      interimURL: session.artworkURL(id: album.artworkID))
-      .aspectRatio(1, contentMode: .fit)
-      .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+    DetailPageCover(artworkID: album.artworkID, name: album.name)
       .albumDragSource(album.id)
       .contextMenu {
         AlbumMenuItems(album: album, showsRating: false, play: play, playNext: playNext, addToQueue: addToQueue)
       }
-      .accessibilityElement()
-      .accessibilityLabel(album.name)
-      .accessibilityAddTraits(.isImage)
   }
 }
 
@@ -327,7 +315,7 @@ private struct AlbumSongList: View {
     // The list drags every selected row, so each carries only itself and its place.
     .draggable(
       QueueDropItem.library(
-        .song(song.id, canonicalAlbumArtworkID: page.album.artworkID, listIndex: page.songs.firstIndex(of: song))))
+        .song(song.id, listIndex: page.songs.firstIndex(of: song))))
     .dragConfiguration(.codaInternal())
     .listRowInsets(EdgeInsets())
     .tag(song.id)
@@ -403,6 +391,6 @@ private struct AlbumSongRow: View {
         song.track.map { "Song \($0)" }, song.title, namesArtist ? song.artistName : nil,
         spokenDuration(song.duration ?? 0),
       ].compactMap { $0 }.joined(separator: ", "))
-    .accessibilityValue(isPlaying.map { $0 ? "Playing" : "Paused" } ?? (savedPlace == nil ? "" : "Saved place"))
+    .accessibilityValue(isPlaying.map { CoverChip.playing($0).accessibilityValue } ?? (savedPlace == nil ? "" : "Saved place"))
   }
 }

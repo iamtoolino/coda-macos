@@ -18,13 +18,12 @@ struct QueueColumnTests {
 
   @Test("BP-QG-2: songs dragged from a list land in the list's order, whichever was grabbed")
   func draggedSongsKeepTheirOrder() {
-    func row(_ id: String, _ index: Int, artwork: String = "cover") -> QueueDropItem {
-      .library(.song(id, canonicalAlbumArtworkID: artwork, listIndex: index))
+    func row(_ id: String, _ index: Int) -> QueueDropItem {
+      .library(.song(id, listIndex: index))
     }
     #expect(
       libraryDropItems([row("c", 2), row("a", 0), row("b", 1)])
-        == [.songs(["a", "b", "c"], canonicalAlbumArtworkID: "cover")])
-    #expect(libraryDropItems([row("b", 1, artwork: "other"), row("a", 0)]).map(\.id) == ["a", "b"])
+        == [.songs(["a", "b", "c"])])
     #expect(libraryDropItems([.library(.album("x")), row("a", 0)]).map(\.id) == ["x", "a"])
   }
 

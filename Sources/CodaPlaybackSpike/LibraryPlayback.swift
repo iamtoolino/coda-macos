@@ -6,55 +6,46 @@ enum QueueAction: Equatable {
   case shuffle
   case playNext
   case addToQueue
+
+  var startsPlaying: Bool { self == .play || self == .shuffle }
 }
 
 /// Playing albums that are known by their names only: their songs are read first.
 extension AppSession {
   func perform(_ action: QueueAction, albums: [RemoteAlbum], in player: PlayerController) {
-    readThenPlay(startsPlaying: action == .play || action == .shuffle, in: player) { session in
-      let prepared = try await session.prepareQueueSongs(for: albums)
-      return {
-        session.perform(
-          action, songs: prepared.songs, canonicalAlbumArtworkIDsBySongID: prepared.canonicalArtworkIDsBySongID,
-          in: player)
-      }
+    readThenPlay(startsPlaying: action.startsPlaying, in: player) { session in
+      let songs = try await session.songs(of: albums)
+      return { session.perform(action, songs: songs, in: player) }
     }
   }
 
   /// The artist's own albums, in the order of the artist's page or the newest release first.
   func perform(_ action: QueueAction, artistID: String, newestFirst: Bool, in player: PlayerController) {
-    readThenPlay(startsPlaying: action == .play || action == .shuffle, in: player) { session in
+    readThenPlay(startsPlaying: action.startsPlaying, in: player) { session in
       guard let page = try await session.readArtistPage(id: artistID) else { return {} }
       let own = Discography(page, newestFirst: Discography.savedOrderIsNewestFirst).own
-      let prepared = try await session.prepareQueueSongs(for: newestFirst ? own.byReleaseDate(newestFirst: true) : own)
-      return {
-        session.perform(
-          action, songs: prepared.songs, canonicalAlbumArtworkIDsBySongID: prepared.canonicalArtworkIDsBySongID,
-          in: player)
-      }
+      let songs = try await session.songs(of: newestFirst ? own.byReleaseDate(newestFirst: true) : own)
+      return { session.perform(action, songs: songs, in: player) }
     }
   }
 
   func perform(_ action: QueueAction, playlistID: String, in player: PlayerController) {
-    readThenPlay(startsPlaying: action == .play || action == .shuffle, in: player) { session in
+    readThenPlay(startsPlaying: action.startsPlaying, in: player) { session in
       guard let playlist = try await session.readPlaylist(id: playlistID) else { return {} }
       return { session.perform(action, songs: playlist.songs, playlistName: playlist.name, in: player) }
     }
   }
 
   func perform(
-    _ action: QueueAction, songs: [RemoteSong], canonicalAlbumArtworkIDsBySongID artworkIDs: [String: String] = [:],
-    playlistName: String? = nil, in player: PlayerController
+    _ action: QueueAction, songs: [RemoteSong], playlistName: String? = nil, in player: PlayerController
   ) {
     // Nothing to play leaves the queue as it is.
     guard !songs.isEmpty else { return }
     switch action {
     case .play, .shuffle:
-      play(
-        songs: action == .shuffle ? songs.shuffled() : songs, canonicalAlbumArtworkIDsBySongID: artworkIDs,
-        playlistName: playlistName, with: player)
-    case .playNext: playNext(songs: songs, canonicalAlbumArtworkIDsBySongID: artworkIDs, in: player)
-    case .addToQueue: append(songs: songs, canonicalAlbumArtworkIDsBySongID: artworkIDs, to: player)
+      play(songs: action == .shuffle ? songs.shuffled() : songs, playlistName: playlistName, with: player)
+    case .playNext: playNext(songs: songs, in: player)
+    case .addToQueue: append(songs: songs, to: player)
     }
   }
 
@@ -71,8 +62,7 @@ extension AppSession {
       guard let page = try await session.readAlbumPage(id: albumID) else { return {} }
       return {
         session.play(
-          songs: page.songs, startAt: page.songs.firstIndex { $0.id == song.id } ?? 0,
-          canonicalAlbumArtworkID: page.album.artworkID, with: player)
+          songs: page.songs, startAt: page.songs.firstIndex { $0.id == song.id } ?? 0, with: player)
       }
     }
   }
@@ -93,7 +83,7 @@ extension AppSession {
       let point = AlbumResumePoint(item, in: page)
       return {
         session.play(
-          songs: page.songs, startAt: point?.index ?? 0, canonicalAlbumArtworkID: page.album.artworkID,
+          songs: page.songs, startAt: point?.index ?? 0,
           albumContinuationID: point == nil ? nil : page.album.id, with: player)
       }
     }

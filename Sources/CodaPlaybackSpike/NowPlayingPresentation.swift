@@ -260,13 +260,6 @@ final class NowPlayingPresentationController: ObservableObject {
         guard let self else { return }
         self.inactivityTask = nil
         self.automaticPresentationDeadline = nil
-        guard self.automaticallyPresents,
-          !self.isPresented,
-          self.phase == .hidden,
-          self.hasEstablishedConnection,
-          self.playbackKey != nil,
-          self.isPlaying
-        else { return }
         self.present(automatically: true)
         return
       }
@@ -307,11 +300,13 @@ struct NowPlayingActivityObserver: NSViewRepresentable {
   }
 
   static func dismantleNSView(_ nsView: NowPlayingActivityView, coordinator: ()) {
+    nsView.player?.setPlaybackWindowVisible(false)
     nsView.stopObserving()
   }
 
   private func update(_ view: NowPlayingActivityView) {
     view.presentation = presentation
+    view.player = player
     view.hasEstablishedConnection = session.hasEstablishedConnection
     view.playbackKey = player.currentEntry?.nowPlayingPlaybackKey
     view.isPlaying = player.isPlaying
@@ -322,6 +317,7 @@ struct NowPlayingActivityObserver: NSViewRepresentable {
 @MainActor
 final class NowPlayingActivityView: NSView {
   weak var presentation: NowPlayingPresentationController?
+  weak var player: PlayerController?
   var hasEstablishedConnection = false
   var playbackKey: String?
   var isPlaying = false
@@ -352,6 +348,8 @@ final class NowPlayingActivityView: NSView {
     let isPlaying = isPlaying
     DispatchQueue.main.async { [weak self] in
       MainActor.assumeIsolated {
+        self?.player?.setPlaybackWindowVisible(
+          window.map { !$0.isMiniaturized && $0.occlusionState.contains(.visible) } ?? false)
         self?.presentation?.updateContext(
           window: window,
           isApplicationActive: NSApp.isActive,

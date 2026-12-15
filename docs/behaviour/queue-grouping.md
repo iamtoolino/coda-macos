@@ -31,7 +31,7 @@ The queue is a system list; the system draws selection, the insertion line and t
 - A drop goes before the next song that isn't being dragged.
 - Songs dragged from a list arrive in that list's order, whichever was grabbed.
 - The current song moves to the middle when the column appears, when another queue takes its place and
-  with Go to Current Song, never on a song change.
+  with Go to Current Song, never on a song change. Up Next follows the song (BP-UI-13).
 
 `AlbumSequenceResolver` owns album identity, neighbouring-track context and contiguous group ranges.
 The queue also supplies explicit continuation intent for album resume, which changes neither

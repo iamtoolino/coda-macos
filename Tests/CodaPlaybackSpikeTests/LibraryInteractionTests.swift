@@ -140,14 +140,8 @@ struct LibraryInteractionTests {
       LibraryQueueDragItem.album("album/1"),
       LibraryQueueDragItem.albumDisc("album/1", discNumber: 3),
       LibraryQueueDragItem.playlist("playlist/1"),
-      LibraryQueueDragItem.song(
-        "song/1",
-        canonicalAlbumArtworkID: "al-album-1_version"
-      ),
-      LibraryQueueDragItem.songs(
-        ["song/2", "song/3"],
-        canonicalAlbumArtworkID: "al-album-1_version"
-      ),
+      LibraryQueueDragItem.song("song/1"),
+      LibraryQueueDragItem.songs(["song/2", "song/3"]),
     ]
     let data = try JSONEncoder().encode(items)
     #expect(try JSONDecoder().decode([LibraryQueueDragItem].self, from: data) == items)
@@ -159,7 +153,6 @@ struct LibraryInteractionTests {
     let item = try JSONDecoder().decode(LibraryQueueDragItem.self, from: data)
 
     #expect(item == .album("album/1"))
-    #expect(item.canonicalAlbumArtworkID == nil)
   }
 
   @Test("unified queue drop payload round trip")
@@ -220,13 +213,13 @@ struct LibraryInteractionTests {
   @Test("OpenSubsonic disc titles decode")
   func opensubsonicDiscTitlesDecode() throws {
     let data = Data(
-      #"{"id":"album","name":"Three Discs","discTitles":[{"disc":2,"title":"Live"},{"disc":3,"title":"Instrumentals","coverArt":"disc-3"}]}"#
+      #"{"id":"album","name":"Three Discs","discTitles":[{"disc":2,"title":"Live"},{"disc":3,"title":"Instrumentals"}]}"#
         .utf8
     )
     let album = try JSONDecoder().decode(RemoteAlbum.self, from: data)
     #expect(album.discTitles == [
       RemoteDiscTitle(disc: 2, title: "Live"),
-      RemoteDiscTitle(disc: 3, title: "Instrumentals", coverArt: "disc-3"),
+      RemoteDiscTitle(disc: 3, title: "Instrumentals"),
     ])
   }
 

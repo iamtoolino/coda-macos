@@ -247,7 +247,7 @@ struct NavidromeTests {
       entry: oldAnchor
     )
 
-    let items = albumResumeItems(from: [old, foreign, newer])
+    let items = albumResumeBuckets(from: [old, foreign, newer]).map(\.item)
     #expect(items.map(\.album.id) == ["new-album", "old-album"])
     #expect(items.map(\.resumeSongID) == ["new-resume", "old-resume"])
   }
@@ -256,14 +256,6 @@ struct NavidromeTests {
   func scrobbleRetrySchedule() {
     #expect(scrobbleRetryDelays() == [1_000, 2_000, 4_000, 8_000, 16_000])
     #expect(scrobbleRetryDelays(maxAttempts: 1).isEmpty)
-  }
-
-  @Test("source metadata formatting")
-  func sourceMetadataFormatting() {
-    let song = RemoteSong(
-      id: "1", title: "Track", suffix: "flac",
-      bitRate: 2_350, bitDepth: 24, samplingRate: 96_000)
-    #expect(song.technicalSummary == "FLAC · 24-bit · 96 kHz · 2350 kbps")
   }
 
   @Test("song presentation preserves track credit separately from album credit")
@@ -464,7 +456,7 @@ struct NavidromeTests {
       changedBy: "Coda Android",
       entry: [RemoteSong(id: "android-song", title: "Android Song")]
     )
-    coordinator.observeRemoteQueue(external)
+    coordinator.applyRemoteQueue(external)
 
     #expect(coordinator.continueQueue == external)
 
@@ -493,13 +485,13 @@ struct NavidromeTests {
       entry: [RemoteSong(id: "android-song", title: "Android Song")])
     #expect(queue.continueTitle == "Continue from Coda Android")
     #expect(queue.savedAt != nil)
-    coordinator.observeRemoteQueue(queue)
+    coordinator.applyRemoteQueue(queue)
     coordinator.declineOffer()
     #expect(coordinator.continueQueue == nil)
-    coordinator.observeRemoteQueue(queue)
+    coordinator.applyRemoteQueue(queue)
     #expect(coordinator.continueQueue == nil)
     queue.changed = "2025-01-02T03:05:05Z"
-    coordinator.observeRemoteQueue(queue)
+    coordinator.applyRemoteQueue(queue)
     #expect(coordinator.continueQueue == queue)
   }
 
@@ -513,21 +505,21 @@ struct NavidromeTests {
       entry: [RemoteSong(id: "android-song", title: "Android Song")]
     )
 
-    coordinator.observeRemoteQueue(external)
+    coordinator.applyRemoteQueue(external)
     #expect(coordinator.continueQueue == external)
 
     session.markPlayQueueHandled(external)
-    coordinator.observeRemoteQueue(external)
+    coordinator.applyRemoteQueue(external)
     #expect(coordinator.continueQueue == nil)
 
     let newerExternal = RemotePlayQueue(
       changedBy: "Coda Android",
       entry: [RemoteSong(id: "new-android-song", title: "New Android Song")]
     )
-    coordinator.observeRemoteQueue(newerExternal)
+    coordinator.applyRemoteQueue(newerExternal)
     #expect(coordinator.continueQueue == newerExternal)
 
-    coordinator.observeRemoteQueue(nil)
+    coordinator.applyRemoteQueue(nil)
     #expect(coordinator.continueQueue == nil)
   }
 
@@ -541,7 +533,7 @@ struct NavidromeTests {
       entry: [RemoteSong(id: "mac-song", title: "Mac Song")]
     )
 
-    coordinator.observeRemoteQueue(owned)
+    coordinator.applyRemoteQueue(owned)
 
     #expect(coordinator.continueQueue == nil)
   }

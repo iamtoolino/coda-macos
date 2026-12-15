@@ -114,11 +114,6 @@ protocol PlaybackBackend: AnyObject {
   func clear()
   func setVolume(_ volume: Double)
   func setMuted(_ muted: Bool)
-  func shutdown()
-}
-
-extension PlaybackBackend {
-  func shutdown() {}
 }
 
 @MainActor
@@ -170,8 +165,7 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
     drainEvents()
   }
 
-  func shutdown() {
-    intentionallyStopping = true
+  isolated deinit {
     coda_mpv_set_wakeup_callback(engine, nil, nil)
     coda_mpv_destroy(engine)
   }

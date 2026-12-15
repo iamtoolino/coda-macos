@@ -126,18 +126,12 @@ func isEligibleAlbumResumeSong(_ song: RemoteSong) -> Bool {
     && albumID?.isEmpty == false
 }
 
-func albumResumeItems(from bookmarks: [RemoteBookmark], limit: Int = 20) -> [AlbumResumeItem] {
-  albumResumeBuckets(from: bookmarks)
-    .prefix(max(0, limit))
-    .map(\.item)
-}
-
-private struct AlbumResumeBucket {
+struct AlbumResumeBucket {
   let item: AlbumResumeItem
   let bookmarks: [RemoteBookmark]
 }
 
-private func albumResumeBuckets(from bookmarks: [RemoteBookmark]) -> [AlbumResumeBucket] {
+func albumResumeBuckets(from bookmarks: [RemoteBookmark]) -> [AlbumResumeBucket] {
   let owned: [(RemoteBookmark, AlbumResumeItem, String)] = bookmarks.compactMap { bookmark in
     guard let marker = albumResumeMarker(from: bookmark.comment),
       let song = bookmark.entry,

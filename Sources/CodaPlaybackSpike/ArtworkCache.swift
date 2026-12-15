@@ -132,11 +132,6 @@ final class ArtworkImageCache: ObservableObject {
     }
   }
 
-  func invalidateAll() async {
-    resetMemory()
-    responseCache.removeAllCachedResponses()
-  }
-
   func resetMemory() {
     generation &+= 1
     images.removeAllObjects()

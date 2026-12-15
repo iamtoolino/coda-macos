@@ -24,7 +24,6 @@ struct LibraryQueueDragItem: Codable, Hashable, Sendable {
   let id: String
   var discNumber: Int? = nil
   var songIDs: [String]? = nil
-  var canonicalAlbumArtworkID: String? = nil
   /// The song's place in the list it was dragged from.
   var listIndex: Int? = nil
 
@@ -38,19 +37,10 @@ struct LibraryQueueDragItem: Codable, Hashable, Sendable {
   }
   static func artist(_ id: String) -> Self { Self(kind: .artist, id: id) }
   static func playlist(_ id: String) -> Self { Self(kind: .playlist, id: id) }
-  static func song(_ id: String, canonicalAlbumArtworkID: String? = nil, listIndex: Int? = nil) -> Self {
-    Self(kind: .song, id: id, canonicalAlbumArtworkID: canonicalAlbumArtworkID, listIndex: listIndex)
+  static func song(_ id: String, listIndex: Int? = nil) -> Self {
+    Self(kind: .song, id: id, listIndex: listIndex)
   }
-  static func songs(
-    _ ids: [String], canonicalAlbumArtworkID: String? = nil
-  ) -> Self {
-    Self(
-      kind: .songs,
-      id: ids.first ?? "",
-      songIDs: ids,
-      canonicalAlbumArtworkID: canonicalAlbumArtworkID
-    )
-  }
+  static func songs(_ ids: [String]) -> Self { Self(kind: .songs, id: ids.first ?? "", songIDs: ids) }
 }
 
 /// What a drop from the library adds. A system list hands over a dragged selection row by row, the grabbed one first:
@@ -60,10 +50,8 @@ func libraryDropItems(_ items: [QueueDropItem]) -> [LibraryQueueDragItem] {
     if case .library(let item) = item { item } else { nil }
   }
   let rows = library.filter { $0.kind == .song && $0.listIndex != nil }
-  guard let first = rows.first, rows.count == library.count, library.count > 1 else { return library }
-  let ordered = rows.sorted { ($0.listIndex ?? 0) < ($1.listIndex ?? 0) }
-  guard rows.allSatisfy({ $0.canonicalAlbumArtworkID == first.canonicalAlbumArtworkID }) else { return ordered }
-  return [.songs(ordered.map(\.id), canonicalAlbumArtworkID: first.canonicalAlbumArtworkID)]
+  guard rows.count == library.count, library.count > 1 else { return library }
+  return [.songs(rows.sorted { ($0.listIndex ?? 0) < ($1.listIndex ?? 0) }.map(\.id))]
 }
 
 enum QueueDropItem: Codable, Hashable, Sendable, Transferable {
@@ -113,8 +101,6 @@ func reorderedQueueIDs(
 struct ServerDetails: Equatable, Sendable {
   let software: String?
   let version: String?
-  let apiVersion: String?
-  let supportsOpenSubsonic: Bool?
 }
 
 struct QueueEntry: Identifiable, Hashable, Sendable {
@@ -130,7 +116,6 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
   let discNumber: Int?
   let discSubtitle: String?
   let durationSeconds: Int
-  let formatDescription: String
   let albumArtist: String?
   let artists: [RemoteArtistReference]
   let albumArtists: [RemoteArtistReference]
@@ -155,7 +140,6 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
     discNumber: Int? = nil,
     discSubtitle: String? = nil,
     durationSeconds: Int = 0,
-    formatDescription: String = "",
     albumArtist: String? = nil,
     artists: [RemoteArtistReference] = [],
     albumArtists: [RemoteArtistReference] = [],
@@ -174,7 +158,6 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
     self.discNumber = discNumber
     self.discSubtitle = discSubtitle
     self.durationSeconds = durationSeconds
-    self.formatDescription = formatDescription
     self.albumArtist = albumArtist
     self.artists = artists
     self.albumArtists = albumArtists
@@ -202,13 +185,13 @@ struct RemoteSong: Decodable, Identifiable, Hashable, Sendable {
   var duration: Int? = nil
   var year: Int? = nil
   var suffix: String? = nil
-  var contentType: String? = nil
   var type: String? = nil
   var mediaType: String? = nil
-  var bitRate: Int? = nil
   var bitDepth: Int? = nil
   var samplingRate: Int? = nil
   @LossyReplayGain var replayGain: ReplayGainMetadata? = nil
+  /// The cover of its album, when it was read with the album. A song's own can be another picture.
+  var albumCoverArt: String? = nil
 
   var albumName: String { album ?? "" }
   var artistName: String { displayArtist?.nonEmpty ?? artist ?? "" }
@@ -222,30 +205,11 @@ struct RemoteSong: Decodable, Identifiable, Hashable, Sendable {
     song.displayAlbumArtist = album.artistName.nonEmpty ?? displayAlbumArtist
     song.albumArtists = album.artists ?? albumArtists
     song.isCompilation = album.isCompilation ?? isCompilation
+    song.albumCoverArt = album.artworkID
     return song
   }
-  var albumArtworkID: String? {
-    if let albumId, !albumId.isEmpty { return albumId }
-    return coverArt
-  }
 
-  var technicalSummary: String {
-    var parts: [String] = []
-    if let suffix, !suffix.isEmpty {
-      parts.append(suffix.uppercased())
-    }
-    if let bitDepth {
-      parts.append("\(bitDepth)-bit")
-    }
-    if let samplingRate {
-      let kilohertz = Double(samplingRate) / 1_000
-      parts.append(kilohertz.formatted(.number.precision(.fractionLength(0...1))) + " kHz")
-    }
-    if let bitRate {
-      parts.append("\(bitRate) kbps")
-    }
-    return parts.joined(separator: " · ")
-  }
+  var albumArtworkID: String? { albumCoverArt?.nonEmpty ?? albumId?.nonEmpty ?? coverArt }
 }
 
 struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
@@ -263,7 +227,6 @@ struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
   var year: Int? = nil
   var originalReleaseDate: ItemDate? = nil
   var releaseDate: ItemDate? = nil
-  var playCount: Int? = nil
   var userRating: Int? = nil
   var discTitles: [RemoteDiscTitle]? = nil
   var genre: String? = nil
@@ -276,7 +239,7 @@ struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
   var starred: String? = nil
   /// When the album was last played (OpenSubsonic).
   var played: String? = nil
-  /// The server's sort name (OpenSubsonic), for the Title sort's range label.
+  /// The server's sort name (OpenSubsonic), for the Title sort's letter headings.
   var sortName: String? = nil
 
   var artistName: String { displayArtist?.nonEmpty ?? artist ?? "" }
@@ -307,7 +270,6 @@ struct RemoteName: Decodable, Hashable, Sendable {
 struct RemoteDiscTitle: Decodable, Hashable, Sendable {
   let disc: Int
   let title: String
-  var coverArt: String? = nil
 }
 
 struct RemoteArtist: Decodable, Identifiable, Hashable, Sendable {
@@ -315,8 +277,6 @@ struct RemoteArtist: Decodable, Identifiable, Hashable, Sendable {
   let name: String
   var albumCount: Int? = nil
   var coverArt: String? = nil
-  var artistImageUrl: String? = nil
-  var genre: String? = nil
 
   var isVariousArtists: Bool {
     name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -506,7 +466,6 @@ extension QueueEntry {
       discNumber: song.discNumber,
       discSubtitle: song.discSubtitle,
       durationSeconds: song.duration ?? 0,
-      formatDescription: song.technicalSummary,
       albumArtist: song.albumArtistName,
       artists: song.artistCredit.artists,
       albumArtists: song.albumArtists ?? [],

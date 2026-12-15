@@ -61,6 +61,41 @@ extension View {
   }
 }
 
+/// Until a page has its content: that it loads, or why it can't.
+struct PagePlaceholder: View {
+  /// "Artists", as in "Loading Artists…".
+  let name: String
+  let errorMessage: String?
+  let retry: () -> Void
+
+  var body: some View {
+    if let errorMessage {
+      LibraryErrorView(title: "Couldn't Load \(name)", message: errorMessage, retry: retry)
+    } else {
+      LibraryLoadingView(label: "Loading \(name)…")
+    }
+  }
+}
+
+/// The large picture of a page.
+struct DetailPageCover: View {
+  @EnvironmentObject private var session: AppSession
+  let artworkID: String?
+  let name: String
+  var missingSymbol = "music.note"
+
+  var body: some View {
+    ArtworkImage(
+      url: session.artworkURL(id: artworkID, purpose: .hero), interimURL: session.artworkURL(id: artworkID),
+      missingSymbol: missingSymbol)
+      .aspectRatio(1, contentMode: .fit)
+      .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+      .accessibilityElement()
+      .accessibilityLabel(name)
+      .accessibilityAddTraits(.isImage)
+  }
+}
+
 /// A small heading in capitals. Its colour is the caller's.
 struct CapsHeading: View {
   let text: String

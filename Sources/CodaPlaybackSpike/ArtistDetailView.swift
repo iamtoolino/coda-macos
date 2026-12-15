@@ -35,10 +35,8 @@ struct ArtistDetailView: View {
           ArtistAlbumList(
             artistID: artistID, sections: discography.sections, newestFirst: $newestFirst)
         }
-      } else if let errorMessage {
-        LibraryErrorView(title: "Couldn't Load Artist", message: errorMessage) { Task { await load() } }
       } else {
-        LibraryLoadingView(label: "Loading Artist…")
+        PagePlaceholder(name: "Artist", errorMessage: errorMessage) { Task { await load() } }
       }
     }
     .navigationTitle(page?.artist.name ?? "Artist")
@@ -48,15 +46,9 @@ struct ArtistDetailView: View {
 
   @ViewBuilder
   private func photo(_ artist: RemoteArtist, albums: [RemoteAlbum]) -> some View {
-    let picture = ArtworkImage(
-      url: session.artworkURL(id: artist.coverArt, purpose: .hero),
-      interimURL: session.artworkURL(id: artist.coverArt),
+    let picture = DetailPageCover(
+      artworkID: artist.coverArt, name: artist.name,
       missingSymbol: artist.isVariousArtists ? "square.stack" : "person.fill")
-      .aspectRatio(1, contentMode: .fit)
-      .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
-      .accessibilityElement()
-      .accessibilityLabel(artist.name)
-      .accessibilityAddTraits(.isImage)
     // Nobody plays all of the library's compilations at once.
     if artist.isVariousArtists {
       picture
@@ -237,9 +229,7 @@ private struct ArtistAlbumRow: View {
     .buttonStyle(.plain)
     .focusEffectDisabled(false)
     .accessibilityLabel([album.name, album.releaseYear.map(String.init), detail(spoken: true)].compactMap { $0 }.joined(separator: ", "))
-    .accessibilityValue(
-      [chip?.accessibilityValue, session.rating(for: album).map { "Rated \($0)" }].compactMap { $0 }
-        .joined(separator: ", "))
+    .accessibilityValue(spokenMarks(rating: session.rating(for: album), chip: chip))
     .accessibilityAction(named: "Play", play)
     .overlay(alignment: .bottomLeading) {
       if isHovered {

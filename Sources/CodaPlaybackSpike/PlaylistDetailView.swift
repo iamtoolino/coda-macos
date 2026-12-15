@@ -31,10 +31,8 @@ struct PlaylistDetailView: View {
             PlaylistSongList(name: playlist.name, songs: playlist.songs)
           }
         }
-      } else if let errorMessage {
-        LibraryErrorView(title: "Couldn't Load Playlist", message: errorMessage) { Task { await load() } }
       } else {
-        LibraryLoadingView(label: "Loading Playlist…")
+        PagePlaceholder(name: "Playlist", errorMessage: errorMessage) { Task { await load() } }
       }
     }
     .navigationTitle(playlist?.name ?? "Playlist")
@@ -43,16 +41,9 @@ struct PlaylistDetailView: View {
   }
 
   private func picture(_ playlist: RemotePlaylist) -> some View {
-    ArtworkImage(
-      url: session.artworkURL(id: playlist.coverArt, purpose: .hero),
-      interimURL: session.artworkURL(id: playlist.coverArt))
-      .aspectRatio(1, contentMode: .fit)
-      .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+    DetailPageCover(artworkID: playlist.coverArt, name: playlist.name)
       .playlistDragSource(playlist.id)
       .contextMenu { PlaylistMenuItems { perform($0, playlist) } }
-      .accessibilityElement()
-      .accessibilityLabel(playlist.name)
-      .accessibilityAddTraits(.isImage)
   }
 
   private func perform(_ action: QueueAction, _ playlist: RemotePlaylist) {

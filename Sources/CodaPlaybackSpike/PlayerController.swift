@@ -83,6 +83,14 @@ struct PlaybackFailure: Equatable {
   let stopsSong: Bool
 }
 
+/// Apart from the player's published state, so a volume drag redraws only what shows the volume.
+@MainActor
+@Observable
+final class PlaybackVolume {
+  fileprivate(set) var level: Double = 1
+  fileprivate(set) var isMuted = false
+}
+
 @MainActor
 final class PlayerController: ObservableObject {
   private static let storedVolumeKey = "playback-volume"
@@ -105,13 +113,10 @@ final class PlayerController: ObservableObject {
   @Published private(set) var playbackOccurrenceID: UUID?
   @Published private(set) var completedPlayback: CompletedPlayback?
   @Published private(set) var isPlaying = false
-  @Published private(set) var status = "Nothing queued"
   @Published private(set) var failure: PlaybackFailure?
   var errorMessage: String? { failure?.message }
   /// Playing as asked, but without sound yet: a song starts or the stream stalls.
   @Published private(set) var isBuffering = false
-  @Published private(set) var volume: Double = 1
-  @Published private(set) var isMuted = false
   @Published private(set) var replayGainEnabled = false
   @Published private(set) var currentAlbumSequence: AlbumSequenceContext?
   @Published private(set) var currentReplayGainDb: Double = 0
@@ -120,13 +125,14 @@ final class PlayerController: ObservableObject {
   /// The next item the engine really holds; differs from `preparedNextItem` when an edit came too late for it.
   private var engineNextItem: PlaybackBackendItem?
   private var hasStartedCurrentOccurrence = false
-  @Published private(set) var playbackEngineName = "Unknown"
+  var playbackEngineName: String { backend.name }
   /// Counts whole new queues, as opposed to edits of the same one.
   @Published private(set) var queueReplacements = 0
   /// The playlist the queue was started from, also after edits (BP-UI-13).
   private(set) var playlistName: String?
 
   let timeline = PlaybackTimeline()
+  private let sound = PlaybackVolume()
 
   private var backend: any PlaybackBackend
   private let volumeDefaults: UserDefaults?
@@ -164,6 +170,16 @@ final class PlayerController: ObservableObject {
     return queue.indices.contains(currentIndex + 1)
   }
 
+  private(set) var volume: Double {
+    get { sound.level }
+    set { sound.level = newValue }
+  }
+
+  private(set) var isMuted: Bool {
+    get { sound.isMuted }
+    set { if sound.isMuted != newValue { sound.isMuted = newValue } }
+  }
+
   var audibleVolume: Double {
     isMuted ? 0 : volume
   }
@@ -199,7 +215,6 @@ final class PlayerController: ObservableObject {
       }
     }
     lastAudibleVolume = volume > 0.001 ? volume : 0.25
-    playbackEngineName = backend.name
     backend.eventHandler = { [weak self] event in
       self?.handleBackendEvent(event)
     }
@@ -208,21 +223,21 @@ final class PlayerController: ObservableObject {
     configureRemoteCommands()
   }
 
-  func enqueue(_ entries: [QueueEntry], startPlayingIfEmpty: Bool = false) {
+  func enqueue(_ entries: [QueueEntry]) {
     guard !entries.isEmpty else { return }
     let oldCount = queue.count
     let wasEmpty = queue.isEmpty
     queue.append(contentsOf: entries)
 
     if wasEmpty {
-      load(index: 0, position: 0, autoplay: startPlayingIfEmpty)
+      load(index: 0, position: 0, autoplay: false)
       return
     }
 
     // Only a finished queue goes on with the new songs; a failed song keeps its place (REQ-PLAY-6).
     if currentIndex == nil {
       forgetFinishedPlaylist()
-      load(index: oldCount, position: 0, autoplay: startPlayingIfEmpty)
+      load(index: oldCount, position: 0, autoplay: false)
       return
     }
 
@@ -308,7 +323,6 @@ final class PlayerController: ObservableObject {
       hasStartedCurrentOccurrence = true
       backend.play()
       isPlaying = true
-      status = "Playing"
       restartTimelinePublicationTask()
       updateNowPlayingInfo()
     } else {
@@ -319,7 +333,6 @@ final class PlayerController: ObservableObject {
   func pause() {
     backend.pause()
     isPlaying = false
-    status = currentEntry == nil ? "Nothing queued" : "Paused"
     restartTimelinePublicationTask()
     updateNowPlayingInfo()
   }
@@ -534,7 +547,6 @@ final class PlayerController: ObservableObject {
     failure = nil
     isPlaying = autoplay
     isBuffering = autoplay
-    status = autoplay ? "Playing" : "Ready"
     restartTimelinePublicationTask()
     engineNextItem = preparedNextItem
     backend.load(
@@ -624,19 +636,6 @@ final class PlayerController: ObservableObject {
         isPlaying = snapshot.isPlaying
         restartTimelinePublicationTask()
       }
-      let newStatus: String
-      if snapshot.isBuffering {
-        newStatus = "Buffering"
-      } else if snapshot.isPlaying {
-        newStatus = "Playing"
-      } else if failure?.stopsSong != true {
-        newStatus = "Paused"
-      } else {
-        newStatus = status
-      }
-      if status != newStatus {
-        status = newStatus
-      }
       if snapshot.isPlaying,
         let recoveryPosition = automaticIdleRecoveryPosition,
         snapshot.position >= recoveryPosition + 1
@@ -675,7 +674,6 @@ final class PlayerController: ObservableObject {
       failure = nil
       prepareNextItem(after: nextIndex)
       sendNextItemToEngine()
-      status = isPlaying ? "Playing" : "Ready"
       restartTimelinePublicationTask()
       updateNowPlayingInfo()
       publishArtworkQueueContext()
@@ -684,7 +682,6 @@ final class PlayerController: ObservableObject {
       guard let currentIndex, queue.indices.contains(currentIndex) else { return }
       isPlaying = false
       timeline.setPosition(max(position, lastPosition))
-      status = "Playback interrupted"
       restartTimelinePublicationTask()
       updateNowPlayingInfo()
 
@@ -717,7 +714,6 @@ final class PlayerController: ObservableObject {
       isPlaying = false
       timeline.reset()
       isBuffering = false
-      status = "Finished"
       failure = nil
       restartTimelinePublicationTask()
       MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -728,7 +724,6 @@ final class PlayerController: ObservableObject {
       isPlaying = false
       failure = PlaybackFailure(message: message, stopsSong: true)
       isBuffering = false
-      status = "Playback failed"
       restartTimelinePublicationTask()
       updateNowPlayingInfo()
     }
@@ -753,7 +748,6 @@ final class PlayerController: ObservableObject {
     restartTimelinePublicationTask()
     timeline.reset()
     isBuffering = false
-    status = "Nothing queued"
     failure = nil
     MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     MPNowPlayingInfoCenter.default().playbackState = .stopped

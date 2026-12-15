@@ -8,11 +8,25 @@ enum HomeFacts {
   ) -> String {
     [
       album.name,
-      ServerDate.parse(album.played).map { AlbumFacts.relative($0, now: now, calendar: calendar) },
+      lastPlay(album, now: now, calendar: calendar),
       place.map { place in
         album.songCount.map { "\(place.point.index + 1)/\($0)" } ?? "song \(place.point.index + 1)"
       },
     ].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  /// The readout for VoiceOver, which has no pointer (REQ-UI-8). The cover itself says the name.
+  static func spokenReadout(
+    _ album: RemoteAlbum, place: AlbumResumeCoordinator.Place?, now: Date = .now, calendar: Calendar = .current
+  ) -> String {
+    [
+      lastPlay(album, now: now, calendar: calendar).map { "Played \($0)" },
+      place.map { "Song \($0.point.index + 1)" + (album.songCount.map { " of \($0)" } ?? "") },
+    ].compactMap { $0 }.joined(separator: ", ")
+  }
+
+  private static func lastPlay(_ album: RemoteAlbum, now: Date, calendar: Calendar) -> String? {
+    ServerDate.parse(album.played).map { AlbumFacts.relative($0, now: now, calendar: calendar) }
   }
 
   static func bestNewReadout(_ album: RemoteAlbum) -> String {

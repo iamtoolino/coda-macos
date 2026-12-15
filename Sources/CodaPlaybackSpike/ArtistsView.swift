@@ -32,10 +32,8 @@ struct ArtistsView: View {
     Group {
       if let all = lists.all {
         page(recent: lists.recent, all: all)
-      } else if let errorMessage {
-        LibraryErrorView(title: "Couldn't Load Artists", message: errorMessage) { reloads += 1 }
       } else {
-        LibraryLoadingView(label: "Loading Artists…")
+        PagePlaceholder(name: "Artists", errorMessage: errorMessage) { reloads += 1 }
       }
     }
     .navigationTitle("Artists")

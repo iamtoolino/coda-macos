@@ -161,7 +161,7 @@ struct PlaybackTests {
     #expect(!player.isBuffering)
     player.report(error: CredentialStoreError.notConnected)
     #expect(player.failure?.stopsSong == false)
-    #expect(player.status == "Playing")
+    #expect(player.isPlaying)
     player.dismissReport()
     #expect(player.failure == nil)
     backend.emit(.failed("libmpv could not play the stream."))
@@ -193,7 +193,7 @@ struct PlaybackTests {
     player.remove(entryIDs: [player.queue[1].id])
     backend.emit(.automaticallyAdvanced)
     #expect(player.currentEntry == nil)
-    #expect(player.status == "Finished")
+    #expect(player.completedPlayback != nil)
     #expect(!backend.hasLoadedItem)
   }
 
@@ -320,7 +320,6 @@ struct PlaybackTests {
     #expect(!player.isPlaying)
     #expect(player.position == 0)
     #expect(player.duration == 0)
-    #expect(player.status == "Finished")
   }
 
   @Test("restored queue loads paused at its saved position")
@@ -357,6 +356,18 @@ struct PlaybackTests {
     let restoredPlayer = PlayerController(backend: TestPlaybackBackend(), volumeDefaults: defaults)
     #expect(abs(restoredPlayer.volume - 0.37) < 0.000_001)
     #expect(!restoredPlayer.isMuted)
+  }
+
+  @Test("BP-UI-4: a volume change leaves the views that only show the player alone")
+  func volumeIsApart() {
+    let player = PlayerController(backend: TestPlaybackBackend())
+    var changes = 0
+    let watching = player.objectWillChange.sink { changes += 1 }
+    player.setVolume(0.4)
+    player.toggleMute()
+    #expect(player.isMuted)
+    #expect(changes == 0)
+    withExtendedLifetime(watching) {}
   }
 
   @Test("nonpersistent players do not alter saved volume")

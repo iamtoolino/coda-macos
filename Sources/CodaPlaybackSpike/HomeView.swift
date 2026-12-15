@@ -168,7 +168,10 @@ private struct RecentlyPlayed: View {
   }
 
   private func cover(_ album: RemoteAlbum, size: CGFloat) -> some View {
-    AlbumCoverButton(album: album, size: size, resumes: true) { isInside in
+    AlbumCoverButton(
+      album: album, size: size, resumes: true,
+      spokenDetail: HomeFacts.spokenReadout(album, place: albumResume.places[album.id])
+    ) { isInside in
       if isInside { hoveredID = album.id } else if hoveredID == album.id { hoveredID = nil }
     }
   }
@@ -208,7 +211,10 @@ private struct BestNew: View {
         columns: layout.bestNewColumns, size: layout.bestNewCover, columnGap: HomeLayout.bestNewColumnGap,
         rowGap: HomeLayout.bestNewRowGap
       ) { album in
-        AlbumCoverButton(album: album, size: layout.bestNewCover, showsRating: false) { isInside in
+        AlbumCoverButton(
+          album: album, size: layout.bestNewCover, showsRating: false,
+          spokenDetail: album.releaseYear.map(String.init) ?? ""
+        ) { isInside in
           if isInside { hoveredID = album.id } else if hoveredID == album.id { hoveredID = nil }
         }
       }

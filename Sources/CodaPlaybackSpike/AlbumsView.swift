@@ -33,11 +33,8 @@ struct AlbumsView: View {
           .id("top")
         if let list {
           if list.sections.isEmpty { emptySort.insteadOfList() } else { grid(list, width: width) }
-        } else if let errorMessage {
-          LibraryErrorView(title: "Couldn't Load Albums", message: errorMessage) { reloads += 1 }
-            .insteadOfList()
         } else {
-          LibraryLoadingView(label: "Loading Albums…")
+          PagePlaceholder(name: "Albums", errorMessage: errorMessage) { reloads += 1 }
             .insteadOfList()
         }
       }

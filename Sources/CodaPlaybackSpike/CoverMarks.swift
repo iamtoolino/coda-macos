@@ -14,6 +14,11 @@ enum CoverChip: Equatable {
   }
 }
 
+/// The marks in words, for a cover that is one element with its button.
+func spokenMarks(rating: Int?, chip: CoverChip?, detail: String = "") -> String {
+  [chip?.accessibilityValue, rating.map { "Rated \($0)" }, detail.nonEmpty].compactMap { $0 }.joined(separator: ", ")
+}
+
 /// The measures of the marks on a cover of 64 and more.
 private struct CoverMarkMetrics {
   let chip: CGFloat

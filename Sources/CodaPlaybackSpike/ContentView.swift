@@ -28,8 +28,6 @@ struct ContentView: View {
   var body: some View {
     ZStack {
       WindowBackdrop()
-      PlaybackWindowVisibilityObserver()
-        .frame(width: 0, height: 0)
       NowPlayingActivityObserver()
         .frame(width: 0, height: 0)
 
@@ -233,88 +231,6 @@ private struct NowPlayingLayer: View {
         .contentShape(Rectangle())
         .onTapGesture {}
         .allowsHitTesting(nowPlayingPresentation.phase.isTransitioning)
-    }
-  }
-}
-
-private struct PlaybackWindowVisibilityObserver: NSViewRepresentable {
-  @EnvironmentObject private var player: PlayerController
-
-  func makeNSView(context: Context) -> PlaybackWindowVisibilityView {
-    let view = PlaybackWindowVisibilityView()
-    view.onVisibilityChange = player.setPlaybackWindowVisible
-    return view
-  }
-
-  func updateNSView(_ nsView: PlaybackWindowVisibilityView, context: Context) {
-    nsView.onVisibilityChange = player.setPlaybackWindowVisible
-    // Report after the view update, never from inside it.
-    DispatchQueue.main.async { [weak nsView] in
-      MainActor.assumeIsolated { nsView?.reportVisibility() }
-    }
-  }
-
-  static func dismantleNSView(_ nsView: PlaybackWindowVisibilityView, coordinator: ()) {
-    nsView.onVisibilityChange?(false)
-    nsView.stopObserving()
-  }
-}
-
-@MainActor
-private final class PlaybackWindowVisibilityView: NSView {
-  var onVisibilityChange: ((Bool) -> Void)?
-
-  private weak var observedWindow: NSWindow?
-  private var notificationTokens: [NSObjectProtocol] = []
-
-  override func viewDidMoveToWindow() {
-    super.viewDidMoveToWindow()
-    guard observedWindow !== window else {
-      reportVisibility()
-      return
-    }
-    stopObserving()
-    observedWindow = window
-    startObserving()
-    reportVisibility()
-  }
-
-  func reportVisibility() {
-    guard let window = observedWindow else {
-      onVisibilityChange?(false)
-      return
-    }
-    onVisibilityChange?(
-      !window.isMiniaturized && window.occlusionState.contains(.visible)
-    )
-  }
-
-  func stopObserving() {
-    for token in notificationTokens {
-      NotificationCenter.default.removeObserver(token)
-    }
-    notificationTokens.removeAll()
-    observedWindow = nil
-  }
-
-  private func startObserving() {
-    guard let window = observedWindow else { return }
-    let center = NotificationCenter.default
-    let names: [Notification.Name] = [
-      NSWindow.didChangeOcclusionStateNotification,
-      NSWindow.didMiniaturizeNotification,
-      NSWindow.didDeminiaturizeNotification,
-    ]
-    notificationTokens = names.map { name in
-      center.addObserver(
-        forName: name,
-        object: window,
-        queue: .main
-      ) { [weak self] _ in
-        MainActor.assumeIsolated {
-          self?.reportVisibility()
-        }
-      }
     }
   }
 }

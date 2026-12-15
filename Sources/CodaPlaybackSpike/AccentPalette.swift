@@ -8,7 +8,6 @@ struct ArtworkColor: Hashable, Sendable {
 
   /// Coda's teal, `#2B7A82`: the accent when there is no cover.
   static let fallback = ArtworkColor(red: 43.0 / 255.0, green: 122.0 / 255.0, blue: 130.0 / 255.0)
-  static let brandAction = ArtworkColor(red: 0.82, green: 0.58, blue: 0.20)
 
   var color: Color { Color(red: red, green: green, blue: blue) }
 }

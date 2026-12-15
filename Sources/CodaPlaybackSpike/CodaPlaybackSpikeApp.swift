@@ -109,14 +109,14 @@ struct CodaPlaybackSpikeApp: App {
 /// The status window's title, also used to exclude it from main-window behavior.
 let codaStatusWindowTitle = "Coda Status"
 
-// Menu contents live in Commands types that observe only what they show, so the App body
-// does not depend on every state object.
 /// The Save sheet or an alert covers the window: its commands wait until it is gone (REQ-PLAT-2).
 @MainActor
 private func windowIsBlocked(_ session: AppSession, _ playlistSaver: QueuePlaylistSaveCoordinator) -> Bool {
   playlistSaver.isPresented || session.actionFailure != nil
 }
 
+// Menu contents live in Commands types that observe only what they show, so the App body
+// does not depend on every state object.
 private struct CodaViewCommands: Commands {
   @ObservedObject var session: AppSession
   @ObservedObject var player: PlayerController
@@ -388,15 +388,8 @@ struct CodaRefreshAction {
   let perform: @MainActor () -> Void
 }
 
-private struct CodaRefreshActionKey: FocusedValueKey {
-  typealias Value = CodaRefreshAction
-}
-
 extension FocusedValues {
-  var codaRefreshAction: CodaRefreshAction? {
-    get { self[CodaRefreshActionKey.self] }
-    set { self[CodaRefreshActionKey.self] = newValue }
-  }
+  @Entry var codaRefreshAction: CodaRefreshAction?
 }
 
 private struct CodaRefreshCommands: Commands {

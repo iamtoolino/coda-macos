@@ -34,6 +34,8 @@ struct HomeTests {
     #expect(HomeFacts.readout(album, place: .init(item: item, point: point), now: now) == "Sunset Mission · today · 2/8")
     #expect(HomeFacts.readout(album, place: nil, now: now) == "Sunset Mission · today")
     #expect(HomeFacts.bestNewReadout(album) == "Sunset Mission · Bohren · 2000")
+    #expect(
+      HomeFacts.spokenReadout(album, place: .init(item: item, point: point), now: now) == "Played today, Song 2 of 8")
   }
 
   @Test("REQ-LIB-9: Best New has the albums rated 4 or 5, newest release first")

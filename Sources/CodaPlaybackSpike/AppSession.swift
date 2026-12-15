@@ -17,11 +17,6 @@ enum ArtworkPurpose: Int, CaseIterable, Sendable {
   case nowPlaying = 1_440
 }
 
-struct PreparedQueueSongs: Sendable {
-  let songs: [RemoteSong]
-  let canonicalArtworkIDsBySongID: [String: String]
-}
-
 /// What couldn't be done, with a way to try it again (BP-UI-14).
 struct ActionFailure {
   let title: String
@@ -643,126 +638,51 @@ final class AppSession: ObservableObject {
     return CoverReference(id: id, thumbnailURL: thumbnailURL, nowPlayingURL: nowPlayingURL)
   }
 
-  static func resolvedAlbumArtworkID(
-    for song: RemoteSong,
-    canonicalAlbumArtworkID: String?,
-    canonicalAlbumArtworkIDsBySongID: [String: String] = [:]
-  ) -> String? {
-    if let artworkID = canonicalAlbumArtworkIDsBySongID[song.id], !artworkID.isEmpty {
-      return artworkID
-    }
-    if let canonicalAlbumArtworkID, !canonicalAlbumArtworkID.isEmpty {
-      return canonicalAlbumArtworkID
-    }
-    return song.albumArtworkID
-  }
-
-  func queueEntries(
-    for songs: [RemoteSong],
-    canonicalAlbumArtworkID: String? = nil,
-    canonicalAlbumArtworkIDsBySongID: [String: String] = [:],
-    albumContinuationID: String? = nil
-  ) throws -> [QueueEntry] {
+  func queueEntries(for songs: [RemoteSong], albumContinuationID: String? = nil) throws -> [QueueEntry] {
     guard let configuration else { throw CredentialStoreError.notConnected }
     return try songs.map { song in
-      let streamURL = try configuration.originalStreamURL(songID: song.id)
-      let artworkID = Self.resolvedAlbumArtworkID(
-        for: song,
-        canonicalAlbumArtworkID: canonicalAlbumArtworkID,
-        canonicalAlbumArtworkIDsBySongID: canonicalAlbumArtworkIDsBySongID
-      )
       var entry = QueueEntry.remoteSong(
-        song,
-        streamURL: streamURL,
-        cover: cover(id: artworkID)
-      )
+        song, streamURL: try configuration.originalStreamURL(songID: song.id), cover: cover(id: song.albumArtworkID))
       entry.albumContinuationID = albumContinuationID
       return entry
     }
   }
 
+  /// `startsPlaying`: false for a queue that is put back as it was left.
   func play(
     songs: [RemoteSong],
     startAt index: Int = 0,
     positionMilliseconds: Int = 0,
-    canonicalAlbumArtworkID: String? = nil,
-    canonicalAlbumArtworkIDsBySongID: [String: String] = [:],
+    startsPlaying: Bool = true,
     albumContinuationID: String? = nil,
     playlistName: String? = nil,
     with player: PlayerController
   ) {
     do {
-      let entries = try queueEntries(
-        for: songs,
-        canonicalAlbumArtworkID: canonicalAlbumArtworkID,
-        canonicalAlbumArtworkIDsBySongID: canonicalAlbumArtworkIDsBySongID,
-        albumContinuationID: albumContinuationID
-      )
       player.replaceQueue(
-        entries,
+        try queueEntries(for: songs, albumContinuationID: albumContinuationID),
         startAt: index,
         positionSeconds: Double(positionMilliseconds) / 1_000,
-        playlistName: playlistName
-      )
+        startsPlaying: startsPlaying,
+        playlistName: playlistName)
     } catch {
       player.report(error: error)
     }
   }
 
-  func restore(
-    songs: [RemoteSong],
-    startAt index: Int,
-    positionMilliseconds: Int,
-    with player: PlayerController
-  ) {
+  func append(songs: [RemoteSong], albumContinuationID: String? = nil, to player: PlayerController) {
     do {
-      let entries = try queueEntries(for: songs)
-      player.replaceQueue(
-        entries,
-        startAt: index,
-        positionSeconds: Double(positionMilliseconds) / 1_000,
-        startsPlaying: false
-      )
-    } catch {
-      player.report(error: error)
-    }
-  }
-
-  func append(
-    songs: [RemoteSong],
-    canonicalAlbumArtworkID: String? = nil,
-    canonicalAlbumArtworkIDsBySongID: [String: String] = [:],
-    albumContinuationID: String? = nil,
-    to player: PlayerController
-  ) {
-    do {
-      player.enqueue(
-        try queueEntries(
-          for: songs,
-          canonicalAlbumArtworkID: canonicalAlbumArtworkID,
-          canonicalAlbumArtworkIDsBySongID: canonicalAlbumArtworkIDsBySongID,
-          albumContinuationID: albumContinuationID
-        )
-      )
+      player.enqueue(try queueEntries(for: songs, albumContinuationID: albumContinuationID))
     } catch {
       player.report(error: error)
     }
   }
 
   /// After the current song; with none, or with none after it, at the end.
-  func playNext(
-    songs: [RemoteSong], canonicalAlbumArtworkID: String? = nil,
-    canonicalAlbumArtworkIDsBySongID: [String: String] = [:], in player: PlayerController
-  ) {
+  func playNext(songs: [RemoteSong], in player: PlayerController) {
+    guard let next = player.nextEntry else { return append(songs: songs, to: player) }
     do {
-      let entries = try queueEntries(
-        for: songs, canonicalAlbumArtworkID: canonicalAlbumArtworkID,
-        canonicalAlbumArtworkIDsBySongID: canonicalAlbumArtworkIDsBySongID)
-      if let next = player.nextEntry {
-        player.insert(entries, before: next.id)
-      } else {
-        player.enqueue(entries)
-      }
+      player.insert(try queueEntries(for: songs), before: next.id)
     } catch {
       player.report(error: error)
     }
@@ -780,120 +700,48 @@ final class AppSession: ObservableObject {
     guard let client, let sessionID = activeSessionID, !libraryItems.isEmpty else { return }
     do {
       var songs: [RemoteSong] = []
-      var canonicalArtworkIDsBySongID: [String: String] = [:]
       for item in libraryItems {
-        switch item.kind {
-        case .album:
-          let page = try await client.album(id: item.id)
-          let albumSongs = page.songs
-          songs.append(contentsOf: albumSongs)
-          rememberCanonicalArtwork(
-            page.album.artworkID,
-            for: albumSongs,
-            in: &canonicalArtworkIDsBySongID
-          )
-        case .albumDisc:
-          guard let discNumber = item.discNumber else { continue }
-          let page = try await client.album(id: item.id)
-          let discSongs = page.songs.filter { max(1, $0.discNumber ?? 1) == discNumber }
-          songs.append(contentsOf: discSongs)
-          rememberCanonicalArtwork(
-            page.album.artworkID,
-            for: discSongs,
-            in: &canonicalArtworkIDsBySongID
-          )
-        case .artist:
-          let artist = try await client.artist(id: item.id)
-          let prepared = try await prepareQueueSongs(
-            for: Discography(artist, newestFirst: Discography.savedOrderIsNewestFirst).own, client: client)
-          songs.append(contentsOf: prepared.songs)
-          canonicalArtworkIDsBySongID.merge(
-            prepared.canonicalArtworkIDsBySongID,
-            uniquingKeysWith: { _, later in later }
-          )
-        case .playlist:
-          songs.append(contentsOf: try await client.playlist(id: item.id).songs)
-        case .song:
-          let song = try await fetchSongs(ids: [item.id], client: client)
-          songs.append(contentsOf: song)
-          rememberCanonicalArtwork(
-            item.canonicalAlbumArtworkID,
-            for: song,
-            in: &canonicalArtworkIDsBySongID
-          )
-        case .songs:
-          let fetchedSongs = try await fetchSongs(ids: item.songIDs ?? [], client: client)
-          songs.append(contentsOf: fetchedSongs)
-          rememberCanonicalArtwork(
-            item.canonicalAlbumArtworkID,
-            for: fetchedSongs,
-            in: &canonicalArtworkIDsBySongID
-          )
-        }
+        songs += try await self.songs(of: item, client: client)
         guard isCurrentSession(sessionID) else { return }
       }
-      guard isCurrentSession(sessionID) else { return }
-      let entries = try queueEntries(
-        for: songs,
-        canonicalAlbumArtworkIDsBySongID: canonicalArtworkIDsBySongID
-      )
-      player.insert(entries, before: entryID)
+      player.insert(try queueEntries(for: songs), before: entryID)
     } catch {
       guard isCurrentSession(sessionID) else { return }
       player.report(error: error)
     }
   }
 
-  func prepareQueueSongs(for albums: [RemoteAlbum]) async throws -> PreparedQueueSongs {
+  private func songs(of item: LibraryQueueDragItem, client: NavidromeClient) async throws -> [RemoteSong] {
+    switch item.kind {
+    case .album:
+      return try await client.album(id: item.id).songs
+    case .albumDisc:
+      guard let discNumber = item.discNumber else { return [] }
+      return try await client.album(id: item.id).songs.filter { max(1, $0.discNumber ?? 1) == discNumber }
+    case .artist:
+      let artist = try await client.artist(id: item.id)
+      return try await songs(
+        of: Discography(artist, newestFirst: Discography.savedOrderIsNewestFirst).own, client: client)
+    case .playlist:
+      return try await client.playlist(id: item.id).songs
+    case .song:
+      return try await fetchSongs(ids: [item.id], client: client)
+    case .songs:
+      return try await fetchSongs(ids: item.songIDs ?? [], client: client)
+    }
+  }
+
+  func songs(of albums: [RemoteAlbum]) async throws -> [RemoteSong] {
     guard let client, let sessionID = activeSessionID else {
       throw CredentialStoreError.notConnected
     }
-    let prepared = try await prepareQueueSongs(for: albums, client: client)
+    let songs = try await songs(of: albums, client: client)
     guard isCurrentSession(sessionID) else { throw CancellationError() }
-    return prepared
+    return songs
   }
 
-  private func prepareQueueSongs(
-    for albums: [RemoteAlbum],
-    client: NavidromeClient
-  ) async throws -> PreparedQueueSongs {
-    try await withThrowingTaskGroup(of: (Int, AlbumPage).self) { group in
-      for (index, album) in albums.enumerated() {
-        group.addTask {
-          (index, try await client.album(id: album.id))
-        }
-      }
-
-      var loadedAlbums: [(Int, AlbumPage)] = []
-      for try await album in group {
-        loadedAlbums.append(album)
-      }
-      var songs: [RemoteSong] = []
-      var canonicalArtworkIDsBySongID: [String: String] = [:]
-      for (_, page) in loadedAlbums.sorted(by: { $0.0 < $1.0 }) {
-        songs.append(contentsOf: page.songs)
-        rememberCanonicalArtwork(
-          page.album.artworkID,
-          for: page.songs,
-          in: &canonicalArtworkIDsBySongID
-        )
-      }
-      return PreparedQueueSongs(
-        songs: songs,
-        canonicalArtworkIDsBySongID: canonicalArtworkIDsBySongID
-      )
-    }
-  }
-
-  private func rememberCanonicalArtwork(
-    _ artworkID: String?,
-    for songs: [RemoteSong],
-    in artworkIDsBySongID: inout [String: String]
-  ) {
-    guard let artworkID, !artworkID.isEmpty else { return }
-    for song in songs {
-      artworkIDsBySongID[song.id] = artworkID
-    }
+  private func songs(of albums: [RemoteAlbum], client: NavidromeClient) async throws -> [RemoteSong] {
+    try await inOrder(albums) { try await client.album(id: $0.id).songs }.flatMap(\.self)
   }
 
   private func fetchSongs(ids: [String], client: NavidromeClient) async throws -> [RemoteSong] {
@@ -903,19 +751,22 @@ final class AppSession: ObservableObject {
       (Array(albumPages.all.lazy.map(\.songs)) + playlistPages.all.lazy.map(\.songs)).lazy.joined()
         .filter { wanted.contains($0.id) }.map { ($0.id, $0) },
       uniquingKeysWith: { first, _ in first })
-    return try await withThrowingTaskGroup(of: (Int, RemoteSong).self) { group in
-      for (index, id) in ids.enumerated() {
-        let song = known[id]
-        group.addTask {
-          if let song { (index, song) } else { (index, try await client.song(id: id)) }
-        }
-      }
-
-      var songs: [(Int, RemoteSong)] = []
-      for try await song in group {
-        songs.append(song)
-      }
-      return songs.sorted { $0.0 < $1.0 }.map(\.1)
+    return try await inOrder(ids) { id in
+      if let song = known[id] { song } else { try await client.song(id: id) }
     }
+  }
+}
+
+/// Reads all at once and answers in the order asked.
+private func inOrder<Input: Sendable, Output: Sendable>(
+  _ inputs: [Input], _ read: @escaping @Sendable (Input) async throws -> Output
+) async throws -> [Output] {
+  try await withThrowingTaskGroup(of: (Int, Output).self) { group in
+    for (index, input) in inputs.enumerated() {
+      group.addTask { (index, try await read(input)) }
+    }
+    var outputs: [(Int, Output)] = []
+    for try await output in group { outputs.append(output) }
+    return outputs.sorted { $0.0 < $1.0 }.map(\.1)
   }
 }

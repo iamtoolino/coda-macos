@@ -118,18 +118,14 @@ struct NowPlayingView: View {
     }
   }
 
-  private func playNext(_ items: [QueueDropItem]) -> Bool {
-    guard presentation.isPresented, let currentIndex = player.currentIndex else { return false }
+  private func playNext(_ items: [QueueDropItem]) {
+    guard presentation.isPresented, let currentIndex = player.currentIndex else { return }
     let order = player.queueEntryIDs
     let dragged = queueDraggedEntryIDs(items, order: order)
-    guard dragged.isEmpty else {
-      player.playNext(entryIDs: dragged)
-      return true
-    }
+    guard dragged.isEmpty else { return player.playNext(entryIDs: dragged) }
     Task {
       await session.insert(libraryItems: libraryDropItems(items), before: order[safe: currentIndex + 1], into: player)
     }
-    return true
   }
 }
 
