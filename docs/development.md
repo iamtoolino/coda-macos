@@ -2,7 +2,8 @@
 
 ## Build and test
 
-Install Xcode Command Line Tools 26 or newer, Swift 6.2 or newer, and the build dependencies:
+Install Xcode 26 or newer, which brings Swift and the asset catalog compiler, and the build
+dependencies:
 
 ```sh
 brew install meson ninja pkg-config libunibreak graphite2 freetype fribidi harfbuzz libpng

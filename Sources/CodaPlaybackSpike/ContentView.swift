@@ -13,7 +13,6 @@ enum CodaWindowMetrics {
 struct ContentView: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
   @EnvironmentObject private var queueHandoff: QueueHandoffCoordinator
   @EnvironmentObject private var playlistSaver: QueuePlaylistSaveCoordinator
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
@@ -30,7 +29,7 @@ struct ContentView: View {
       hasEstablishedConnection: session.hasEstablishedConnection
     )
     ZStack {
-      AppArtworkBackground()
+      WindowBackdrop()
       PlaybackWindowVisibilityObserver()
         .frame(width: 0, height: 0)
       NowPlayingActivityObserver()
@@ -46,6 +45,11 @@ struct ContentView: View {
               RouteContentView(route: route)
             }
         }
+        .opacity(nowPlayingPresentation.isPresented ? 0 : 1)
+        .animation(
+          .easeInOut(duration: NowPlayingPresentationMotion.duration),
+          value: nowPlayingPresentation.isPresented
+        )
         .allowsHitTesting(nowPlayingPresentation.phase.browsingIsInteractive)
         .accessibilityHidden(!nowPlayingPresentation.phase.browsingIsInteractive)
 
@@ -55,16 +59,6 @@ struct ContentView: View {
             .allowsHitTesting(false)
         }
       }
-
-      NowPlayingArtworkBackground()
-        .ignoresSafeArea()
-        .opacity(nowPlayingPresentation.isPresented ? 1 : 0)
-        .allowsHitTesting(nowPlayingPresentation.phase.presentationIsInteractive)
-        .accessibilityHidden(true)
-        .animation(
-          .easeInOut(duration: NowPlayingPresentationMotion.duration),
-          value: nowPlayingPresentation.isPresented
-        )
 
       HStack(alignment: .top, spacing: 10) {
         ZStack(alignment: .bottom) {
@@ -129,11 +123,7 @@ struct ContentView: View {
           QueuePanel()
             .frame(width: queueWidth)
             .frame(maxHeight: .infinity, alignment: .top)
-            .floatingPanel(
-              surface: .tint,
-              accent: nowPlayingPresentation
-                .resolvedAccent(artworkTreatments.accent).color
-            )
+            .floatingPanel(surface: .tint)
         }
       }
       .padding([.horizontal, .bottom], 10)
@@ -190,17 +180,11 @@ struct ContentView: View {
     }
     .onAppear {
       session.startAutomaticConnection()
-      applyArtworkDisplayContext()
-    }
-    .onChange(of: navigation.path) { applyArtworkDisplayContext() }
-    .onChange(of: session.hasEstablishedConnection) {
-      applyArtworkDisplayContext()
     }
     .onChange(of: session.activeSessionID) { _, activeSessionID in
       playlistSaver.sessionDidChange(to: activeSessionID)
     }
     .onChange(of: player.currentEntry?.id) {
-      applyArtworkDisplayContext()
       volumePresentation.dismiss()
     }
     .onChange(of: queueHandoff.continueQueueIdentity) {
@@ -220,21 +204,9 @@ struct ContentView: View {
       navigation.showHomeRoot()
     }
   }
-
-  private func applyArtworkDisplayContext() {
-    artworkTreatments.applyDisplayContext(
-      .resolve(
-        hasEstablishedConnection: session.hasEstablishedConnection,
-        displayedAlbumID: navigation.displayedAlbumID,
-        playbackIdentity: player.currentEntry?.artworkThemeIdentity
-      )
-    )
-  }
 }
 
 private struct CompactQueuePeek: View {
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
-  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var pointerIsInside = false
   @State private var edgeIsDropTargeted = false
@@ -253,11 +225,7 @@ private struct CompactQueuePeek: View {
         QueuePanel(onDropTargetChanged: { queueIsDropTargeted = $0 })
           .frame(width: queueWidth)
           .frame(maxHeight: .infinity)
-          .floatingPanel(
-            surface: .material,
-            accent: nowPlayingPresentation
-              .resolvedAccent(artworkTreatments.accent).color
-          )
+          .floatingPanel(surface: .material)
           .padding(.trailing, 10)
           .transition(reduceMotion ? .opacity : .move(edge: .trailing))
       } else {
@@ -410,7 +378,7 @@ private final class PlaybackWindowVisibilityView: NSView {
 private struct CompactPlaybackDockHost: NSViewRepresentable {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   @ObservedObject var volumePresentation: PlaybackVolumePresentationState
 
@@ -428,7 +396,7 @@ private struct CompactPlaybackDockHost: NSViewRepresentable {
     CompactPlaybackDockHostingRoot(
       session: session,
       player: player,
-      artworkTreatments: artworkTreatments,
+      theme: theme,
       nowPlayingPresentation: nowPlayingPresentation,
       volumePresentation: volumePresentation
     )
@@ -438,7 +406,7 @@ private struct CompactPlaybackDockHost: NSViewRepresentable {
 private struct CompactPlaybackDockHostingRoot: View {
   @ObservedObject var session: AppSession
   @ObservedObject var player: PlayerController
-  @ObservedObject var artworkTreatments: ArtworkTreatmentSettings
+  let theme: ThemeModel
   @ObservedObject var nowPlayingPresentation: NowPlayingPresentationController
   @ObservedObject var volumePresentation: PlaybackVolumePresentationState
 
@@ -449,7 +417,7 @@ private struct CompactPlaybackDockHostingRoot: View {
         CompactPlaybackDock()
         .environmentObject(session)
         .environmentObject(player)
-        .environmentObject(artworkTreatments)
+        .environment(theme)
         .environmentObject(nowPlayingPresentation)
         .environmentObject(volumePresentation)
         .padding(.bottom, 12)
@@ -781,7 +749,7 @@ private struct PlaybackVolumeControl: View {
 
 private struct PlaybackVolumePanel: View {
   @EnvironmentObject private var player: PlayerController
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
 
   var body: some View {
@@ -790,7 +758,7 @@ private struct PlaybackVolumePanel: View {
         get: { player.audibleVolume },
         set: { player.setVolume($0) }
       ),
-      accent: interfaceAccent
+      accent: theme.window.fill
     )
     .frame(width: 22, height: 72)
     .padding(.vertical, 12)
@@ -800,10 +768,6 @@ private struct PlaybackVolumePanel: View {
       .easeInOut(duration: NowPlayingPresentationMotion.duration),
       value: nowPlayingPresentation.isPresented
     )
-  }
-
-  private var interfaceAccent: Color {
-    nowPlayingPresentation.resolvedAccent(artworkTreatments.accent).color
   }
 }
 
@@ -863,7 +827,7 @@ private struct VerticalVolumeSlider: View {
 }
 
 private struct PlaybackSeekBar: View {
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   let position: Double
   let duration: Double
@@ -883,12 +847,13 @@ private struct PlaybackSeekBar: View {
           .frame(height: 3)
 
         Capsule()
-          .fill(activeAccent)
+          .fill(theme.window.fill)
+          .fadesWithTheme(theme.window)
           .frame(width: width * progress, height: 3)
 
         if isHovering || previewPosition != nil {
           Circle()
-            .fill(activeAccent)
+            .fill(theme.window.fill)
             .frame(width: 8, height: 8)
             .position(
               x: min(max(width * progress, 4), width - 4),
@@ -941,10 +906,6 @@ private struct PlaybackSeekBar: View {
       .easeInOut(duration: NowPlayingPresentationMotion.duration),
       value: nowPlayingPresentation.isPresented
     )
-  }
-
-  private var activeAccent: Color {
-    nowPlayingPresentation.resolvedAccent(artworkTreatments.accent).color
   }
 
   private var canSeek: Bool { isEnabled && duration > 0 }
@@ -1251,55 +1212,6 @@ private struct NavidromeLoginView: View {
   }
 }
 
-struct ArtworkImage: View {
-  let url: URL?
-  var cornerRadius: CGFloat = 8
-  var showsBorder = false
-  @ObservedObject private var cache = ArtworkImageCache.shared
-  @State private var image: NSImage?
-
-  private struct Request: Hashable {
-    let url: URL?
-    let cacheGeneration: Int
-  }
-
-  private var request: Request {
-    Request(url: url, cacheGeneration: cache.generation)
-  }
-
-  var body: some View {
-    GeometryReader { geometry in
-      ZStack {
-        Color.secondary.opacity(0.12)
-        if let image = cache.cachedImage(for: url) ?? image {
-          Image(nsImage: image)
-            .resizable()
-            .scaledToFill()
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .clipped()
-        } else {
-          ProgressView()
-            .controlSize(.small)
-        }
-      }
-      .frame(width: geometry.size.width, height: geometry.size.height)
-    }
-    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    .overlay {
-      if showsBorder {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-          .strokeBorder(.white.opacity(0.10), lineWidth: 0.7)
-      }
-    }
-    .task(id: request) {
-      // The picture shown stays while another loads, so a cover never blanks or flickers (REQ-UI-4).
-      let loadedImage = await cache.image(for: url)
-      guard !Task.isCancelled else { return }
-      image = loadedImage
-    }
-  }
-}
-
 private let queueDropCoordinateSpace = "CodaQueueDropCoordinateSpace"
 
 private struct QueueInsertionTarget: Equatable {
@@ -1335,7 +1247,7 @@ private struct QueuePanel: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var queueSelection: QueueSelectionModel
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   var onDropTargetChanged: ((Bool) -> Void)? = nil
   @State private var groups: [QueueGroup] = []
@@ -1349,10 +1261,6 @@ private struct QueuePanel: View {
   @State private var isAddingDroppedItems = false
   @State private var viewportHeight: CGFloat = 0
   @FocusState private var queueHasFocus: Bool
-
-  private var interfaceAccent: Color {
-    nowPlayingPresentation.resolvedAccent(artworkTreatments.accent).color
-  }
 
   var body: some View {
     ScrollViewReader { proxy in
@@ -1519,14 +1427,14 @@ private struct QueuePanel: View {
         ZStack(alignment: .top) {
           RoundedRectangle(cornerRadius: FloatingPanelStyle.cornerRadius, style: .continuous)
             .strokeBorder(
-              interfaceAccent.opacity(isDropTargeted ? 0.92 : 0),
+              theme.window.fill.opacity(isDropTargeted ? 0.92 : 0),
               lineWidth: 2
             )
             .padding(1)
 
           if let insertionTarget {
             Rectangle()
-              .fill(interfaceAccent)
+              .fill(theme.window.fill)
               .frame(height: 2)
               .padding(.horizontal, 18)
               .offset(y: insertionTarget.lineY - 1)
@@ -1939,8 +1847,7 @@ func queueTrackBasedRevealAction(
 
 private struct QueueAlbumBlock: View {
   @EnvironmentObject private var session: AppSession
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
-  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
+  @Environment(ThemeModel.self) private var theme
   @State private var album: RemoteAlbum?
   let group: QueueGroup
   let currentIndex: Int?
@@ -1958,10 +1865,6 @@ private struct QueueAlbumBlock: View {
   let dragStateAction: (QueueReorderDragItem, Bool) -> Void
   let visibilityAction: (UUID, Bool) -> Void
   @Environment(\.appearsActive) private var appearsActive
-
-  private var interfaceAccent: Color {
-    nowPlayingPresentation.resolvedAccent(artworkTreatments.accent).color
-  }
 
   var body: some View {
     let selectedDiscSections = Set(group.discSections.indices.filter {
@@ -2039,7 +1942,7 @@ private struct QueueAlbumBlock: View {
     }
     .background {
       if fillsBlock {
-        QueueSelectionBackground(accent: interfaceAccent, appearsActive: appearsActive, cornerRadius: 9)
+        QueueSelectionBackground(accent: theme.window.fill, appearsActive: appearsActive, cornerRadius: 9)
           .padding(.vertical, 3)
       }
     }
@@ -2079,7 +1982,7 @@ private struct QueueAlbumHeader: View {
         selectAction(currentTrackSelectionModifiers())
       } label: {
         TrackListAlbumLabel(
-          artworkURL: group.entries.first?.artworkURL,
+          artworkURL: group.entries.first?.cover?.thumbnailURL,
           title: group.albumTitle,
           artist: album?.artistName ?? group.artist,
           detail: group.detail(album: album),
@@ -2180,8 +2083,7 @@ private struct QueueClearButton: View {
 }
 
 private struct QueueDiscHeader: View {
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
-  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
+  @Environment(ThemeModel.self) private var theme
   let number: Int
   let subtitle: String?
   let durationSeconds: Int
@@ -2189,10 +2091,6 @@ private struct QueueDiscHeader: View {
   @Environment(\.appearsActive) private var appearsActive
   let selectAction: (TrackSelectionModifiers) -> Void
   let deleteAction: () -> Void
-
-  private var interfaceAccent: Color {
-    nowPlayingPresentation.resolvedAccent(artworkTreatments.accent).color
-  }
 
   var body: some View {
     HStack(spacing: 6) {
@@ -2214,7 +2112,7 @@ private struct QueueDiscHeader: View {
     .padding(.vertical, 4)
     .background {
       if isSelected {
-        QueueSelectionBackground(accent: interfaceAccent, appearsActive: appearsActive, cornerRadius: 9)
+        QueueSelectionBackground(accent: theme.window.fill, appearsActive: appearsActive, cornerRadius: 9)
           // Reach the album block's edges, so every selection shares one extent and radius.
           .padding(.horizontal, -8)
       }
@@ -2228,7 +2126,7 @@ private struct QueueDiscHeader: View {
 }
 
 private struct QueueTrackRow: View {
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   let entry: QueueEntry
   let album: RemoteAlbum?
@@ -2247,21 +2145,17 @@ private struct QueueTrackRow: View {
   let dragStateAction: (QueueReorderDragItem, Bool) -> Void
   let visibilityAction: (UUID, Bool) -> Void
 
-  private var activeAccent: Color {
-    nowPlayingPresentation.resolvedAccent(artworkTreatments.accent).color
-  }
-
   var body: some View {
     Group {
       if isStandalone {
         TrackListStandaloneLabel(
-          artworkURL: entry.artworkURL,
+          artworkURL: entry.cover?.thumbnailURL,
           title: entry.title,
           artist: entry.artist,
           durationSeconds: entry.durationSeconds,
           isCurrent: isCurrent,
           isPlaying: isPlaying,
-          accent: activeAccent,
+          accent: theme.window.text,
           compact: true
         )
       } else {
@@ -2276,15 +2170,16 @@ private struct QueueTrackRow: View {
           }
           .font(.caption)
           .foregroundStyle(
-            isCurrent ? activeAccent : Color.secondary
+            isCurrent ? theme.window.fill : Color.secondary
           )
+          .fadesWithTheme(theme.window)
           .frame(width: 24, alignment: .trailing)
 
           TrackRowLabel(
             title: entry.title,
             artist: entry.artist,
             isCompilation: album?.isCompilation ?? entry.isCompilation ?? false,
-            titleColor: isCurrent ? activeAccent : .primary,
+            titleColor: isCurrent ? theme.window.text : .primary,
             titleFont: .callout,
             artistFont: .caption2
           )
@@ -2299,7 +2194,7 @@ private struct QueueTrackRow: View {
     .padding(.vertical, 3)
     .background {
       if isTrackSelected || isCollectionSelected {
-        QueueSelectionBackground(accent: activeAccent, appearsActive: appearsActive, cornerRadius: 9)
+        QueueSelectionBackground(accent: theme.window.fill, appearsActive: appearsActive, cornerRadius: 9)
           // Reach the album block's edges, so every selection shares one extent and radius.
           .padding(.horizontal, -6)
       }

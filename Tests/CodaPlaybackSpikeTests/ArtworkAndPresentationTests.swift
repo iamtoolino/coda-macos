@@ -39,8 +39,9 @@ struct ArtworkAndPresentationTests {
     #expect(wide.height == 288)
   }
 
-  @Test("artwork purposes use one browsing size and one Retina presentation size")
-  func artworkPurposesUseOneBrowsingSizeAndOneRetinaPresentationSize() {
+  @Test("artwork purposes use one size for rows, one for browsing and one for Now Playing")
+  func artworkPurposes() {
+    #expect(ArtworkPurpose.small.rawValue == 192)
     #expect(ArtworkPurpose.standard.rawValue == 472)
     #expect(ArtworkPurpose.nowPlaying.rawValue == 1_440)
   }
@@ -51,6 +52,22 @@ struct ArtworkAndPresentationTests {
     let previousGeneration = cache.generation
     await cache.invalidateAll()
     #expect(cache.generation == previousGeneration + 1)
+  }
+
+  @Test("BP-COL-1: a cover invalidated while it loads is asked for again, not reported missing")
+  func invalidationDuringALoad() async throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("CodaTests-\(UUID().uuidString).png")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let bitmap = try #require(
+      NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+        isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    try #require(bitmap.representation(using: .png, properties: [:])).write(to: url)
+    let cache = ArtworkImageCache()
+    let load = Task { await cache.image(for: url) }
+    await Task.yield()
+    await cache.invalidate(urls: [url])
+    #expect(await load.value != nil)
   }
 
   @Test("artwork uses an ephemeral session with bounded memory-only caches")
@@ -150,488 +167,10 @@ struct ArtworkAndPresentationTests {
       for: ArtworkURLCachePolicy.request(for: url))
 
     #expect(cache.cachedImage(for: url) == nil)
-    #expect(cache.cachedImage(for: nil) == nil)
     let image = await cache.image(for: url)
     #expect(cache.cachedImage(for: url) === image)
     await cache.invalidate(urls: [url])
     #expect(cache.cachedImage(for: url) == nil)
-  }
-
-  @Test("queue entries keep browsing and now playing artwork separate")
-  func queueEntriesKeepBrowsingAndNowPlayingArtworkSeparate() {
-    let browsingURL = URL(string: "https://example.test/cover?size=472")!
-    let nowPlayingURL = URL(string: "https://example.test/cover?size=1200")!
-    let entry = QueueEntry(
-      sourceID: "song",
-      url: URL(string: "https://example.test/song")!,
-      artworkURL: browsingURL,
-      nowPlayingArtworkURL: nowPlayingURL,
-      title: "Song"
-    )
-    #expect(entry.artworkURL == browsingURL)
-    #expect(entry.nowPlayingArtworkURL == nowPlayingURL)
-  }
-
-  @Test("playback artwork preparation is independent of mounted views")
-  func playbackArtworkPreparationIsIndependentOfMountedViews() async throws {
-    let browsingURL = URL(string: "https://example.test/current?size=472")!
-    let nowPlayingURL = URL(string: "https://example.test/current?size=1200")!
-    let nextURL = URL(string: "https://example.test/next?size=1200")!
-    let browsingImage = NSImage(size: NSSize(width: 472, height: 472))
-    let nowPlayingImage = NSImage(size: NSSize(width: 1_200, height: 1_200))
-    let nextImage = NSImage(size: NSSize(width: 1_200, height: 1_200))
-    let session = AppSession(loadCredentials: false)
-    let player = PlayerController(backend: TestPlaybackBackend())
-    let treatments = ArtworkTreatmentSettings()
-    let suiteName = "CodaTests-PlaybackArtwork-\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-    let presentation = NowPlayingPresentationController(defaults: defaults)
-    var requestedURLs: [URL] = []
-    let coordinator = PlaybackArtworkCoordinator(
-      session: session,
-      player: player,
-      treatments: treatments,
-      presentation: presentation,
-      navigation: LibraryNavigation(),
-      imageLoader: { url in
-        if let url { requestedURLs.append(url) }
-        if url == browsingURL { return browsingImage }
-        if url == nowPlayingURL { return nowPlayingImage }
-        if url == nextURL { return nextImage }
-        return CodaPlaceholderArtwork.image
-      }
-    )
-    let current = QueueEntry(
-      sourceID: "current",
-      url: URL(string: "https://example.test/current-song")!,
-      artworkURL: browsingURL,
-      nowPlayingArtworkURL: nowPlayingURL,
-      title: "Current",
-      albumID: "current-album"
-    )
-    let next = QueueEntry(
-      sourceID: "next",
-      url: URL(string: "https://example.test/next-song")!,
-      artworkURL: nextURL,
-      nowPlayingArtworkURL: nextURL,
-      title: "Next",
-      albumID: "next-album"
-    )
-
-    player.replaceQueue([current, next], startsPlaying: false)
-    for _ in 0..<20 where presentation.preparedTheme?.playbackKey != "album:current-album" {
-      await Task.yield()
-    }
-
-    treatments.applyDisplayContext(.standard(activePlaybackIdentity: "current-album"))
-    #expect(treatments.artwork === browsingImage)
-    #expect(presentation.preparedTheme?.artwork === nowPlayingImage)
-    #expect(Set(requestedURLs).isSuperset(of: [browsingURL, nowPlayingURL, nextURL]))
-
-    player.clear()
-    await Task.yield()
-    #expect(presentation.preparedTheme == nil)
-    withExtendedLifetime(coordinator) {}
-  }
-
-  @Test("queue replacement holds the previous playback theme until the next is ready")
-  func queueReplacementPreservesPreparedTheme() async throws {
-    let artworkAURL = URL(string: "https://example.test/a?size=472")!
-    let nowPlayingAURL = URL(string: "https://example.test/a?size=1200")!
-    let artworkBURL = URL(string: "https://example.test/b?size=472")!
-    let nowPlayingBURL = URL(string: "https://example.test/b?size=1200")!
-    let artworkA = NSImage(size: NSSize(width: 1_200, height: 1_200))
-    let artworkB = NSImage(size: NSSize(width: 1_200, height: 1_200))
-    let session = AppSession(loadCredentials: false)
-    let player = PlayerController(backend: TestPlaybackBackend())
-    let treatments = ArtworkTreatmentSettings()
-    let suiteName = "CodaTests-QueueReplacementTheme-\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-    let presentation = NowPlayingPresentationController(defaults: defaults)
-    let coordinator = PlaybackArtworkCoordinator(
-      session: session,
-      player: player,
-      treatments: treatments,
-      presentation: presentation,
-      navigation: LibraryNavigation(),
-      imageLoader: { url in
-        if url == artworkBURL || url == nowPlayingBURL {
-          try? await Task.sleep(for: .milliseconds(100))
-          return artworkB
-        }
-        return artworkA
-      }
-    )
-    var longQueue = (0..<9).map { index in
-      QueueEntry(
-        sourceID: "old-\(index)",
-        url: URL(string: "https://example.test/old-\(index)")!,
-        title: "Old \(index)"
-      )
-    }
-    longQueue.append(
-      QueueEntry(
-        sourceID: "a",
-        url: URL(string: "https://example.test/a-song")!,
-        artworkURL: artworkAURL,
-        nowPlayingArtworkURL: nowPlayingAURL,
-        title: "A",
-        albumID: "album-a"
-      )
-    )
-    let shortQueue = [
-      QueueEntry(
-        sourceID: "b",
-        url: URL(string: "https://example.test/b-song")!,
-        artworkURL: artworkBURL,
-        nowPlayingArtworkURL: nowPlayingBURL,
-        title: "B",
-        albumID: "album-b"
-      )
-    ]
-
-    player.replaceQueue(longQueue, startAt: 9, startsPlaying: false)
-    for _ in 0..<20 where presentation.preparedTheme?.playbackKey != "album:album-a" {
-      await Task.yield()
-    }
-    treatments.applyDisplayContext(.standard(activePlaybackIdentity: "album-a"))
-    #expect(presentation.preparedTheme?.artwork === artworkA)
-    #expect(treatments.artwork === artworkA)
-
-    player.replaceQueue(shortQueue, startsPlaying: false)
-    await Task.yield()
-
-    #expect(presentation.preparedTheme?.artwork === artworkA)
-
-    for _ in 0..<30 where presentation.preparedTheme?.playbackKey != "album:album-b" {
-      try? await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(presentation.preparedTheme?.artwork === artworkB)
-    withExtendedLifetime(coordinator) {}
-  }
-
-  @Test("entering an album's final track does not republish its artwork")
-  func finalTrackLookaheadDoesNotRepublishCurrentArtwork() async throws {
-    let artworkAURL = URL(string: "https://example.test/a?size=472")!
-    let nowPlayingAURL = URL(string: "https://example.test/a?size=1200")!
-    let nowPlayingBURL = URL(string: "https://example.test/b?size=1200")!
-    let session = AppSession(loadCredentials: false)
-    let backend = TestPlaybackBackend()
-    let player = PlayerController(backend: backend)
-    let treatments = ArtworkTreatmentSettings()
-    let suiteName = "CodaTests-FinalTrackArtwork-\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-    let presentation = NowPlayingPresentationController(defaults: defaults)
-    var requestedURLs: [URL] = []
-    let coordinator = PlaybackArtworkCoordinator(
-      session: session,
-      player: player,
-      treatments: treatments,
-      presentation: presentation,
-      navigation: LibraryNavigation(),
-      imageLoader: { url in
-        if let url { requestedURLs.append(url) }
-        return NSImage(size: NSSize(width: 1_200, height: 1_200))
-      }
-    )
-    let trackEleven = QueueEntry(
-      sourceID: "a-11",
-      url: URL(string: "https://example.test/a-11")!,
-      artworkURL: artworkAURL,
-      nowPlayingArtworkURL: nowPlayingAURL,
-      title: "Track 11",
-      albumID: "album-a"
-    )
-    let trackTwelve = QueueEntry(
-      sourceID: "a-12",
-      url: URL(string: "https://example.test/a-12")!,
-      artworkURL: artworkAURL,
-      nowPlayingArtworkURL: nowPlayingAURL,
-      title: "Track 12",
-      albumID: "album-a"
-    )
-    let nextAlbum = QueueEntry(
-      sourceID: "b-1",
-      url: URL(string: "https://example.test/b-1")!,
-      nowPlayingArtworkURL: nowPlayingBURL,
-      title: "Next Album",
-      albumID: "album-b"
-    )
-
-    player.replaceQueue([trackEleven, trackTwelve, nextAlbum], startsPlaying: true)
-    for _ in 0..<20 where presentation.preparedTheme?.playbackKey != "album:album-a" {
-      await Task.yield()
-    }
-    let initialTheme = try #require(presentation.preparedTheme)
-    let initialArtwork = try #require(initialTheme.artwork)
-
-    backend.emit(.automaticallyAdvanced)
-    for _ in 0..<20 where !requestedURLs.contains(nowPlayingBURL) {
-      await Task.yield()
-    }
-
-    #expect(player.currentEntry?.sourceID == "a-12")
-    #expect(presentation.preparedTheme?.id == initialTheme.id)
-    #expect(presentation.preparedTheme?.artwork === initialArtwork)
-    #expect(requestedURLs.contains(nowPlayingBURL))
-    withExtendedLifetime(coordinator) {}
-  }
-
-  @Test("advancing to another album prepares that album's Now Playing artwork")
-  func advancingToAnotherAlbumPreparesItsArtwork() async throws {
-    let nowPlayingAURL = URL(string: "https://example.test/a?size=1440")!
-    let nowPlayingBURL = URL(string: "https://example.test/b?size=1440")!
-    let artworkA = NSImage(size: NSSize(width: 10, height: 10))
-    let artworkB = NSImage(size: NSSize(width: 20, height: 20))
-    let session = AppSession(loadCredentials: false)
-    let backend = TestPlaybackBackend()
-    let player = PlayerController(backend: backend)
-    let treatments = ArtworkTreatmentSettings()
-    let suiteName = "CodaTests-AdvanceTheme-\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-    let presentation = NowPlayingPresentationController(defaults: defaults)
-    let coordinator = PlaybackArtworkCoordinator(
-      session: session,
-      player: player,
-      treatments: treatments,
-      presentation: presentation,
-      navigation: LibraryNavigation(),
-      imageLoader: { url in url == nowPlayingBURL ? artworkB : artworkA }
-    )
-    let a = QueueEntry(
-      sourceID: "a", url: URL(string: "https://example.test/a-song")!,
-      nowPlayingArtworkURL: nowPlayingAURL, title: "A", albumID: "album-a")
-    let b = QueueEntry(
-      sourceID: "b", url: URL(string: "https://example.test/b-song")!,
-      nowPlayingArtworkURL: nowPlayingBURL, title: "B", albumID: "album-b")
-
-    player.replaceQueue([a, b], startsPlaying: true)
-    for _ in 0..<50 where presentation.preparedTheme?.playbackKey != "album:album-a" {
-      await Task.yield()
-    }
-    #expect(presentation.preparedTheme?.artwork === artworkA)
-
-    backend.emit(.automaticallyAdvanced)
-    for _ in 0..<50 where presentation.preparedTheme?.playbackKey != "album:album-b" {
-      await Task.yield()
-    }
-    #expect(player.currentEntry?.sourceID == "b")
-    #expect(presentation.preparedTheme?.playbackKey == "album:album-b")
-    #expect(presentation.preparedTheme?.artwork === artworkB)
-    withExtendedLifetime(coordinator) {}
-  }
-
-  private static func centerColor(_ image: NSImage) -> (Double, Double, Double)? {
-    guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-    let rep = NSBitmapImageRep(cgImage: cg)
-    guard let color = rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB)
-    else { return nil }
-    return (Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent))
-  }
-
-  @Test("advancing with the real artwork cache prepares the new album's artwork")
-  func advancingWithRealCachePreparesNewArtwork() async throws {
-    func pngURL(_ name: String, _ color: NSColor) throws -> URL {
-      let image = NSImage(size: NSSize(width: 64, height: 64))
-      image.lockFocus(); color.setFill(); NSRect(x: 0, y: 0, width: 64, height: 64).fill()
-      image.unlockFocus()
-      let tiff = try #require(image.tiffRepresentation)
-      let rep = try #require(NSBitmapImageRep(data: tiff))
-      let data = try #require(rep.representation(using: .png, properties: [:]))
-      let url = FileManager.default.temporaryDirectory
-        .appendingPathComponent("coda-test-\(name)-\(UUID().uuidString).png")
-      try data.write(to: url)
-      return url
-    }
-    let urlA = try pngURL("a", NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
-    let urlB = try pngURL("b", NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
-    let urlC = try pngURL("c", NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
-    let session = AppSession(loadCredentials: false)
-    let backend = TestPlaybackBackend()
-    let player = PlayerController(backend: backend)
-    let treatments = ArtworkTreatmentSettings()
-    let suiteName = "CodaTests-RealCacheTheme-\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-    let presentation = NowPlayingPresentationController(defaults: defaults)
-    let coordinator = PlaybackArtworkCoordinator(
-      session: session, player: player, treatments: treatments, presentation: presentation,
-      navigation: LibraryNavigation())
-    let entries = [("a", urlA), ("b", urlB), ("c", urlC)].map { id, url in
-      QueueEntry(
-        sourceID: id, url: URL(string: "https://example.test/\(id)-song")!,
-        artworkURL: url, nowPlayingArtworkURL: url, title: id, albumID: "album-\(id)")
-    }
-
-    player.replaceQueue(entries, startsPlaying: true)
-    for step in ["a", "b", "c"] {
-      if step != "a" { backend.emit(.automaticallyAdvanced) }
-      for _ in 0..<200 where presentation.preparedTheme?.playbackKey != "album:album-\(step)" {
-        try await Task.sleep(for: .milliseconds(5))
-      }
-      #expect(player.currentEntry?.sourceID == step)
-      #expect(presentation.preparedTheme?.playbackKey == "album:album-\(step)")
-      // Compare the dominant channel; colour-space conversion shifts exact values.
-      let shownColor = presentation.preparedTheme?.artwork.flatMap(Self.centerColor)
-      let dominant = shownColor.map { c in c.0 >= max(c.1, c.2) ? "a" : c.2 >= c.1 ? "b" : "c" }
-      #expect(dominant == step, "step \(step) showed \(String(describing: shownColor))")
-    }
-    withExtendedLifetime(coordinator) {}
-  }
-
-  @Test("same album identity can repair stale artwork treatment")
-  func sameAlbumIdentityCanRepairStaleArtworkTreatment() {
-    let treatments = ArtworkTreatmentSettings()
-    let staleImage = NSImage(size: NSSize(width: 1, height: 1))
-    let currentImage = NSImage(size: NSSize(width: 2, height: 2))
-    let staleAccent = ArtworkColor(red: 0.7, green: 0.2, blue: 0.1)
-    let currentAccent = ArtworkColor(red: 0.1, green: 0.6, blue: 0.9)
-
-    treatments.rememberAlbumArtwork(staleImage, accent: staleAccent, identity: "album")
-    treatments.applyDisplayContext(.album("album"))
-    treatments.rememberAlbumArtwork(currentImage, accent: currentAccent, identity: "album")
-    treatments.applyDisplayContext(.album("album"))
-
-    #expect(treatments.artwork === currentImage)
-    #expect(treatments.accent == currentAccent)
-  }
-
-  @Test("remembering hidden playback artwork preserves displayed album")
-  func rememberingHiddenPlaybackArtworkPreservesDisplayedAlbum() {
-    let treatments = ArtworkTreatmentSettings()
-    let displayedImage = NSImage(size: NSSize(width: 1, height: 1))
-    let playbackImage = NSImage(size: NSSize(width: 2, height: 2))
-    let displayedAccent = ArtworkColor(red: 0.1, green: 0.3, blue: 0.8)
-    let playbackAccent = ArtworkColor(red: 0.8, green: 0.2, blue: 0.1)
-
-    treatments.rememberAlbumArtwork(
-      displayedImage, accent: displayedAccent, identity: "displayed")
-    treatments.applyDisplayContext(.album("displayed"))
-    treatments.rememberPlaybackArtwork(
-      playbackImage, accent: playbackAccent, identity: "playing")
-
-    #expect(treatments.artwork === displayedImage)
-    #expect(treatments.accent == displayedAccent)
-
-    treatments.applyDisplayContext(.standard(activePlaybackIdentity: "playing"))
-    #expect(treatments.artwork === playbackImage)
-    #expect(treatments.accent == playbackAccent)
-  }
-
-  @Test("non-album navigation centrally restores matching playback theme")
-  func nonAlbumNavigationCentrallyRestoresMatchingPlaybackTheme() {
-    let treatments = ArtworkTreatmentSettings()
-    let playbackImage = NSImage(size: NSSize(width: 2, height: 2))
-    let albumImage = NSImage(size: NSSize(width: 3, height: 3))
-    let playbackAccent = ArtworkColor(red: 0.1, green: 0.3, blue: 0.9)
-    let albumAccent = ArtworkColor(red: 0.9, green: 0.2, blue: 0.1)
-
-    treatments.rememberPlaybackArtwork(
-      playbackImage, accent: playbackAccent, identity: "blue-playing")
-    treatments.rememberAlbumArtwork(
-      albumImage, accent: albumAccent, identity: "red-album")
-    treatments.applyDisplayContext(.album("red-album"))
-    #expect(treatments.artwork === albumImage)
-
-    treatments.applyDisplayContext(.standard(activePlaybackIdentity: "blue-playing"))
-    #expect(treatments.artwork === playbackImage)
-    #expect(treatments.accent == playbackAccent)
-    #expect(treatments.displayedIdentity == "blue-playing")
-  }
-
-  @Test("pending themes hold the previous valid treatment")
-  func pendingThemesHoldThePreviousValidTreatment() {
-    let treatments = ArtworkTreatmentSettings()
-    let playbackImage = NSImage(size: NSSize(width: 2, height: 2))
-    let playbackAccent = ArtworkColor(red: 0.1, green: 0.3, blue: 0.9)
-    treatments.rememberPlaybackArtwork(
-      playbackImage, accent: playbackAccent, identity: "playing")
-    treatments.applyDisplayContext(.standard(activePlaybackIdentity: "playing"))
-    treatments.applyDisplayContext(.standard(activePlaybackIdentity: "stale"))
-
-    #expect(treatments.artwork === playbackImage)
-    #expect(treatments.accent == playbackAccent)
-    #expect(treatments.displayedIdentity == "playing")
-
-    treatments.applyDisplayContext(
-      .resolve(
-        hasEstablishedConnection: true,
-        displayedAlbumID: nil,
-        playbackIdentity: "playing"
-      ))
-    #expect(treatments.artwork === playbackImage)
-    #expect(treatments.accent == playbackAccent)
-
-    treatments.applyDisplayContext(.album("red-pending"))
-    #expect(treatments.artwork === playbackImage)
-
-    let albumImage = NSImage(size: NSSize(width: 3, height: 3))
-    let albumAccent = ArtworkColor(red: 0.9, green: 0.2, blue: 0.1)
-    treatments.rememberAlbumArtwork(
-      albumImage, accent: albumAccent, identity: "red-pending")
-    treatments.applyDisplayContext(.album("red-pending"))
-    #expect(treatments.artwork === albumImage)
-    #expect(treatments.accent == albumAccent)
-  }
-
-  @Test("late playback artwork cannot replace the disconnected brand theme")
-  func latePlaybackArtworkCannotReplaceTheDisconnectedBrandTheme() {
-    let treatments = ArtworkTreatmentSettings()
-    let initialArtwork = NSImage(size: NSSize(width: 2, height: 2))
-    let lateArtwork = NSImage(size: NSSize(width: 3, height: 3))
-
-    treatments.rememberPlaybackArtwork(
-      initialArtwork,
-      accent: ArtworkColor(red: 0.2, green: 0.4, blue: 0.8),
-      identity: "playing"
-    )
-    treatments.applyDisplayContext(.standard(activePlaybackIdentity: "playing"))
-    treatments.applyDisplayContext(.brand)
-
-    treatments.rememberPlaybackArtwork(
-      lateArtwork,
-      accent: ArtworkColor(red: 0.7, green: 0.2, blue: 0.1),
-      identity: "playing"
-    )
-    treatments.applyDisplayContext(
-      .resolve(
-        hasEstablishedConnection: false,
-        displayedAlbumID: nil,
-        playbackIdentity: "playing"
-      )
-    )
-
-    #expect(treatments.artwork == nil)
-    #expect(treatments.accent == .fallback)
-    #expect(treatments.displayedIdentity == nil)
-  }
-
-  @Test("empty playback context uses the static Coda brand theme")
-  func emptyPlaybackContextUsesTheStaticCodaBrandTheme() {
-    let treatments = ArtworkTreatmentSettings()
-    let playbackImage = NSImage(size: NSSize(width: 2, height: 2))
-    treatments.rememberPlaybackArtwork(
-      playbackImage,
-      accent: ArtworkColor(red: 0.1, green: 0.3, blue: 0.9),
-      identity: "playing"
-    )
-    treatments.applyDisplayContext(.standard(activePlaybackIdentity: "playing"))
-    treatments.applyDisplayContext(.standard(activePlaybackIdentity: nil))
-    #expect(treatments.artwork == nil)
-    #expect(treatments.accent == .fallback)
-    #expect(treatments.displayedIdentity == nil)
-  }
-
-  @Test("generated Coda cover extracts a warm tint")
-  func generatedCodaCoverExtractsAWarmTint() async {
-    let accent = await AlbumArtworkLoader.extractAccent(from: CodaPlaceholderArtwork.image)
-    #expect(accent.red > accent.green)
-    #expect(accent.green > accent.blue)
-    #expect(accent.red - accent.blue > 0.01)
   }
 
   @Test("coherent chromatic pixels win over neutral area and a smaller accent")
@@ -715,7 +254,6 @@ struct ArtworkAndPresentationTests {
   @Test("repeated identical context while presented does not publish")
   func repeatedPresentedContextIsStable() {
     let presentation = NowPlayingPresentationController()
-    presentation.prepare(playbackKey: "album:steady", artwork: nil, accent: .fallback)
     presentation.updateContext(
       window: nil, isApplicationActive: true, hasEstablishedConnection: true,
       playbackKey: "album:steady", isPlaying: true)
@@ -736,7 +274,6 @@ struct ArtworkAndPresentationTests {
   func handoffRevealWaitsForMatchingLayout() throws {
     let presentation = NowPlayingPresentationController()
     #expect(!presentation.beginHandoffReveal())
-    presentation.prepare(playbackKey: "album:handoff", artwork: nil, accent: .fallback)
     presentation.updateContext(
       window: nil, isApplicationActive: true, hasEstablishedConnection: true,
       playbackKey: "album:handoff", isPlaying: true)
@@ -760,7 +297,6 @@ struct ArtworkAndPresentationTests {
   @Test("cancelled handoff reveal cannot dismiss Now Playing")
   func cancelledHandoffRevealDoesNotDismiss() throws {
     let presentation = NowPlayingPresentationController()
-    presentation.prepare(playbackKey: "album:handoff", artwork: nil, accent: .fallback)
     presentation.updateContext(
       window: nil, isApplicationActive: true, hasEstablishedConnection: true,
       playbackKey: "album:handoff", isPlaying: false)
@@ -779,7 +315,6 @@ struct ArtworkAndPresentationTests {
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let presentation = NowPlayingPresentationController(defaults: defaults)
-    presentation.prepare(playbackKey: "album:beneath", artwork: nil, accent: .fallback)
     presentation.updateContext(
       window: nil, isApplicationActive: true, hasEstablishedConnection: true,
       playbackKey: "album:beneath", isPlaying: true)
@@ -807,7 +342,6 @@ struct ArtworkAndPresentationTests {
     let navigation = LibraryNavigation()
     navigation.presentation = presentation
     navigation.open(.album("album-1"))
-    presentation.prepare(playbackKey: "album:back", artwork: nil, accent: .fallback)
     presentation.updateContext(
       window: nil, isApplicationActive: true, hasEstablishedConnection: true,
       playbackKey: "album:back", isPlaying: true)
@@ -822,11 +356,6 @@ struct ArtworkAndPresentationTests {
   @Test("pausing keeps an active now playing presentation visible")
   func pausingKeepsAnActiveNowPlayingPresentationVisible() {
     let presentation = NowPlayingPresentationController()
-    presentation.prepare(
-      playbackKey: "album:playing",
-      artwork: NSImage(size: NSSize(width: 2, height: 2)),
-      accent: ArtworkColor(red: 0.7, green: 0.3, blue: 0.2)
-    )
     presentation.updateContext(
       window: nil, isApplicationActive: true, hasEstablishedConnection: true,
       playbackKey: "album:playing", isPlaying: true)
@@ -837,64 +366,6 @@ struct ArtworkAndPresentationTests {
       window: nil, isApplicationActive: true, hasEstablishedConnection: true,
       playbackKey: "album:playing", isPlaying: false)
     #expect(presentation.isPresented)
-  }
-
-  @Test("now playing holds the previous theme while the next theme prepares")
-  func nowPlayingHoldsThePreviousThemeWhileTheNextThemePrepares() throws {
-    let presentation = NowPlayingPresentationController()
-    let firstArtwork = NSImage(size: NSSize(width: 2, height: 2))
-    let secondArtwork = NSImage(size: NSSize(width: 3, height: 3))
-    presentation.prepare(
-      playbackKey: "album:first",
-      artwork: firstArtwork,
-      accent: ArtworkColor(red: 0.2, green: 0.4, blue: 0.7)
-    )
-    presentation.updateContext(
-      window: nil, isApplicationActive: true, hasEstablishedConnection: true,
-      playbackKey: "album:first", isPlaying: true)
-    presentation.present()
-
-    presentation.updateContext(
-      window: nil, isApplicationActive: true, hasEstablishedConnection: true,
-      playbackKey: "album:second", isPlaying: true)
-
-    let pendingTheme = try #require(presentation.preparedTheme)
-    #expect(pendingTheme.playbackKey == "album:first")
-    #expect(pendingTheme.artwork === firstArtwork)
-
-    presentation.prepare(
-      playbackKey: "album:second",
-      artwork: secondArtwork,
-      accent: ArtworkColor(red: 0.8, green: 0.3, blue: 0.1)
-    )
-
-    let replacementTheme = try #require(presentation.preparedTheme)
-    #expect(replacementTheme.playbackKey == "album:second")
-    #expect(replacementTheme.artwork === secondArtwork)
-
-    presentation.updateContext(
-      window: nil, isApplicationActive: true, hasEstablishedConnection: true,
-      playbackKey: nil, isPlaying: false)
-    #expect(presentation.preparedTheme == nil)
-  }
-
-  @Test("empty now playing context does not republish an empty theme")
-  func emptyNowPlayingContextDoesNotRepublishAnEmptyTheme() {
-    let presentation = NowPlayingPresentationController()
-    var themePublicationCount = 0
-    let observation = presentation.$preparedTheme.dropFirst().sink { _ in
-      themePublicationCount += 1
-    }
-
-    presentation.updateContext(
-      window: nil, isApplicationActive: true, hasEstablishedConnection: true,
-      playbackKey: nil, isPlaying: false)
-    presentation.updateContext(
-      window: nil, isApplicationActive: true, hasEstablishedConnection: true,
-      playbackKey: nil, isPlaying: false)
-
-    #expect(themePublicationCount == 0)
-    withExtendedLifetime(observation) {}
   }
 
   @Test("now playing automatic presentation preference persists")
@@ -917,11 +388,6 @@ struct ArtworkAndPresentationTests {
 
     let presentation = NowPlayingPresentationController(defaults: defaults)
     presentation.automaticallyPresents = false
-    presentation.prepare(
-      playbackKey: "album:manual",
-      artwork: NSImage(size: NSSize(width: 2, height: 2)),
-      accent: ArtworkColor(red: 0.7, green: 0.3, blue: 0.2)
-    )
     presentation.updateContext(
       window: nil, isApplicationActive: true, hasEstablishedConnection: true,
       playbackKey: "album:manual", isPlaying: true)

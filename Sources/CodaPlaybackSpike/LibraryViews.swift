@@ -1136,7 +1136,7 @@ private struct ArtistCodaHero: View {
             }
             .accessibilityLabel("Compilation collection")
         } else {
-          ArtworkImage(url: artworkURL, cornerRadius: heroCornerRadius(size: size), showsBorder: true)
+          ArtworkImage(url: artworkURL, cornerRadius: heroCornerRadius(size: size))
         }
       }
       .frame(width: size, height: size)
@@ -1170,10 +1170,9 @@ struct AlbumDetailView: View {
   @EnvironmentObject private var session: AppSession
   @Environment(LibraryNavigation.self) private var navigation
   @EnvironmentObject private var player: PlayerController
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   let albumID: String
 
-  @StateObject private var artworkLoader = AlbumArtworkLoader()
   @State private var page: AlbumPage?
   @State private var errorMessage: String?
   @State private var ratingHighlightTrigger = 0
@@ -1309,10 +1308,7 @@ struct AlbumDetailView: View {
         let artworkID = page?.album.artworkID ?? albumID
         session.invalidateAlbumMetadata(id: albumID)
         Task {
-          await session.refreshArtwork(
-            id: artworkID,
-            purposes: [.standard, .nowPlaying]
-          )
+          await session.refreshArtwork(id: artworkID)
           await load()
         }
       }
@@ -1320,22 +1316,6 @@ struct AlbumDetailView: View {
     .task(id: albumID) {
       clearTrackSelection()
       await load()
-    }
-    .onAppear {
-      applyLoadedArtwork()
-    }
-    .onChange(of: navigation.displayedAlbumID) { _, displayedAlbumID in
-      guard displayedAlbumID == albumID else { return }
-      applyLoadedArtwork()
-    }
-    .onReceive(
-      NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
-    ) { notification in
-      guard let window = notification.object as? NSWindow,
-        window === NSApp.keyWindow,
-        window.title != codaStatusWindowTitle
-      else { return }
-      applyLoadedArtwork()
     }
   }
 
@@ -1362,7 +1342,7 @@ struct AlbumDetailView: View {
       bottomTrailingRadius: isEnd ? 8 : 0,
       topTrailingRadius: isStart ? 8 : 0
     )
-    .fill(artworkTreatments.accent.color.opacity(0.10))
+    .fill(theme.page.fill.opacity(0.10))
     .padding(.horizontal, trackHighlightHorizontalInset)
     .allowsHitTesting(false)
   }
@@ -1372,7 +1352,7 @@ struct AlbumDetailView: View {
     return HStack(spacing: 8) {
       Label("RESUME", systemImage: "bookmark.fill")
         .font(.caption2.weight(.semibold))
-        .foregroundStyle(artworkTreatments.accent.color)
+        .foregroundStyle(theme.page.text)
         .frame(minHeight: 30)
         .contentShape(Rectangle())
         .draggable(
@@ -1464,8 +1444,7 @@ struct AlbumDetailView: View {
     let artworkURL = session.artworkURL(id: albumArtworkID)
     return AlbumMockupHero(
       availableWidth: availableWidth,
-      image: artworkLoader.image,
-      fallbackURL: artworkURL,
+      artworkURL: artworkURL,
       title: page.album.name,
       artistCredit: page.album.artistCredit,
       metadata: albumMetadata(page),
@@ -1522,29 +1501,10 @@ struct AlbumDetailView: View {
       if let sessionID, session.isCurrentSession(sessionID) {
         session.rememberAlbumMetadata(loadedPage.album)
       }
-      await artworkLoader.load(
-        url: session.artworkURL(id: loadedPage.album.artworkID),
-        placeholderIdentity: loadedPage.album.id
-      )
-      if !Task.isCancelled {
-        applyLoadedArtwork()
-      }
+      await theme.showAlbumPage(albumID: albumID, cover: session.cover(id: loadedPage.album.artworkID))
     } catch {
       errorMessage = error.localizedDescription
     }
-  }
-
-  private func applyLoadedArtwork() {
-    guard let album = page?.album,
-      navigation.displayedAlbumID == album.id,
-      let image = artworkLoader.image
-    else { return }
-    artworkTreatments.rememberAlbumArtwork(
-      image,
-      accent: artworkLoader.accent,
-      identity: album.id
-    )
-    artworkTreatments.applyDisplayContext(.album(album.id))
   }
 }
 
@@ -1945,7 +1905,7 @@ private struct ArtistShelf: View {
 private struct AlbumCard: View {
   @EnvironmentObject private var session: AppSession
   @Environment(LibraryNavigation.self) private var navigation
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @AppStorage(showsAlbumRatingBadgesKey) private var showsAlbumRatingBadges = true
   let album: RemoteAlbum
   var showsArtist = true
 
@@ -1956,12 +1916,10 @@ private struct AlbumCard: View {
       } label: {
         VStack(alignment: .leading, spacing: 6) {
           ZStack(alignment: .topTrailing) {
-            ArtworkImage(
-              url: session.artworkURL(id: album.artworkID), cornerRadius: 9
-            )
+            ArtworkImage(url: session.artworkURL(id: album.artworkID))
             .aspectRatio(1, contentMode: .fit)
 
-            if let rating = visibleRating, artworkTreatments.showsAlbumRatingLabels {
+            if let rating = visibleRating, showsAlbumRatingBadges {
               AlbumRatingBadge(rating: rating)
             }
           }
@@ -1997,7 +1955,7 @@ private struct AlbumCard: View {
 }
 
 private struct AlbumRatingBadge: View {
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   let rating: Int
 
   private var shape: RoundedRectangle {
@@ -2039,7 +1997,7 @@ private struct AlbumRatingBadge: View {
       shape.fill(.ultraThinMaterial)
       shape.fill(Color.black.opacity(0.68))
       shape.fill(
-        artworkTreatments.accent.color.opacity(AlbumRatingBadgeStyle.tintOpacity)
+        theme.page.fill.opacity(AlbumRatingBadgeStyle.tintOpacity)
       )
     }
     .clipShape(shape)
@@ -2062,8 +2020,7 @@ private struct ArtistCard: View {
       VStack(alignment: .leading, spacing: 6) {
         ArtworkImage(
           url: session.artworkURL(id: artist.coverArt),
-          cornerRadius: max(10, imageWidth * artistPictureCornerRadiusRatio),
-          showsBorder: true
+          cornerRadius: max(10, imageWidth * artistPictureCornerRadiusRatio)
         )
           .aspectRatio(1, contentMode: .fit)
           .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { imageWidth = $0 }
@@ -2087,7 +2044,7 @@ private struct ArtistCard: View {
 /// The artist under an album card, linked like the web UI. On hover the name takes the
 /// artwork accent; several linked artists reuse ArtistCreditView; no artist ID stays plain text.
 private struct AlbumCardArtistLine: View {
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   let credit: ArtistCredit
   let openArtist: (String) -> Void
   @State private var isHovering = false
@@ -2096,13 +2053,13 @@ private struct AlbumCardArtistLine: View {
     let linkedIDs = credit.segments.compactMap(\.artistID)
     if linkedIDs.count > 1 {
       ArtistCreditView(credit: credit, openArtist: openArtist)
-        .tint(isHovering ? artworkTreatments.accent.color : .secondary)
+        .tint(isHovering ? theme.page.text : .secondary)
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering)
     } else if let artistID = linkedIDs.first {
       Button { openArtist(artistID) } label: {
         Text(credit.name)
-          .foregroundStyle(isHovering ? artworkTreatments.accent.color : .secondary)
+          .foregroundStyle(isHovering ? theme.page.text : .secondary)
       }
       .buttonStyle(.plain)
       .focusable(false)
@@ -2126,7 +2083,7 @@ private struct PlaylistHomeRow: View {
       navigation.open(.playlist(playlist.id))
     } label: {
       HStack(spacing: 12) {
-        ArtworkImage(url: session.artworkURL(id: playlist.coverArt), cornerRadius: 7)
+        ArtworkImage(url: session.artworkURL(id: playlist.coverArt, purpose: .small))
           .frame(width: 48, height: 48)
         VStack(alignment: .leading, spacing: 2) {
           Text(playlist.name)
@@ -2164,10 +2121,7 @@ private struct ContinuePlayingCard: View {
     Button(action: action) {
       let currentSong = queue.songs[safe: queue.resolvedCurrentIndex]
       HStack(spacing: 14) {
-        ArtworkImage(
-          url: session.artworkURL(id: currentSong?.albumArtworkID),
-          cornerRadius: 9
-        )
+        ArtworkImage(url: session.artworkURL(id: currentSong?.albumArtworkID))
         .frame(width: 76, height: 76)
         VStack(alignment: .leading, spacing: 4) {
           Text(
@@ -2197,7 +2151,7 @@ private struct ContinuePlayingCard: View {
 
 private struct SongRow: View {
   @EnvironmentObject private var session: AppSession
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   let song: RemoteSong
   let isPlaying: Bool
   let playbackActive: Bool
@@ -2265,13 +2219,13 @@ private struct SongRow: View {
     Group {
       if isStandalone {
         TrackListStandaloneLabel(
-          artworkURL: session.artworkURL(id: song.albumArtworkID),
+          artworkURL: session.artworkURL(id: song.albumArtworkID, purpose: .small),
           title: song.title,
           artist: song.artistName,
           durationSeconds: song.duration ?? 0,
           isCurrent: isPlaying,
           isPlaying: playbackActive,
-          accent: artworkTreatments.accent.color
+          accent: theme.page.text
         )
       } else {
         HStack(spacing: 12) {
@@ -2286,13 +2240,13 @@ private struct SongRow: View {
             }
           }
           .font(.caption)
-          .foregroundStyle(isPlaying ? artworkTreatments.accent.color : Color.secondary)
+          .foregroundStyle(isPlaying ? theme.page.fill : Color.secondary)
           .frame(width: 34, alignment: .trailing)
           TrackRowLabel(
             title: song.title,
             artist: song.artistName,
             isCompilation: isCompilation,
-            titleColor: isPlaying ? artworkTreatments.accent.color : .primary
+            titleColor: isPlaying ? theme.page.text : .primary
           )
           Spacer()
           Text(formatDuration(song.duration ?? 0))
@@ -2383,7 +2337,7 @@ struct DiscSectionHeading: View {
 private struct SearchSongRow: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+  @Environment(ThemeModel.self) private var theme
   let song: RemoteSong
   let isLoading: Bool
   let action: () -> Void
@@ -2391,17 +2345,14 @@ private struct SearchSongRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 12) {
-        ArtworkImage(
-          url: session.artworkURL(id: song.albumArtworkID),
-          cornerRadius: 7
-        )
+        ArtworkImage(url: session.artworkURL(id: song.albumArtworkID, purpose: .small))
         .frame(width: 48, height: 48)
 
         VStack(alignment: .leading, spacing: 3) {
           Text(song.title)
             .font(.body.weight(.medium))
             .lineLimit(1)
-            .foregroundStyle(isPlaying ? artworkTreatments.accent.color : Color.primary)
+            .foregroundStyle(isPlaying ? theme.page.text : Color.primary)
           if !subtitle.isEmpty {
             Text(subtitle)
               .font(.caption)
@@ -2448,7 +2399,7 @@ private struct PlaylistAlbumHeader: View {
 
   var body: some View {
     TrackListAlbumLabel(
-      artworkURL: session.artworkURL(id: group.songs.first?.song.albumArtworkID),
+      artworkURL: session.artworkURL(id: group.songs.first?.song.albumArtworkID, purpose: .small),
       title: group.albumTitle,
       artist: album?.artistName ?? group.artist,
       detail: group.detail(album: album)

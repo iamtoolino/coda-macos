@@ -17,17 +17,6 @@ enum NowPlayingPresentationPhase: Equatable {
   var isTransitioning: Bool { self == .presenting || self == .dismissing }
 }
 
-struct NowPlayingPreparedTheme: Identifiable {
-  let id = UUID()
-  let playbackKey: String
-  let artwork: NSImage?
-  let accent: ArtworkColor
-
-  var artworkBackgroundTheme: ArtworkBackgroundTheme {
-    ArtworkBackgroundTheme(id: id, artwork: artwork, accent: accent)
-  }
-}
-
 enum NowPlayingAutomaticPresentationTiming {
   static let activeDelay = Duration.seconds(60)
   static let inactiveDelayCap = Duration.seconds(15)
@@ -52,7 +41,6 @@ final class NowPlayingPresentationController: ObservableObject {
   @Published private(set) var handoffRevealRequest: UUID?
   @Published private(set) var isPresented = false
   @Published private(set) var phase = NowPlayingPresentationPhase.hidden
-  @Published private(set) var preparedTheme: NowPlayingPreparedTheme?
   @Published private(set) var showsDismissHint = false
   @Published var automaticallyPresents: Bool {
     didSet {
@@ -61,9 +49,6 @@ final class NowPlayingPresentationController: ObservableObject {
         scheduleAutomaticPresentation()
       } else {
         cancelAutomaticPresentation()
-        presentationRetryTask?.cancel()
-        presentationRetryTask = nil
-        presentationRetryIsAutomatic = false
       }
     }
   }
@@ -77,46 +62,12 @@ final class NowPlayingPresentationController: ObservableObject {
   private var isPlaying = false
   private var inactivityTask: Task<Void, Never>?
   private var automaticPresentationDeadline: ContinuousClock.Instant?
-  private var presentationRetryTask: Task<Void, Never>?
-  private var presentationRetryIsAutomatic = false
   private var phaseTask: Task<Void, Never>?
   private var dismissHintTask: Task<Void, Never>?
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
     automaticallyPresents = defaults.object(forKey: Self.automaticallyPresentsKey) as? Bool ?? true
-  }
-
-  private var presentationAccent: ArtworkColor? {
-    isPresented ? preparedTheme?.accent : nil
-  }
-
-  func resolvedAccent(_ browsingAccent: ArtworkColor) -> ArtworkColor {
-    presentationAccent ?? browsingAccent
-  }
-
-  func prepare(
-    playbackKey: String,
-    artwork: NSImage?,
-    accent: ArtworkColor
-  ) {
-    preparedTheme = NowPlayingPreparedTheme(
-      playbackKey: playbackKey,
-      artwork: artwork,
-      accent: accent
-    )
-    // @Published announces in willSet, before the new theme exists. When that lands inside
-    // an update pass already in flight, SwiftUI can re-render some observers with the old
-    // theme and never revisit them. A second announcement on the next main-queue turn, once
-    // the value is stored, guarantees every observer renders the prepared theme.
-    DispatchQueue.main.async { [weak self] in
-      MainActor.assumeIsolated { self?.objectWillChange.send() }
-    }
-  }
-
-  func clearPreparedTheme() {
-    guard preparedTheme != nil else { return }
-    preparedTheme = nil
   }
 
   func updateContext(
@@ -141,10 +92,6 @@ final class NowPlayingPresentationController: ObservableObject {
     self.playbackKey = playbackKey
     self.isPlaying = isPlaying
     if isPlaying { cancelHandoffReveal() }
-
-    if playbackKey == nil, preparedTheme != nil {
-      self.preparedTheme = nil
-    }
 
     guard hasEstablishedConnection, playbackKey != nil else {
       dismiss(restartsTimer: false, isUserDismissal: false)
@@ -181,7 +128,7 @@ final class NowPlayingPresentationController: ObservableObject {
     guard !isPresented,
       phase == .hidden,
       hasEstablishedConnection,
-      let playbackKey
+      playbackKey != nil
     else { return }
     if automatically {
       guard automaticallyPresents, isPlaying else { return }
@@ -191,15 +138,8 @@ final class NowPlayingPresentationController: ObservableObject {
         return
       }
     }
-    guard preparedTheme?.playbackKey == playbackKey else {
-      schedulePresentationRetry(automatically: automatically)
-      return
-    }
 
     cancelAutomaticPresentation()
-    presentationRetryTask?.cancel()
-    presentationRetryTask = nil
-    presentationRetryIsAutomatic = false
     phaseTask?.cancel()
     playbackWindow?.makeFirstResponder(nil)
     phase = .presenting
@@ -253,8 +193,7 @@ final class NowPlayingPresentationController: ObservableObject {
 
   /// After a step in the library (`LibraryNavigation`), taken beneath Now Playing without animation (REQ-UI-3): the new
   /// page is already there as Now Playing fades out. It closes on the next main-queue turn: a pushed page and the close
-  /// in one update can leave Now Playing on screen. When it is not shown, an opening still waiting for its cover is
-  /// dropped.
+  /// in one update can leave Now Playing on screen.
   func closeAfterLibraryStep() {
     guard isPresented else { return dismiss() }
     DispatchQueue.main.async { [weak self] in
@@ -265,9 +204,6 @@ final class NowPlayingPresentationController: ObservableObject {
   func dismiss(restartsTimer: Bool = true, isUserDismissal: Bool = true) {
     cancelHandoffReveal()
     cancelAutomaticPresentation()
-    presentationRetryTask?.cancel()
-    presentationRetryTask = nil
-    presentationRetryIsAutomatic = false
     guard isPresented else {
       if restartsTimer { scheduleAutomaticPresentation() }
       return
@@ -315,7 +251,6 @@ final class NowPlayingPresentationController: ObservableObject {
       cancelAutomaticPresentation()
       return
     }
-    cancelAutomaticPresentationRetry()
 
     let delay = delay ?? (
       isApplicationActive == false
@@ -372,32 +307,8 @@ final class NowPlayingPresentationController: ObservableObject {
     inactivityTask?.cancel()
     inactivityTask = nil
     automaticPresentationDeadline = nil
-    cancelAutomaticPresentationRetry()
   }
 
-  private func cancelAutomaticPresentationRetry() {
-    if presentationRetryIsAutomatic {
-      presentationRetryTask?.cancel()
-      presentationRetryTask = nil
-      presentationRetryIsAutomatic = false
-    }
-  }
-
-  private func schedulePresentationRetry(automatically: Bool) {
-    presentationRetryTask?.cancel()
-    presentationRetryIsAutomatic = automatically
-    presentationRetryTask = Task { @MainActor [weak self] in
-      do {
-        try await Task.sleep(for: .milliseconds(250))
-      } catch {
-        return
-      }
-      guard let self else { return }
-      self.presentationRetryTask = nil
-      self.presentationRetryIsAutomatic = false
-      self.present(automatically: automatically)
-    }
-  }
 }
 
 struct NowPlayingActivityObserver: NSViewRepresentable {
@@ -545,7 +456,7 @@ struct NowPlayingPresentationView: View {
           Spacer(minLength: 0)
 
           VStack(spacing: 0) {
-            NowPlayingPreparedArtwork(fallbackURL: entry.nowPlayingArtworkURL ?? entry.artworkURL)
+            NowPlayingArtwork(url: entry.cover?.nowPlayingURL)
               .frame(width: layout.coverSize, height: layout.coverSize)
               .shadow(color: .black.opacity(0.34), radius: 24, y: 14)
               .contentShape(Rectangle())
@@ -692,62 +603,47 @@ struct NowPlayingPresentationView: View {
   }
 }
 
-/// Shared by every accent-coloured Now Playing element, so they change colour as one.
-private let nowPlayingAccentAnimation = Animation.easeInOut(duration: 0.85)
-
-/// The views below read the prepared theme through their own subscription, like the
-/// background: a theme published right after the parent's update cannot be missed by them.
-private struct NowPlayingPreparedArtwork: View {
-  @EnvironmentObject private var presentation: NowPlayingPresentationController
-  let fallbackURL: URL?
+private struct NowPlayingArtwork: View {
+  @Environment(ThemeModel.self) private var theme
+  /// Shown until the theme is ready, and when there is no cover.
+  let url: URL?
 
   var body: some View {
     ZStack {
-      if let artwork = presentation.preparedTheme?.artwork {
-        Image(nsImage: artwork)
-          .resizable()
-          .scaledToFill()
-          .clipShape(RoundedRectangle(cornerRadius: 16))
+      if let artwork = theme.nowPlayingArtwork {
+        CoverPicture(image: artwork)
           .id(ObjectIdentifier(artwork))
-          .transition(.opacity.combined(with: .scale(scale: 0.985)))
+          .transition(.opacity)
       } else {
-        ArtworkImage(url: fallbackURL, cornerRadius: 16)
+        ArtworkImage(url: url)
       }
     }
-    .animation(
-      .easeInOut(duration: 0.45),
-      value: presentation.preparedTheme?.artwork.map(ObjectIdentifier.init)
-    )
+    .fadesWithTheme(theme.playing)
   }
 }
 
 private struct NowPlayingArtistLine: View {
-  @EnvironmentObject private var presentation: NowPlayingPresentationController
+  @Environment(ThemeModel.self) private var theme
   let credit: ArtistCredit
   let openArtist: (String) -> Void
 
   var body: some View {
-    let accent = presentation.preparedTheme?.accent.color ?? ArtworkColor.fallback.color
     ArtistCreditView(credit: credit, openArtist: openArtist)
       .font(.title3.weight(.medium))
-      .foregroundStyle(accent)
-      .tint(accent)
-      .animation(nowPlayingAccentAnimation, value: presentation.preparedTheme?.id)
+      .foregroundStyle(theme.nowPlaying.text)
+      .tint(theme.nowPlaying.text)
+      .fadesWithTheme(theme.nowPlaying)
       .lineLimit(1)
   }
 }
 
 private struct NowPlayingAlbumRating: View {
   @EnvironmentObject private var session: AppSession
-  @EnvironmentObject private var presentation: NowPlayingPresentationController
+  @Environment(ThemeModel.self) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let albumID: String
   let isLoaded: Bool
   let fallbackRating: Int?
-
-  private var accent: Color {
-    presentation.preparedTheme?.accent.color ?? ArtworkColor.fallback.color
-  }
 
   @State private var hoveredRating: Int?
   @State private var presentedRating = 0
@@ -801,7 +697,8 @@ private struct NowPlayingAlbumRating: View {
               Image(systemName: "star")
             }
             .font(.system(size: 22, weight: .medium))
-            .foregroundStyle(accent)
+            .foregroundStyle(theme.nowPlaying.fill)
+            .fadesWithTheme(theme.nowPlaying)
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
@@ -842,8 +739,6 @@ private struct NowPlayingAlbumRating: View {
       guard !Task.isCancelled else { return }
       starsVisible = false
     }
-    // Same curve and key as the artist line, so the accent changes on both together.
-    .animation(nowPlayingAccentAnimation, value: presentation.preparedTheme?.id)
   }
 
   private var displayedRating: Int {
@@ -852,15 +747,9 @@ private struct NowPlayingAlbumRating: View {
 }
 
 extension QueueEntry {
-  var artworkThemeIdentity: String {
-    if let albumID, !albumID.isEmpty { return albumID }
-    if let artworkURL { return artworkURL.absoluteString }
-    return sourceID
-  }
-
   var nowPlayingPlaybackKey: String {
     if let albumID, !albumID.isEmpty { return "album:\(albumID)" }
-    if let artworkURL { return "artwork:\(artworkURL.absoluteString)" }
+    if let cover { return "cover:\(cover.id)" }
     return "track:\(sourceID)"
   }
 }

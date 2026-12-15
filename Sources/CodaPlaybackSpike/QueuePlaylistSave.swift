@@ -152,8 +152,7 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
 
 struct QueuePlaylistSaveSheet: View {
   @EnvironmentObject private var saver: QueuePlaylistSaveCoordinator
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
-  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
+  @Environment(ThemeModel.self) private var theme
   @FocusState private var nameFieldIsFocused: Bool
 
   var body: some View {
@@ -174,7 +173,7 @@ struct QueuePlaylistSaveSheet: View {
         Color(nsColor: .windowBackgroundColor)
         RadialGradient(
           colors: [
-            interfaceAccent.color.opacity(0.12),
+            theme.window.fill.opacity(0.12),
             .clear,
           ],
           center: .topLeading,
@@ -223,13 +222,13 @@ struct QueuePlaylistSaveSheet: View {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
               .stroke(
                 nameFieldIsFocused
-                  ? interfaceAccent.color
+                  ? theme.window.fill
                   : Color.primary.opacity(0.12),
                 lineWidth: nameFieldIsFocused ? 2 : 1
               )
           }
-          .tint(interfaceAccent.color)
-          .accentColor(interfaceAccent.color)
+          .tint(theme.window.fill)
+          .accentColor(theme.window.fill)
           .focused($nameFieldIsFocused)
           .disabled(isBusy)
           .onSubmit {
@@ -255,8 +254,8 @@ struct QueuePlaylistSaveSheet: View {
         }
         .buttonStyle(
           PrimaryDialogButtonStyle(
-            background: interfaceAccent.color,
-            foreground: interfaceAccent.contrastingColor
+            background: theme.window.fill,
+            foreground: theme.window.onFill
           )
         )
         .keyboardShortcut(.defaultAction)
@@ -274,7 +273,7 @@ struct QueuePlaylistSaveSheet: View {
       } icon: {
         ProgressView()
           .controlSize(.small)
-          .tint(interfaceAccent.color)
+          .tint(theme.window.fill)
       }
       .foregroundStyle(.secondary)
     case .ready:
@@ -304,7 +303,7 @@ struct QueuePlaylistSaveSheet: View {
       } icon: {
         ProgressView()
           .controlSize(.small)
-          .tint(interfaceAccent.color)
+          .tint(theme.window.fill)
       }
       .font(.caption)
       .foregroundStyle(.secondary)
@@ -322,7 +321,7 @@ struct QueuePlaylistSaveSheet: View {
     VStack(spacing: 12) {
       Image(systemName: "checkmark.circle.fill")
         .font(.system(size: 42, weight: .medium))
-        .foregroundStyle(interfaceAccent.color)
+        .foregroundStyle(theme.window.fill)
       Text("Playlist Saved")
         .font(.title2.weight(.semibold))
       Text("“\(saver.trimmedName)” was saved to Navidrome.")
@@ -337,10 +336,6 @@ struct QueuePlaylistSaveSheet: View {
 
   private var isBusy: Bool {
     saver.phase == .saving || saver.phase == .saved
-  }
-
-  private var interfaceAccent: ArtworkColor {
-    nowPlayingPresentation.resolvedAccent(artworkTreatments.accent)
   }
 }
 

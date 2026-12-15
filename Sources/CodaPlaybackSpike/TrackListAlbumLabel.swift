@@ -10,7 +10,7 @@ struct TrackListAlbumLabel: View {
 
   var body: some View {
     HStack(spacing: compact ? 10 : 12) {
-      ArtworkImage(url: artworkURL, cornerRadius: compact ? 6 : 8)
+      ArtworkImage(url: artworkURL)
         // Headers match standalone rows of the same list: same cover size, two lines.
         .frame(width: compact ? 36 : 44, height: compact ? 36 : 44)
       VStack(alignment: .leading, spacing: 2) {

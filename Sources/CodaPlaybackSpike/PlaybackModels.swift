@@ -129,8 +129,7 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
   let id: UUID
   let sourceID: String
   let url: URL
-  let artworkURL: URL?
-  let nowPlayingArtworkURL: URL?
+  let cover: CoverReference?
   let title: String
   let artist: String
   let album: String
@@ -155,8 +154,7 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
     id: UUID = UUID(),
     sourceID: String,
     url: URL,
-    artworkURL: URL? = nil,
-    nowPlayingArtworkURL: URL? = nil,
+    cover: CoverReference? = nil,
     title: String,
     artist: String = "",
     album: String = "",
@@ -175,8 +173,7 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
     self.id = id
     self.sourceID = sourceID
     self.url = url
-    self.artworkURL = artworkURL
-    self.nowPlayingArtworkURL = nowPlayingArtworkURL
+    self.cover = cover
     self.title = title
     self.artist = artist
     self.album = album
@@ -531,14 +528,12 @@ extension QueueEntry {
   static func remoteSong(
     _ song: RemoteSong,
     streamURL: URL,
-    artworkURL: URL?,
-    nowPlayingArtworkURL: URL?
+    cover: CoverReference?
   ) -> QueueEntry {
     QueueEntry(
       sourceID: song.id,
       url: streamURL,
-      artworkURL: artworkURL,
-      nowPlayingArtworkURL: nowPlayingArtworkURL,
+      cover: cover,
       title: song.title,
       artist: song.artistName,
       album: song.albumName,

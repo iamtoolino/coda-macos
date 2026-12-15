@@ -123,24 +123,14 @@ enum ArtworkAccentSelector {
     )
   }
 
-  private static var brandSelection: ArtworkAccentSelection {
+  static var brandSelection: ArtworkAccentSelection {
     ArtworkAccentSelection(color: .fallback, kind: .brand)
   }
 
   private static func perceptualPixel(_ pixel: ArtworkPixel) -> PerceptualPixel? {
     guard pixel.alpha > 0.01 else { return nil }
-    let red = linearized(pixel.red)
-    let green = linearized(pixel.green)
-    let blue = linearized(pixel.blue)
-    let l = 0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue
-    let m = 0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue
-    let s = 0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue
-    let lRoot = cbrt(l)
-    let mRoot = cbrt(m)
-    let sRoot = cbrt(s)
-    let lightness = 0.2104542553 * lRoot + 0.7936177850 * mRoot - 0.0040720468 * sRoot
-    let a = 1.9779984951 * lRoot - 2.4285922050 * mRoot + 0.4505937099 * sRoot
-    let b = 0.0259040371 * lRoot + 0.7827717662 * mRoot - 0.8086757660 * sRoot
+    let lab = OKLab(red: pixel.red, green: pixel.green, blue: pixel.blue)
+    let (lightness, a, b) = (lab.lightness, lab.a, lab.b)
     let chroma = hypot(a, b)
     var hue = atan2(b, a) * 180 / .pi
     if hue < 0 { hue += 360 }
@@ -180,19 +170,12 @@ enum ArtworkAccentSelector {
   ) -> ArtworkColor? {
     let radians = hue * .pi / 180
     func components(chromaScale: Double) -> (Double, Double, Double) {
-      let a = cos(radians) * chroma * chromaScale
-      let b = sin(radians) * chroma * chromaScale
-      let lRoot = lightness + 0.3963377774 * a + 0.2158037573 * b
-      let mRoot = lightness - 0.1055613458 * a - 0.0638541728 * b
-      let sRoot = lightness - 0.0894841775 * a - 1.2914855480 * b
-      let l = lRoot * lRoot * lRoot
-      let m = mRoot * mRoot * mRoot
-      let s = sRoot * sRoot * sRoot
-      return (
-        encoded(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-        encoded(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-        encoded(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
-      )
+      let linear = OKLab(
+        lightness: lightness,
+        a: cos(radians) * chroma * chromaScale,
+        b: sin(radians) * chroma * chromaScale
+      ).linearRGB
+      return (OKLab.encoded(linear.0), OKLab.encoded(linear.1), OKLab.encoded(linear.2))
     }
 
     var low = 0.0
@@ -227,17 +210,5 @@ enum ArtworkAccentSelector {
   private static func circularDistance(_ lhs: Double, _ rhs: Double) -> Double {
     let direct = abs(lhs - rhs).truncatingRemainder(dividingBy: 360)
     return min(direct, 360 - direct)
-  }
-
-  private static func linearized(_ component: Double) -> Double {
-    component <= 0.04045
-      ? component / 12.92
-      : pow((component + 0.055) / 1.055, 2.4)
-  }
-
-  private static func encoded(_ component: Double) -> Double {
-    component <= 0.0031308
-      ? 12.92 * component
-      : 1.055 * pow(component, 1 / 2.4) - 0.055
   }
 }

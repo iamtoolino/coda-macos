@@ -70,15 +70,17 @@ linked from each area.
 
 ## Appearance (UI)
 
-- **REQ-UI-1** The interface is dark and artwork-led, with accents derived from the current album
-  cover and Liquid Glass controls.
+- **REQ-UI-1** The interface is dark and artwork-led, with accents derived from album covers and
+  Liquid Glass controls. One accent per window: the opened album's, else the playing album's
+  ([colours](behaviour/colours.md)).
 - **REQ-UI-2** Now Playing is a dedicated immersive view whose cover, background and accents follow
   every track change.
 - **REQ-UI-3** Navigating from Now Playing (toolbar, menu, artist or album link) opens the new page
   beneath it, then Now Playing closes over it. Now Playing closes only through its cover, Esc, Back,
   ⌘E or a step in the library ([interface behaviour](behaviour/ui.md)). It never opens by itself
   while a sheet or alert is open.
-- **REQ-UI-4** A cover keeps its picture until the next one has loaded.
+- **REQ-UI-4** A cover keeps its picture until the next one has loaded. A missing cover is a symbol
+  on a grey square, never an empty slot.
 - **REQ-UI-5** Coda uses the system's controls. Each exception is listed with its reason in
   [interface behaviour](behaviour/ui.md#bp-ui-3-exceptions-to-system-controls).
 

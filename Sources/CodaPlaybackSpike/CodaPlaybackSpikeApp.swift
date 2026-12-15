@@ -9,26 +9,27 @@ struct CodaPlaybackSpikeApp: App {
   @StateObject private var player: PlayerController
   @StateObject private var queueSelection: QueueSelectionModel
   @StateObject private var queueSelectionShortcuts: QueueSelectionShortcutMonitor
-  @StateObject private var artworkTreatments: ArtworkTreatmentSettings
-  @StateObject private var playbackArtwork: PlaybackArtworkCoordinator
   @StateObject private var queueHandoff: QueueHandoffCoordinator
   @StateObject private var albumResume: AlbumResumeCoordinator
   @StateObject private var scrobbler: ScrobbleCoordinator
   @StateObject private var playlistSaver: QueuePlaylistSaveCoordinator
   @StateObject private var nowPlayingPresentation: NowPlayingPresentationController
   @State private var navigation: LibraryNavigation
+  @State private var theme: ThemeModel
 
   init() {
     let isPlaybackTest = CommandLine.arguments.contains("--mpv-local-transition-test")
     let session = AppSession(loadCredentials: !isPlaybackTest)
     let player = PlayerController()
     let queueSelection = QueueSelectionModel()
-    let artworkTreatments = ArtworkTreatmentSettings()
     let nowPlayingPresentation = NowPlayingPresentationController()
     let navigation = LibraryNavigation()
     navigation.presentation = nowPlayingPresentation
     navigation.follow(session)
     _navigation = State(initialValue: navigation)
+    let theme = ThemeModel()
+    theme.follow(session: session, navigation: navigation, player: player, presentation: nowPlayingPresentation)
+    _theme = State(initialValue: theme)
     _session = StateObject(wrappedValue: session)
     _player = StateObject(wrappedValue: player)
     _queueSelection = StateObject(wrappedValue: queueSelection)
@@ -39,17 +40,7 @@ struct CodaPlaybackSpikeApp: App {
         session: session,
         nowPlayingPresentation: nowPlayingPresentation
       ))
-    _artworkTreatments = StateObject(wrappedValue: artworkTreatments)
     _nowPlayingPresentation = StateObject(wrappedValue: nowPlayingPresentation)
-    _playbackArtwork = StateObject(
-      wrappedValue: PlaybackArtworkCoordinator(
-        session: session,
-        player: player,
-        treatments: artworkTreatments,
-        presentation: nowPlayingPresentation,
-        navigation: navigation
-      )
-    )
     _playlistSaver = StateObject(
       wrappedValue: QueuePlaylistSaveCoordinator(session: session)
     )
@@ -72,12 +63,12 @@ struct CodaPlaybackSpikeApp: App {
         .environmentObject(session)
         .environmentObject(player)
         .environmentObject(queueSelection)
-        .environmentObject(artworkTreatments)
         .environmentObject(queueHandoff)
         .environmentObject(albumResume)
         .environmentObject(playlistSaver)
         .environmentObject(nowPlayingPresentation)
         .environment(navigation)
+        .environment(theme)
     }
     .defaultSize(width: 1_280, height: 820)
     .defaultLaunchBehavior(.presented)
@@ -95,7 +86,6 @@ struct CodaPlaybackSpikeApp: App {
       CodaViewCommands(
         session: session,
         player: player,
-        artworkTreatments: artworkTreatments,
         nowPlayingPresentation: nowPlayingPresentation,
         playlistSaver: playlistSaver
       )
@@ -136,9 +126,9 @@ private func windowIsBlocked(_ session: AppSession, _ playlistSaver: QueuePlayli
 private struct CodaViewCommands: Commands {
   @ObservedObject var session: AppSession
   @ObservedObject var player: PlayerController
-  @ObservedObject var artworkTreatments: ArtworkTreatmentSettings
   @ObservedObject var nowPlayingPresentation: NowPlayingPresentationController
   @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
+  @AppStorage(showsAlbumRatingBadgesKey) private var showsAlbumRatingBadges = true
 
   var body: some Commands {
     CommandGroup(after: .toolbar) {
@@ -165,7 +155,7 @@ private struct CodaViewCommands: Commands {
 
       Toggle(
         "Show Album Rating Badges",
-        isOn: $artworkTreatments.showsAlbumRatingLabels
+        isOn: $showsAlbumRatingBadges
       )
     }
   }

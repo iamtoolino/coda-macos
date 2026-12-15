@@ -48,7 +48,7 @@ struct ArtistCreditTests {
     let enriched = song.applyingAlbum(album)
     let entry = QueueEntry.remoteSong(enriched,
       streamURL: try #require(URL(string: "https://example.test/stream")),
-      artworkURL: nil, nowPlayingArtworkURL: nil)
+      cover: nil)
     #expect(entry.artist == "Performer")
     #expect(entry.albumArtistName == "Various Artists")
     #expect(entry.isCompilation == true)
@@ -92,7 +92,7 @@ struct ArtistCreditTests {
     let url = try #require(URL(string: "https://example.test/stream"))
     let entries = ["Alice", "Bob"].map { artist in
       QueueEntry.remoteSong(RemoteSong(id: artist, title: "Song", album: "Album", artist: artist,
-        displayAlbumArtist: "Album Credit", albumId: "album"), streamURL: url, artworkURL: nil, nowPlayingArtworkURL: nil)
+        displayAlbumArtist: "Album Credit", albumId: "album"), streamURL: url, cover: nil)
     }
     let groups = queueGroups(entries)
     #expect(groups.count == 1)

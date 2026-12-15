@@ -22,13 +22,13 @@ struct TrackListStandaloneLabel: View {
 
   var body: some View {
     HStack(spacing: compact ? 10 : 12) {
-      ArtworkImage(url: artworkURL, cornerRadius: 5)
+      ArtworkImage(url: artworkURL)
         .frame(width: compact ? 36 : 44, height: compact ? 36 : 44)
         .overlay {
           // White on a scrim: an accent derived from this very cover would blend into it.
           if isCurrent {
             ZStack {
-              RoundedRectangle(cornerRadius: 5, style: .continuous)
+              CodaCover.shape(for: compact ? 36 : 44)
                 .fill(.black.opacity(0.4))
               CurrentTrackGlyph(isPlaying: isPlaying)
                 .font(.callout)

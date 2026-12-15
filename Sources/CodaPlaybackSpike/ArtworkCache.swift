@@ -40,8 +40,6 @@ final class ArtworkImageCache: ObservableObject {
   }
 
   private let images = NSCache<NSURL, NSImage>()
-  /// Accents computed while decoding, keyed weakly by the decoded image.
-  private let accents = NSMapTable<NSImage, ArtworkAccentBox>.weakToStrongObjects()
   private var loadingTasks: [LoadingRequest: Task<Data?, Never>] = [:]
   private let responseCache: URLCache
   private let session: URLSession
@@ -57,12 +55,12 @@ final class ArtworkImageCache: ObservableObject {
   }
 
   /// An image already decoded, read synchronously: what a view shows in its first frame.
-  func cachedImage(for url: URL?) -> NSImage? {
-    url.flatMap { images.object(forKey: $0 as NSURL) }
+  func cachedImage(for url: URL) -> NSImage? {
+    images.object(forKey: url as NSURL)
   }
 
-  func image(for url: URL?) async -> NSImage {
-    guard let url else { return CodaPlaceholderArtwork.image }
+  /// nil when the picture couldn't be loaded; the next call tries again.
+  func image(for url: URL) async -> NSImage? {
     if let image = cachedImage(for: url) {
       return image
     }
@@ -90,44 +88,34 @@ final class ArtworkImageCache: ObservableObject {
 
     let data = await task.value
     loadingTasks[loadingRequest] = nil
-    guard loadingRequest.generation == generation else {
-      return CodaPlaceholderArtwork.image
+    guard let decoded = await Self.decode(data) else {
+      // Invalidated on the way: that load was stopped, so it says nothing about the picture. Ask again.
+      return loadingRequest.generation == generation ? nil : await self.image(for: url)
     }
-    guard let data, let decoded = await Self.decode(data) else {
-      return CodaPlaceholderArtwork.image
-    }
-    guard loadingRequest.generation == generation else {
-      return CodaPlaceholderArtwork.image
-    }
+    guard loadingRequest.generation == generation else { return await self.image(for: url) }
     let image = NSImage(
       cgImage: decoded.image,
       size: NSSize(width: decoded.image.width, height: decoded.image.height)
     )
-    accents.setObject(ArtworkAccentBox(decoded.accent), forKey: image)
     images.setObject(
       image,
       forKey: url as NSURL,
-      cost: Self.decodedMemoryCost(of: image, fallback: data.count)
+      cost: Self.decodedMemoryCost(of: image, fallback: data?.count ?? 0)
     )
     return image
   }
 
-  func cachedAccent(for image: NSImage) -> ArtworkColor? {
-    accents.object(forKey: image)?.accent
-  }
-
-  /// Decodes fully and derives the accent away from the main actor, so drawing the
-  /// artwork later does not decode it on the main thread.
+  /// Decodes fully and away from the main actor, so drawing the artwork later does not decode it on the main thread.
   @concurrent
-  private nonisolated static func decode(_ data: Data) async -> DecodedArtwork? {
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+  private nonisolated static func decode(_ data: Data?) async -> DecodedArtwork? {
+    guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
       let image = CGImageSourceCreateImageAtIndex(
         source,
         0,
         [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
       )
     else { return nil }
-    return DecodedArtwork(image: image, accent: ArtworkAccentExtraction.accent(from: image))
+    return DecodedArtwork(image: image)
   }
 
   func invalidate(urls: [URL]) async {
@@ -167,22 +155,13 @@ final class ArtworkImageCache: ObservableObject {
 
 private struct DecodedArtwork: Sendable {
   let image: CGImage
-  let accent: ArtworkColor
-}
-
-private final class ArtworkAccentBox {
-  let accent: ArtworkColor
-
-  init(_ accent: ArtworkColor) {
-    self.accent = accent
-  }
 }
 
 enum ArtworkAccentExtraction {
   static let sampleDimension = 32
 
   /// Samples a small sRGB thumbnail; pure, so it can run on any thread.
-  static func accent(from image: CGImage) -> ArtworkColor {
+  static func accent(from image: CGImage) -> ArtworkAccentSelection {
     let dimension = sampleDimension
     let bytesPerRow = dimension * 4
     var bytes = [UInt8](repeating: 0, count: dimension * bytesPerRow)
@@ -202,7 +181,7 @@ enum ArtworkAccentExtraction {
       context.draw(image, in: CGRect(x: 0, y: 0, width: dimension, height: dimension))
       return true
     }
-    guard drawn else { return .fallback }
+    guard drawn else { return ArtworkAccentSelector.brandSelection }
 
     var pixels: [ArtworkPixel] = []
     pixels.reserveCapacity(dimension * dimension)
@@ -222,6 +201,6 @@ enum ArtworkAccentExtraction {
         )
       )
     }
-    return ArtworkAccentSelector.select(from: pixels).color
+    return ArtworkAccentSelector.select(from: pixels)
   }
 }

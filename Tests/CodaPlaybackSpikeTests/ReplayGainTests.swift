@@ -56,7 +56,7 @@ struct ReplayGainTests {
     #expect(song.replayGain?.trackGain == 0)
     #expect(song.replayGain?.albumGain == nil)
     let queued = QueueEntry.remoteSong(song, streamURL: URL(string: "https://example.test/audio")!,
-                                      artworkURL: nil, nowPlayingArtworkURL: nil)
+                                      cover: nil)
     #expect(queued.replayGain == song.replayGain)
   }
 

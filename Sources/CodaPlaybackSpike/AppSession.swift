@@ -8,7 +8,9 @@ enum ConnectionState: Equatable, Sendable {
   case failed(String)
 }
 
-enum ArtworkPurpose: Int, Sendable {
+enum ArtworkPurpose: Int, CaseIterable, Sendable {
+  /// Covers in rows, and the one a cover's colours and backdrop are made from.
+  case small = 192
   case standard = 472
   case nowPlaying = 1_440
 }
@@ -477,11 +479,8 @@ final class AppSession: ObservableObject {
     albumMetadataRequests.removeAll()
   }
 
-  func refreshArtwork(
-    id: String?,
-    purposes: [ArtworkPurpose] = [.standard]
-  ) async {
-    let urls = purposes.compactMap { artworkURL(id: id, purpose: $0) }
+  func refreshArtwork(id: String?) async {
+    let urls = ArtworkPurpose.allCases.compactMap { artworkURL(id: id, purpose: $0) }
     await ArtworkImageCache.shared.invalidate(urls: urls)
   }
 
@@ -494,6 +493,13 @@ final class AppSession: ObservableObject {
     let url = try? configuration.coverArtURL(id: id, size: size, salt: salt)
     artworkURLs[key] = url
     return url
+  }
+
+  func cover(id: String?) -> CoverReference? {
+    guard let id, let thumbnailURL = artworkURL(id: id, purpose: .small),
+      let nowPlayingURL = artworkURL(id: id, purpose: .nowPlaying)
+    else { return nil }
+    return CoverReference(id: id, thumbnailURL: thumbnailURL, nowPlayingURL: nowPlayingURL)
   }
 
   static func resolvedAlbumArtworkID(
@@ -527,8 +533,7 @@ final class AppSession: ObservableObject {
       var entry = QueueEntry.remoteSong(
         song,
         streamURL: streamURL,
-        artworkURL: artworkURL(id: artworkID),
-        nowPlayingArtworkURL: artworkURL(id: artworkID, purpose: .nowPlaying)
+        cover: cover(id: artworkID)
       )
       entry.albumContinuationID = albumContinuationID
       return entry

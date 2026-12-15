@@ -55,8 +55,18 @@ cp "$root/.build/libmpv/prefix/lib/libmpv.2.dylib" "$app/Contents/Frameworks/lib
 cp "$root/.build/libmpv/prefix/lib/libgraphite2.3.dylib" "$app/Contents/Frameworks/libgraphite2.3.dylib"
 cp "$root/Support/Info.plist" "$app/Contents/Info.plist"
 cp "$root/Support/Coda.icns" "$app/Contents/Resources/Coda.icns"
-cp "$root/Support/CodaPlaceholderCover.png" \
-  "$app/Contents/Resources/CodaPlaceholderCover.png"
+# The app's accent colour (NSAccentColorName). SwiftPM doesn't build asset catalogs into the bundle.
+actool_output="$(xcrun actool "$root/Support/Assets.xcassets" \
+  --compile "$app/Contents/Resources" \
+  --platform macosx \
+  --minimum-deployment-target 26.0 \
+  --output-partial-info-plist "$root/.build/Assets-partial-Info.plist" \
+  --errors --warnings --output-format human-readable-text)" || { print -u2 -- "$actool_output"; exit 1; }
+if [[ ! -f "$app/Contents/Resources/Assets.car" ]]; then
+  print -u2 -- "$actool_output"
+  print -u2 "actool did not build Assets.car."
+  exit 1
+fi
 cp "$root/LICENSE" \
   "$app/Contents/Resources/Licenses/Coda-Apache-2.0.txt"
 cp "$root/.build/libmpv/prefix/share/coda/BundledLibraries.txt" \

@@ -28,6 +28,7 @@ is listed here, with its reason also beside the code.
 | --- | --- |
 | Queue panel with its own drag and drop, selection keys and overlay | it floats beside the page and slides in where the window is narrow |
 | Seek bar and volume panel | they share one floating row of playback controls |
+| Backdrop drawn with Core Animation | the system has no background made from a cover, and SwiftUI would blur it again on every step of a resize |
 | Event monitor for the mouse's side buttons and the trackpad swipe | SwiftUI has no Back or Forward gesture |
 | Event monitor for input before Now Playing opens by itself | macOS does not report idle time inside a window |
 | Window occlusion observer | SwiftUI does not report a fully covered window |

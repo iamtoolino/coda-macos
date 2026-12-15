@@ -39,7 +39,7 @@ struct TrackListPresentationTests {
     let playlist = try #require(playlistGroups([song, song]).first)
     let url = try #require(URL(string: "https://example.test/stream"))
     let queue = try #require(queueGroups((0..<2).map { _ in
-      QueueEntry.remoteSong(song, streamURL: url, artworkURL: nil, nowPlayingArtworkURL: nil)
+      QueueEntry.remoteSong(song, streamURL: url, cover: nil)
     }).first)
     let album = RemoteAlbum(id: "A", name: "Album", year: 2004)
     #expect(!queue.detail(album: nil).contains("2003"))

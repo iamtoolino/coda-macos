@@ -118,9 +118,11 @@ struct PageArrivalMotion: Equatable {
 final class LibraryNavigation {
   private(set) var root: LibrarySection = .home
   /// The pages over the root, top last; the `NavigationStack`'s path.
-  private(set) var path: [LibraryRoute] = []
-  /// The album page on top, if it is one.
-  var displayedAlbumID: String? { path.last?.displayedAlbumID }
+  private(set) var path: [LibraryRoute] = [] {
+    didSet { if path != oldValue { pathChanged?(path) } }
+  }
+  /// Told of every change, whatever made it (`ThemeModel`).
+  @ObservationIgnored var pathChanged: (([LibraryRoute]) -> Void)?
   /// The pages ‹ left, for › (the next one last).
   private(set) var forwardPath: [LibraryRoute] = []
   /// Changes when the root view starts over (another root, Search again, a new connection).

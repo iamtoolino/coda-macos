@@ -276,8 +276,7 @@ struct NavidromeTests {
     let entry = QueueEntry.remoteSong(
       song,
       streamURL: streamURL,
-      artworkURL: nil,
-      nowPlayingArtworkURL: nil
+      cover: nil
     )
 
     #expect(song.artist == "Legacy Artist")
