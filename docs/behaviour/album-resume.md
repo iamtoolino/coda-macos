@@ -25,18 +25,15 @@ primitives.
 - Existing markers remain readable. Their stored format cannot identify how they were originally
   created, so do not remove old cards merely because some may have come from isolated songs.
 - Manual skips, seeking, pausing, quitting, and queue restoration do not advance album progress.
-- Home shows a horizontal `Continue Listening` shelf between Recently Played and Playlists.
-- Show at most 20 cards, newest bookmark first, without a disclosure chevron or separate list.
-- A card initially shows only artwork, album title, and album artist. Resume-track text and
-  remaining runtime are intentionally deferred.
-- Include the currently playing or paused album in Continue Listening; cards only navigate.
+- Home's Recently Played and artist pages mark unfinished albums with a pie on the cover, and ▶ on
+  such a cover resumes ([BP-UI-7](ui.md)). A click opens the album and changes neither playback nor
+  the queue.
+- At most the 20 newest bookmarks count.
 - Album detail offers no resume and marks no saved song while that album is the current playback
   entry, including while paused. Merely queued albums keep both. This only changes presentation;
   the saved bookmark remains intact.
-- Clicking a Continue card opens ordinary album detail without changing playback or the queue.
-  Album detail marks the saved song with a small pie in its number's place, and the page's Play
-  button becomes Resume with the song's place in the album and when the album was left. The same
-  shows when the album is opened elsewhere.
+- Album detail marks the saved song with a small pie in its number's place, and the page's Play
+  button becomes Resume with the song's place in the album and when the album was left.
   Resume replaces the queue with the entire album in canonical order and starts at the saved track,
   keeping earlier tracks available for backward navigation. Append, "Add Remaining Songs to Queue"
   in the button's menu, adds only the saved track and remaining tracks. Append preserves existing
@@ -92,7 +89,7 @@ overlapping lifecycle refreshes.
 From each fresh response:
 
 1. Filter, group, and sort compatible markers according to the protocol.
-2. Publish the newest 20 to the Home shelf immediately.
+2. Publish the newest 20 immediately.
 3. Best-effort delete compatible markers beyond the newest 20 using only this fresh ordering.
 
 Temporary server excess is normal. Do not maintain a separate full bookmark cache or use stale Home
@@ -103,7 +100,7 @@ client and are replaced by the next authoritative refresh.
 
 - Decode optional OpenSubsonic `Child.type` and `Child.mediaType`. Eligible current-server values
   are `music` and `song`; reject `podcast`, `audiobook`, and `video`.
-- Keep networking off the main thread and publish the final shelf state through the app's normal
+- Keep networking off the main thread and publish the final state through the app's normal
   observable/state holder.
 - Use the authenticated-account/session generation to reject stale refresh and mutation results.
 - Trigger foreground refresh through the Android application/activity lifecycle rather than a
@@ -112,14 +109,15 @@ client and are replaced by the next authoritative refresh.
 - The server's `changed` timestamp—not device time or writer metadata—orders authoritative results.
   Follow the protocol's exact raw-string fallback/comparison rules. macOS inserts successful local
   updates at the front provisionally; only a fresh server snapshot drives housekeeping.
-- Do not perform one `getAlbum` validation request per Home card. The bookmark entry already carries
-  album presentation metadata. Validate the album and `resumeSongId` only when the card is clicked.
+- The bookmark entry already carries album presentation metadata. Validate the album and
+  `resumeSongId` when the album is resumed.
 
 ## BP-AR-5 macOS reference behavior
 
 `AlbumResumeCoordinator` owns session refresh, completion mutation serialization, opportunistic
-Home-state updates, and fresh-snapshot housekeeping. `HomeView` renders the shelf, opens album
-detail, and exposes explicit refresh. Album detail owns the Resume button and the saved song's mark, and
+updates of the unfinished albums, and fresh-snapshot housekeeping. A bookmark names only a song, so it
+also reads each unfinished album once per session to know how far it got. Home and artist pages show
+that place, and Home's refresh reads the bookmarks again. Album detail owns the Resume button and the saved song's mark, and
 hides both for the current album. The player publishes natural completion events; views do not
 infer completion from progress. The event includes the frozen `AlbumSequenceResolver` context;
 the coordinator owns the decision about whether that context permits bookmark mutation.

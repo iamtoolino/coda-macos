@@ -71,5 +71,4 @@ for, and where a drop goes.
 For UI verification, show the queue in a normal-width window and at the minimum width. Check repeated
 album additions, selecting songs and headers, dragging a song out and back, disc selection and removal,
 drops at group boundaries, Go to Current Song, restoration, and first clicks in an inactive window.
-Compare playlists, including standalone rows with long titles, missing artwork, playing and paused
-playback, and selection. Automated tests do not verify SwiftUI geometry or native drag sessions.
+Check rows with long titles, missing artwork, playing and paused playback. Automated tests do not verify SwiftUI geometry or native drag sessions.

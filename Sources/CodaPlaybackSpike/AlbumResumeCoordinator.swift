@@ -212,7 +212,18 @@ final class AlbumResumeWorkQueue {
 
 @MainActor
 final class AlbumResumeCoordinator: ObservableObject {
-  @Published private(set) var items: [AlbumResumeItem] = []
+  /// Where the user left an album, as a place in its songs.
+  struct Place: Equatable {
+    let item: AlbumResumeItem
+    let point: AlbumResumePoint
+  }
+
+  @Published private(set) var items: [AlbumResumeItem] = [] {
+    didSet { if items != oldValue { readPlaces() } }
+  }
+  /// The unfinished albums' places by album, once the albums' songs are known: a bookmark names only a song.
+  @Published private(set) var places: [String: Place] = [:]
+  private var placesTask: Task<Void, Never>?
 
   private let session: AppSession
   private let player: PlayerController
@@ -255,6 +266,27 @@ final class AlbumResumeCoordinator: ObservableObject {
     }
     refreshTask = task
     await task.value
+  }
+
+  private func readPlaces() {
+    placesTask?.cancel()
+    let items = items
+    placesTask = Task { [weak self, session] in
+      let places = await withTaskGroup(of: Place?.self) { group in
+        for item in items {
+          group.addTask {
+            guard let page = await session.albumPage(id: item.album.id), let point = AlbumResumePoint(item, in: page)
+            else { return nil }
+            return Place(item: item, point: point)
+          }
+        }
+        var places: [String: Place] = [:]
+        for await case let place? in group { places[place.item.album.id] = place }
+        return places
+      }
+      guard !Task.isCancelled, let self, self.places != places else { return }
+      self.places = places
+    }
   }
 
   private func observePlaybackAndSession() {

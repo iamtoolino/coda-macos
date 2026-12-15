@@ -197,7 +197,7 @@ final class ThemeModel {
     return await (theme, artwork)
   }
 
-  private func coverTheme(_ cover: CoverReference?) async -> AccentTheme? {
+  func coverTheme(_ cover: CoverReference?) async -> AccentTheme? {
     guard let cover else { return .brand }
     return await coverThemes.theme(for: cover)
   }

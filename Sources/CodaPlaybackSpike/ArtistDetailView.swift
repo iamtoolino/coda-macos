@@ -5,15 +5,12 @@ import SwiftUI
 struct ArtistDetailView: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
-  @EnvironmentObject private var albumResume: AlbumResumeCoordinator
-  @AppStorage("artist-page-newest-first") private var newestFirst = false
+  @AppStorage(Discography.newestFirstKey) private var newestFirst = false
   let artistID: String
 
   @State private var page: ArtistPage?
   @State private var appearances: [RemoteAlbum] = []
   @State private var errorMessage: String?
-  /// How far the user got in this page's unfinished albums, by album.
-  @State private var progress: [String: Double] = [:]
 
   var body: some View {
     let page = page ?? session.cachedArtistPage(id: artistID)
@@ -36,7 +33,7 @@ struct ArtistDetailView: View {
           }
         } content: {
           ArtistAlbumList(
-            artistID: artistID, sections: discography.sections, progress: progress, newestFirst: $newestFirst)
+            artistID: artistID, sections: discography.sections, newestFirst: $newestFirst)
         }
       } else if let errorMessage {
         LibraryErrorView(title: "Could Not Load Artist", message: errorMessage) { Task { await load() } }
@@ -47,23 +44,30 @@ struct ArtistDetailView: View {
     .navigationTitle(page?.artist.name ?? "Artist")
     .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction(perform: refresh))
     .task { await load() }
-    .task(id: unfinished) { await readProgress() }
   }
 
+  @ViewBuilder
   private func photo(_ artist: RemoteArtist, albums: [RemoteAlbum]) -> some View {
-    ArtworkImage(
+    let picture = ArtworkImage(
       url: session.artworkURL(id: artist.coverArt, purpose: .hero),
-      interimURL: session.artworkURL(id: artist.coverArt), missingSymbol: "person.fill")
+      interimURL: session.artworkURL(id: artist.coverArt),
+      missingSymbol: artist.isVariousArtists ? "square.stack" : "person.fill")
       .aspectRatio(1, contentMode: .fit)
       .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
-      .artistDragSource(artistID)
-      .contextMenu {
-        Button("Play", systemImage: "play") { session.perform(.play, albums: albums, in: player) }
-        ArtistPlayItems(albums: albums)
-      }
       .accessibilityElement()
       .accessibilityLabel(artist.name)
       .accessibilityAddTraits(.isImage)
+    // Nobody plays all of the library's compilations at once.
+    if artist.isVariousArtists {
+      picture
+    } else {
+      picture
+        .artistDragSource(artistID)
+        .contextMenu {
+          Button("Play", systemImage: "play") { session.perform(.play, albums: albums, in: player) }
+          ArtistPlayItems(albums: albums)
+        }
+    }
   }
 
   private func primaryControls(_ albums: [RemoteAlbum]) -> some View {
@@ -108,21 +112,6 @@ struct ArtistDetailView: View {
       errorMessage = error.localizedDescription
     }
   }
-
-  private var unfinished: [AlbumResumeItem] {
-    let albums = Set((page?.albums ?? []).map(\.id) + appearances.map(\.id))
-    return albumResume.items.filter { albums.contains($0.album.id) }
-  }
-
-  /// A saved place names a song; how far it is takes the album's songs.
-  private func readProgress() async {
-    var progress: [String: Double] = [:]
-    for item in unfinished {
-      guard let page = await session.albumPage(id: item.album.id) else { continue }
-      progress[item.album.id] = AlbumResumePoint(item, in: page)?.progress
-    }
-    if !Task.isCancelled, progress != self.progress { self.progress = progress }
-  }
 }
 
 /// An artist's ways to play besides Play (BP-UI-5).
@@ -157,7 +146,6 @@ private struct ArtistPlayItems: View {
 private struct ArtistAlbumList: View {
   let artistID: String
   let sections: [Discography.Section]
-  let progress: [String: Double]
   @Binding var newestFirst: Bool
 
   var body: some View {
@@ -167,7 +155,7 @@ private struct ArtistAlbumList: View {
         heading(section, isFirst: isFirst)
         ForEach(section.albums) { album in
           ArtistAlbumRow(
-            album: album, pageArtistID: artistID, namesArtist: section.kind == .appearsOn, progress: progress[album.id])
+            album: album, pageArtistID: artistID, namesArtist: section.kind == .appearsOn)
             .listRowInsets(EdgeInsets())
         }
       }
@@ -178,10 +166,7 @@ private struct ArtistAlbumList: View {
 
   private func heading(_ section: Discography.Section, isFirst: Bool) -> some View {
     HStack(spacing: 6) {
-      CapsHeading(section.kind.title).foregroundStyle(CodaInk.secondary)
-      Text("\(section.albums.count)")
-        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-        .foregroundStyle(CodaInk.quaternary)
+      CountedHeading(title: section.kind.title, count: section.albums.count)
       if isFirst {
         let order = newestFirst ? "Newest First" : "Oldest First"
         Button {
@@ -196,20 +181,20 @@ private struct ArtistAlbumList: View {
         .buttonStyle(.plain)
         .focusEffectDisabled(false)
         .help(order)
-        .accessibilityLabel("Order")
-        .accessibilityValue(order)
+        .accessibilityLabel(order)
       }
     }
     .frame(height: 24)
     .padding(.top, isFirst ? 0 : 18)
-    .accessibilityElement(children: .contain)
-    .accessibilityAddTraits(.isHeader)
     .listRowInsets(EdgeInsets())
   }
 }
 
 private struct ArtistAlbumRow: View {
+  private static let height: CGFloat = 72
   private static let coverSize: CGFloat = 64
+  private static let yearWidth: CGFloat = 36
+  private static let spacing: CGFloat = 14
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var albumResume: AlbumResumeCoordinator
@@ -218,18 +203,17 @@ private struct ArtistAlbumRow: View {
   let album: RemoteAlbum
   let pageArtistID: String
   let namesArtist: Bool
-  let progress: Double?
   @State private var isHovered = false
 
   var body: some View {
     let isCurrent = player.currentEntry?.albumID == album.id
-    let chip: CoverChip? = isCurrent ? .playing(player.isPlaying) : progress.map(CoverChip.unfinished)
+    let chip: CoverChip? = isCurrent ? .playing(player.isPlaying) : unfinished.map { .unfinished($0.point.progress) }
     Button(action: open) {
-      HStack(spacing: 14) {
+      HStack(spacing: Self.spacing) {
         Text(album.releaseYear.map(String.init) ?? "–")
           .font(.system(size: 13, weight: .semibold).monospacedDigit())
           .foregroundStyle(theme.page.text)
-          .frame(width: 36, alignment: .leading)
+          .frame(width: Self.yearWidth, alignment: .leading)
         ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: .small))
           .frame(width: Self.coverSize, height: Self.coverSize)
           .coverMarks(size: Self.coverSize, rating: session.rating(for: album), chip: isHovered ? nil : chip)
@@ -245,8 +229,10 @@ private struct ArtistAlbumRow: View {
         Spacer(minLength: 0)
       }
       .fadesWithTheme(theme.page)
-      .frame(height: 72)
+      .frame(height: Self.height)
       .contentShape(Rectangle())
+      // On the label: around the button, a list gives the drag to the button.
+      .albumDragSource(album.id)
     }
     .buttonStyle(.plain)
     .focusEffectDisabled(false)
@@ -257,20 +243,19 @@ private struct ArtistAlbumRow: View {
     .accessibilityAction(named: "Play", play)
     .overlay(alignment: .bottomLeading) {
       if isHovered {
-        CoverPlayButton(coverSize: Self.coverSize, help: saved == nil ? "Play \(album.name)" : "Resume \(album.name)", action: play)
-          .padding(.leading, 36 + 14)
-          .padding(.bottom, (72 - Self.coverSize) / 2)
+        CoverPlayButton(coverSize: Self.coverSize, help: unfinished == nil ? "Play \(album.name)" : "Resume \(album.name)", action: play)
+          .padding(.leading, Self.yearWidth + Self.spacing)
+          .padding(.bottom, (Self.height - Self.coverSize) / 2)
           .accessibilityHidden(true)
       }
     }
     .hoverPlate(isHovered)
     .onHover { isHovered = $0 }
     .contextMenu { AlbumContextMenu(album: album, pageArtistID: pageArtistID) }
-    .albumDragSource(album.id)
   }
 
-  private var saved: AlbumResumeItem? {
-    player.currentEntry?.albumID == album.id ? nil : albumResume.items.first { $0.album.id == album.id }
+  private var unfinished: AlbumResumeCoordinator.Place? {
+    player.currentEntry?.albumID == album.id ? nil : albumResume.places[album.id]
   }
 
   private func detail(spoken: Bool) -> String {
@@ -287,8 +272,8 @@ private struct ArtistAlbumRow: View {
   }
 
   private func play() {
-    if let saved {
-      session.resume(saved, with: player)
+    if let unfinished {
+      session.resume(unfinished.item, with: player)
     } else {
       session.perform(.play, albums: [album], in: player)
     }

@@ -51,12 +51,15 @@ final class AppSession: ObservableObject {
   @Published private(set) var isSigningOut = false
   /// Counts playlists saved from the queue, so Home reads its Playlists again after each (REQ-QUEUE-1).
   @Published private(set) var savedPlaylistCount = 0
-  /// Counts what was asked to play (`LibraryPlayback`).
+  /// Counts the albums and playlists asked to play, whose songs are read first (`LibraryPlayback`).
   var playRequests = 0
+  var lastAddition: Task<Void, Never>?
 
   private var artworkURLs: [String: URL] = [:]
   private let albumPages = SessionPages<AlbumPage>()
   private let artistPages = SessionPages<ArtistPage>()
+  /// As Home last read them.
+  var homeLists = HomeLists()
   private let playlistPages = SessionPages<RemotePlaylist>()
   private let appearances = SessionPages<[RemoteAlbum]>()
   /// Albums as a list showed them when they were opened, for a page's first frame.
@@ -548,10 +551,10 @@ final class AppSession: ObservableObject {
     _ id: String, into pages: SessionPages<Page>, _ read: (NavidromeClient) async throws -> Page
   ) async throws -> Page? {
     guard let request = sessionRequestContext() else { return nil }
+    let number = pages.nextRead()
     do {
       let page = try await read(request.client)
-      guard !Task.isCancelled, isCurrent(request) else { return nil }
-      pages.remember(page, id: id)
+      guard !Task.isCancelled, isCurrent(request), pages.remember(page, id: id, read: number) else { return nil }
       return page
     } catch {
       guard !Task.isCancelled, isCurrent(request) else { return nil }
@@ -582,6 +585,7 @@ final class AppSession: ObservableObject {
     playlistPages.forgetAll()
     appearances.forgetAll()
     openedAlbums.removeAll()
+    homeLists = HomeLists()
   }
 
   func refreshArtwork(id: String?) async {
@@ -654,7 +658,6 @@ final class AppSession: ObservableObject {
     albumContinuationID: String? = nil,
     with player: PlayerController
   ) {
-    playRequests += 1
     do {
       let entries = try queueEntries(
         for: songs,
@@ -767,7 +770,8 @@ final class AppSession: ObservableObject {
           )
         case .artist:
           let artist = try await client.artist(id: item.id)
-          let prepared = try await prepareQueueSongs(for: artist.albums, client: client)
+          let prepared = try await prepareQueueSongs(
+            for: Discography(artist, newestFirst: Discography.savedOrderIsNewestFirst).own, client: client)
           songs.append(contentsOf: prepared.songs)
           canonicalArtworkIDsBySongID.merge(
             prepared.canonicalArtworkIDsBySongID,
@@ -776,11 +780,11 @@ final class AppSession: ObservableObject {
         case .playlist:
           songs.append(contentsOf: try await client.playlist(id: item.id).songs)
         case .song:
-          let song = try await client.song(id: item.id)
-          songs.append(song)
+          let song = try await fetchSongs(ids: [item.id], client: client)
+          songs.append(contentsOf: song)
           rememberCanonicalArtwork(
             item.canonicalAlbumArtworkID,
-            for: [song],
+            for: song,
             in: &canonicalArtworkIDsBySongID
           )
         case .songs:
@@ -862,7 +866,8 @@ final class AppSession: ObservableObject {
     // Dragged from a page, they are in memory.
     let wanted = Set(ids)
     let known = Dictionary(
-      (albumPages.all.flatMap(\.songs) + playlistPages.all.flatMap(\.songs)).filter { wanted.contains($0.id) }.map { ($0.id, $0) },
+      (Array(albumPages.all.lazy.map(\.songs)) + playlistPages.all.lazy.map(\.songs)).lazy.joined()
+        .filter { wanted.contains($0.id) }.map { ($0.id, $0) },
       uniquingKeysWith: { first, _ in first })
     return try await withThrowingTaskGroup(of: (Int, RemoteSong).self) { group in
       for (index, id) in ids.enumerated() {

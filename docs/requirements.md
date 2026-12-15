@@ -39,8 +39,9 @@ linked from each area.
 - **REQ-LIB-4** Users can rate albums and see their ratings while browsing and in Now Playing.
 - **REQ-LIB-5** While Albums or Artists scrolls, the toolbar names the visible range, such as
   "Added in September" or "A – C".
-- **REQ-LIB-6** Home shows Continue Listening for unfinished albums
+- **REQ-LIB-6** Home's Recently Played marks unfinished albums and resumes them
   ([album resume](behaviour/album-resume.md)).
+- **REQ-LIB-9** Home shows Best New: albums rated 4 or 5, newest release first.
 
 ## Queue (QUEUE)
 

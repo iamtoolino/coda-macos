@@ -230,9 +230,9 @@ embedded-tag support without changing the queue resolver.
 `AlbumSequenceResolver` owns adjacency decisions outside the queue UI. Playback snapshots its
 context for each occurrence and includes that context with completion events. Album-resume
 eligibility consumes that snapshot, including a separate explicit continuation hint for a final
-remaining singleton. That hint does not change ReplayGain's adjacency rule. Queue and playlist
-grouping also use this resolver, independently of the frozen playback snapshot; see
-[track-list presentation](queue-grouping.md). Standalone row layout follows the live list; it does not change the frozen playback context.
+remaining singleton. That hint does not change ReplayGain's adjacency rule. Queue grouping
+also uses this resolver, independently of the frozen playback snapshot; see
+[queue presentation](queue-grouping.md). Standalone row layout follows the live list; it does not change the frozen playback context.
 
 `ReplayGainPolicy` chooses and peak-limits the constant gain, clamped to mpv's -150...150 dB
 range. The bridge supplies `volume-gain` as a per-file option for both current and prepared next

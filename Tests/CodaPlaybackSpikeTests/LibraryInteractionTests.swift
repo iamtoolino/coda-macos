@@ -50,6 +50,15 @@ struct LibraryInteractionTests {
     #expect(reads == 1)
   }
 
+  @Test("an older answer never replaces a newer one")
+  func pageReadOrder() {
+    let pages = SessionPages<Int>()
+    let older = pages.nextRead(), newer = pages.nextRead()
+    #expect(pages.remember(2, id: "a", read: newer))
+    #expect(!pages.remember(1, id: "a", read: older))
+    #expect(pages["a"] == 2)
+  }
+
   @Test("album rating updates are globally serialized")
   func albumRatingUpdatesAreGloballySerialized() throws {
     let session = AppSession(loadCredentials: false)

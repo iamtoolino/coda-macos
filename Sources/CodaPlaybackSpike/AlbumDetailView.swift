@@ -13,6 +13,7 @@ struct AlbumDetailView: View {
   @State private var errorMessage: String?
   /// The artist's albums in the artist page's order, for the one before and the one after this.
   @State private var artistAlbums: [RemoteAlbum] = []
+  @AppStorage(Discography.newestFirstKey) private var newestFirst = false
 
   var body: some View {
     // In memory, the page is there in its first frame; else what the list that opened it knew.
@@ -168,7 +169,7 @@ struct AlbumDetailView: View {
     if let known = session.cachedAlbumPage(id: albumID) {
       page = known
       if let artist = known.album.artistCredit.artists.first, let page = session.cachedArtistPage(id: artist.id) {
-        artistAlbums = Discography(page).own
+        artistAlbums = Discography(page, newestFirst: newestFirst).own
       }
     }
     if let album = session.openedAlbum(id: albumID) { await showTheme(of: album) }
@@ -191,7 +192,7 @@ struct AlbumDetailView: View {
     guard let artist = album.artistCredit.artists.first,
       let page = await session.artistPage(id: artist.id), !Task.isCancelled
     else { return }
-    artistAlbums = Discography(page).own
+    artistAlbums = Discography(page, newestFirst: newestFirst).own
     for album in [neighbour(1), neighbour(-1)].compactMap({ $0 }) {
       _ = await session.albumPage(id: album.id)
       guard !Task.isCancelled else { return }

@@ -76,6 +76,15 @@ struct AlbumContextMenu: View {
   private func perform(_ action: QueueAction) { session.perform(action, albums: [album], in: player) }
 }
 
+struct PlaylistMenuItems: View {
+  let perform: (QueueAction) -> Void
+
+  var body: some View {
+    Button("Play", systemImage: "play") { perform(.play) }
+    QueueAddItems(playNext: { perform(.playNext) }, addToQueue: { perform(.addToQueue) })
+  }
+}
+
 /// The menu of one or more songs (BP-UI-5).
 struct SongMenuItems: View {
   @Environment(LibraryNavigation.self) private var navigation

@@ -48,12 +48,8 @@ struct PlaylistDetailView: View {
       interimURL: session.artworkURL(id: playlist.coverArt))
       .aspectRatio(1, contentMode: .fit)
       .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
-      .draggable(QueueDropItem.library(.playlist(playlist.id)))
-      .dragConfiguration(.codaInternal())
-      .contextMenu {
-        Button("Play", systemImage: "play") { perform(.play, playlist) }
-        QueueAddItems(playNext: { perform(.playNext, playlist) }, addToQueue: { perform(.addToQueue, playlist) })
-      }
+      .playlistDragSource(playlist.id)
+      .contextMenu { PlaylistMenuItems { perform($0, playlist) } }
       .accessibilityElement()
       .accessibilityLabel(playlist.name)
       .accessibilityAddTraits(.isImage)

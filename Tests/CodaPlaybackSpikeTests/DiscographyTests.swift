@@ -41,6 +41,21 @@ struct DiscographyTests {
     #expect(discography.own.map(\.id) == ["Single", "Sampler"])
   }
 
+  @Test("who made an album or song goes by id, and by name only without one")
+  func credits() {
+    let namesake = RemoteArtistReference(id: "other", name: "Me")
+    var byNamesake = RemoteSong(id: "1", title: "1", artist: "Me")
+    #expect(byNamesake.isBy(artist))
+    byNamesake.artists = [namesake]
+    #expect(!byNamesake.isBy(artist))
+    var album = RemoteAlbum(id: "a", name: "A", artist: "me")
+    #expect(album.isRelease(of: artist))
+    album.artistId = "other"
+    #expect(!album.isRelease(of: artist))
+    album.artists = [RemoteArtistReference(id: "me", name: "Me"), namesake]
+    #expect(album.isRelease(of: artist))
+  }
+
   @Test("the best rated albums come best first, and unrated ones are left out")
   func bestRated() {
     let ratings = ["A": 3, "B": 5, "C": 3]

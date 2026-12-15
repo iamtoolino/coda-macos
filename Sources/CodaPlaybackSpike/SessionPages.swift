@@ -6,6 +6,9 @@ final class SessionPages<Page: Sendable> {
   private var pages: [String: Page] = [:]
   private var requests: [String: (token: UUID, task: Task<Page?, Never>)] = [:]
 
+  private var reads = 0
+  private var latest: [String: Int] = [:]
+
   subscript(id: String) -> Page? { pages[id] }
   var all: some Collection<Page> { pages.values }
 
@@ -25,7 +28,19 @@ final class SessionPages<Page: Sendable> {
     return page
   }
 
-  func remember(_ page: Page, id: String) { pages[id] = page }
+  /// Numbers a read that asks the server even though a page is remembered.
+  func nextRead() -> Int {
+    reads += 1
+    return reads
+  }
+
+  /// False when a read that began later has answered already.
+  func remember(_ page: Page, id: String, read: Int) -> Bool {
+    guard read > latest[id] ?? 0 else { return false }
+    latest[id] = read
+    pages[id] = page
+    return true
+  }
 
   func forget(_ id: String) {
     pages[id] = nil

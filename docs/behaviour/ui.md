@@ -34,6 +34,7 @@ is listed here, with its reason also beside the code.
 | Play button with a menu | a system menu with a primary action draws its own grey bezel and takes neither the glass nor the accent |
 | Rating stars | SwiftUI has no rating control, and AppKit's dims unset stars, which a grey accent makes hard to tell apart |
 | Pie for an unfinished album | the system's circular gauge is a ring, and too large for a row or a cover's corner |
+| Shelves that turn by pages | a sideways scroll view can stop in the middle of a cover, and it takes the trackpad swipe from Back and Forward |
 | Genres that wrap | SwiftUI has no wrapping row; a small layout places the texts |
 | Backdrop drawn with Core Animation | the system has no background made from a cover, and SwiftUI would blur it again on every step of a resize |
 | Event monitor for the mouse's side buttons and the trackpad swipe | SwiftUI has no Back or Forward gesture |
@@ -58,7 +59,7 @@ is listed here, with its reason also beside the code.
 - Album: Play, Play Next, Add to Queue, Rating, Favourite, Show Artist. Favourite is a switch.
 - Artist: Play, Play Newest, Play Best Rated, Shuffle, Play Next, Add to Queue. An artist plays the
   albums of their own in the page's order, without appearances.
-- Playlist: Play, Play Next, Add to Queue.
+- Playlist: Play, Play Next, Add to Queue. The button on its page adds Shuffle.
 - Song: Play, Play Next, Add to Queue, Show Album, Show Artist. With several songs selected the menu
   acts on all of them; Play starts with the first. Show Album and Show Artist need songs that share
   one.
@@ -77,17 +78,19 @@ is listed here, with its reason also beside the code.
 - A click on a star rates; a click on the rating's own star clears it.
 - Last played, added, label, format, edition and genres show only when the server sends them. The
   format shows only when all songs share it.
-- Previous Album and Next Album step through the artist's albums in this page's place. Back still
+- Previous Album and Next Album step through the artist's own albums, in the order of the artist's
+  page, in this page's place. Back still
   leads to where the album was opened from.
 
 ## BP-UI-7 Marks on album covers
 
 - In lists, covers of 64 points and more carry the rating at the top right, when there is one and View ▸ Show
   Album Rating Badges is on.
-- At the bottom left the playing album shows the playing indicator. An unfinished album shows a pie
-  of how far it got.
-- Under the pointer ▶ takes that corner. It resumes an unfinished album (BP-AR-1) and plays any
-  other.
+- At the bottom left the playing album shows the playing indicator. Home's Recently Played and artist
+  pages mark an unfinished album there with a pie of how far it got.
+- Under the pointer ▶ takes that corner. It resumes an album marked with a pie (BP-AR-1) and plays
+  any other from its start.
+- Best New shows no ratings: every album there is rated 4 or 5.
 - Smaller covers carry no marks. Where they can be played, the whole cover dims under the pointer
   and shows ▶.
 
@@ -100,10 +103,18 @@ is listed here, with its reason also beside the code.
 - The order button turns all sections, and Coda remembers it.
 - The button plays the artist's own albums in the order shown. It pauses and resumes while a song of
   one of them is the current one.
-- Various Artists shows its compilations only.
+- Various Artists lists everything as compilations and can't be played or dragged as a whole.
 
 ## BP-UI-9 Playlist page
 
-- Every song is a row with its cover, title, artist, album and length.
 - A double-click, Return or ▶ plays the playlist from that song.
 - A song that is on the playlist twice shows the indicator on the row that plays.
+
+## BP-UI-10 Home
+
+- The big cover is the album played last, the wall beside it the ones before. Neither shows the
+  playing album, which the queue and the playback controls show already.
+- Covers without text are named in their section's heading line while the pointer is on them:
+  Recently Played with the last play and an unfinished album's song, Best New with artist and year.
+- Shelves turn by whole pages. A shelf without content is left out.
+- A list the server can't answer leaves the others as they are.

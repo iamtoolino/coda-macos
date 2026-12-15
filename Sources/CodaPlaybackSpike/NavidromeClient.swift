@@ -305,6 +305,19 @@ struct NavidromeClient: Sendable {
     )
   }
 
+  /// The albums rated 4 or 5, newest release first. The server sorts by rating, so they are the first ones.
+  func bestNewAlbums(limit: Int = 32) async throws -> [RemoteAlbum] {
+    var rated: [RemoteAlbum] = []
+    let pageSize = 500
+    while true {
+      let page = try await albums(.topRated, size: pageSize, offset: rated.count)
+      let best = page.prefix { ($0.userRating ?? 0) >= 4 }
+      rated += best
+      if best.count < pageSize { break }
+    }
+    return Array(rated.byReleaseDate(newestFirst: true).prefix(limit))
+  }
+
   func allAlbums(_ kind: AlbumCollectionKind) async throws -> [RemoteAlbum] {
     var result: [RemoteAlbum] = []
     var offset = 0
@@ -529,12 +542,13 @@ struct NavidromeClient: Sendable {
       if result.songs.count < pageSize { break }
     }
     albumIDs.subtract(known)
-    return try await withThrowingTaskGroup(of: RemoteAlbum.self) { group in
+    return await withTaskGroup(of: RemoteAlbum?.self) { group in
       for id in albumIDs {
         let found = albums[id]
-        group.addTask { if let found { found } else { try await album(id: id).album } }
+        // One that can't be read leaves the others.
+        group.addTask { if let found { found } else { try? await album(id: id).album } }
       }
-      return try await group.reduce(into: []) { $0.append($1) }
+      return await group.reduce(into: []) { albums, album in if let album { albums.append(album) } }
     }
   }
 

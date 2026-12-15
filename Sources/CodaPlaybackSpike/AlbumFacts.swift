@@ -121,7 +121,7 @@ enum AlbumFacts {
 }
 
 /// Where the user left an album: the song its bookmark names (BP-AR-1), as a place in the loaded album.
-struct AlbumResumePoint: Equatable {
+struct AlbumResumePoint: Equatable, Sendable {
   let index: Int
   let songID: String
   let changed: Date?

@@ -4,128 +4,6 @@ import SwiftUI
 /// Between a page's end and the playback capsule.
 let pageFootMargin: CGFloat = 16
 
-private struct HomeData {
-  let newest: [RemoteAlbum]
-  let recentReleases: [RemoteAlbum]
-  let recentlyPlayed: [RemoteAlbum]
-  let playlists: [RemotePlaylist]
-}
-
-struct HomeView: View {
-  @EnvironmentObject private var session: AppSession
-  @Environment(LibraryNavigation.self) private var navigation
-  @EnvironmentObject private var queueHandoff: QueueHandoffCoordinator
-  @EnvironmentObject private var albumResume: AlbumResumeCoordinator
-  let resetToken: UUID?
-
-  @State private var data: HomeData?
-  @State private var isLoading = false
-  @State private var errorMessage: String?
-
-  var body: some View {
-    ScrollView {
-      LazyVStack(alignment: .leading, spacing: 26) {
-        if isLoading, data == nil {
-          LibraryLoadingView(label: "Loading Home…")
-        } else if let errorMessage, data == nil {
-          LibraryErrorView(title: "Could Not Load Home", message: errorMessage) {
-            Task { await load() }
-          }
-        }
-
-        if let albums = data?.newest {
-          AlbumShelf(title: "Recently Added Albums", albums: albums) {
-            navigation.open(.albumCollection(.recentlyAdded))
-          }
-        }
-
-        if let albums = data?.recentReleases, !albums.isEmpty {
-          AlbumShelf(title: "Recent Releases", albums: albums) {
-            navigation.open(.albumCollection(.recentReleases))
-          }
-        }
-
-        if let albums = data?.recentlyPlayed, !albums.isEmpty {
-          AlbumShelf(title: "Recently Played", albums: albums) {
-            navigation.open(.albumCollection(.recentlyPlayed))
-          }
-        }
-
-        if !albumResume.items.isEmpty {
-          AlbumShelf(
-            title: "Continue Listening",
-            albums: albumResume.items.map(\.album),
-            onMore: nil
-          )
-        }
-
-        if let playlists = data?.playlists, !playlists.isEmpty {
-          VStack(alignment: .leading, spacing: 4) {
-            SectionHeading(title: "Playlists")
-            ForEach(playlists) { playlist in
-              PlaylistHomeRow(playlist: playlist)
-            }
-          }
-        }
-
-        if let errorMessage, data != nil {
-          Label(errorMessage, systemImage: "exclamationmark.triangle")
-            .font(.caption)
-            .foregroundStyle(.red)
-            .padding(.horizontal, 22)
-        }
-      }
-      .padding(.vertical, 20)
-      .padding(.bottom, pageFootMargin)
-      .background(NativeScrollIndicators())
-    }
-    .navigationTitle("Home")
-    .focusedSceneValue(
-      \.codaRefreshAction,
-      CodaRefreshAction {
-        Task { await load() }
-        Task { await queueHandoff.refreshRemoteQueue() }
-        Task { await albumResume.refresh() }
-      }
-    )
-    .task(id: resetToken) {
-      await load()
-    }
-    .onChange(of: session.savedPlaylistCount) {
-      Task { await load() }
-    }
-  }
-
-  @MainActor
-  private func load() async {
-    guard let request = session.sessionRequestContext() else { return }
-    isLoading = true
-    errorMessage = nil
-    do {
-      async let newestTask = request.client.albums(.recentlyAdded, size: 24)
-      async let releasesTask = request.client.albums(.recentReleases, size: 24)
-      async let recentTask = request.client.albums(.recentlyPlayed, size: 20)
-      async let playlistsTask = request.client.playlists()
-
-      let loadedData = HomeData(
-        newest: try await newestTask,
-        recentReleases: try await releasesTask,
-        recentlyPlayed: try await recentTask,
-        playlists: try await playlistsTask
-      )
-      guard session.isCurrent(request) else { return }
-      data = loadedData
-    } catch {
-      guard session.isCurrent(request) else { return }
-      errorMessage = error.localizedDescription
-    }
-    if session.isCurrent(request) {
-      isLoading = false
-    }
-  }
-
-}
-
 struct SearchView: View {
   @EnvironmentObject private var session: AppSession
   @Environment(LibraryNavigation.self) private var navigation
@@ -834,6 +712,11 @@ extension View {
       .dragConfiguration(.codaInternal())
   }
 
+  func playlistDragSource(_ playlistID: String) -> some View {
+    draggable(QueueDropItem.library(.playlist(playlistID)))
+      .dragConfiguration(.codaInternal())
+  }
+
   func albumDragSource(_ albumID: String) -> some View {
     draggable(QueueDropItem.library(.album(albumID)))
       .dragConfiguration(.codaInternal())
@@ -1165,72 +1048,6 @@ private struct AlbumCardArtistLine: View {
       .accessibilityAddTraits(.isLink)
     } else {
       Text(credit.name)
-    }
-  }
-}
-
-private struct PlaylistHomeRow: View {
-  @EnvironmentObject private var session: AppSession
-  @Environment(LibraryNavigation.self) private var navigation
-  let playlist: RemotePlaylist
-
-  var body: some View {
-    Button {
-      navigation.open(.playlist(playlist.id))
-    } label: {
-      HStack(spacing: 12) {
-        ArtworkImage(url: session.artworkURL(id: playlist.coverArt, purpose: .small))
-          .frame(width: 48, height: 48)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(playlist.name)
-            .font(.headline)
-          Text(countLabel(playlist.songCount ?? 0, "track"))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        Spacer()
-        Image(systemName: "chevron.right")
-          .foregroundStyle(.tertiary)
-      }
-      .contentShape(Rectangle())
-      .padding(.horizontal, 22)
-      .padding(.vertical, 5)
-    }
-    .buttonStyle(.plain)
-    .draggable(QueueDropItem.library(.playlist(playlist.id))) {
-      LibraryDragPreview(
-        title: playlist.name,
-        detail: countLabel(playlist.songCount ?? 0, "track")
-      )
-    }
-    .dragConfiguration(.codaInternal())
-    .help("Open playlist · Drag playlist to queue")
-  }
-}
-
-private struct LibraryDragPreview: View {
-  let title: String
-  let detail: String
-
-  var body: some View {
-    HStack(spacing: 10) {
-      Text(title)
-        .lineLimit(1)
-        .foregroundStyle(Color.white)
-      Text(detail)
-        .font(.caption.monospacedDigit())
-        .foregroundStyle(Color.white.opacity(0.68))
-    }
-    .fixedSize(horizontal: true, vertical: false)
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .background {
-      RoundedRectangle(cornerRadius: 8, style: .continuous)
-        .fill(Color(white: 0.14))
-    }
-    .overlay {
-      RoundedRectangle(cornerRadius: 8, style: .continuous)
-        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
     }
   }
 }

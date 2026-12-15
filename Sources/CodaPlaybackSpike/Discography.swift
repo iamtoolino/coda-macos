@@ -22,13 +22,18 @@ struct Discography: Equatable {
     var id: Kind { kind }
   }
 
+  /// The order every artist page uses.
+  static let newestFirstKey = "artist-page-newest-first"
+  static var savedOrderIsNewestFirst: Bool { UserDefaults.standard.bool(forKey: newestFirstKey) }
+
   let sections: [Section]
 
   /// `appearances`: albums of others with a song by the artist.
   init(_ page: ArtistPage, appearances: [RemoteAlbum] = [], newestFirst: Bool = false) {
     // The server may list albums the artist only plays on beside their own.
-    let others = page.albums.filter { !$0.isRelease(of: page.artist) }
-    let grouped = Dictionary(grouping: page.albums.filter { $0.isRelease(of: page.artist) }) {
+    let isOwn = { (album: RemoteAlbum) in page.artist.isVariousArtists || album.isRelease(of: page.artist) }
+    let others = page.albums.filter { !isOwn($0) }
+    let grouped = Dictionary(grouping: page.albums.filter(isOwn)) {
       page.artist.isVariousArtists ? .compilations : Section.Kind($0)
     }
     let listed = Set(page.albums.map(\.id))
@@ -65,9 +70,10 @@ extension RemoteAlbum {
 }
 
 extension RemoteSong {
+  /// By the artist's id where the server names one, else by name.
   func isBy(_ artist: RemoteArtist) -> Bool {
-    artists?.contains { $0.id == artist.id } == true || artistId == artist.id
-      || artistName.caseInsensitiveCompare(artist.name) == .orderedSame
+    let ids = (artists ?? []).map(\.id) + [artistId].compactMap { $0?.nonEmpty }
+    return ids.isEmpty ? artistName.caseInsensitiveCompare(artist.name) == .orderedSame : ids.contains(artist.id)
   }
 }
 
@@ -126,15 +132,19 @@ enum ArtistFacts {
 
 /// The words of the playlist page.
 enum PlaylistFacts {
-  /// "11 songs · 48m · from 5 albums". `spoken`: the length in words, for VoiceOver.
-  static func headerLine(_ playlist: RemotePlaylist, spoken: Bool = false) -> String {
+  /// "11 songs · 48m". `spoken`: the length in words, for VoiceOver.
+  static func sizeLine(_ playlist: RemotePlaylist, spoken: Bool = false) -> String {
     let seconds = playlist.duration ?? playlist.songs.compactMap(\.duration).reduce(0, +)
-    let albums = Set(playlist.songs.compactMap(\.albumId?.nonEmpty)).count
     return [
       countLabel(playlist.songCount ?? playlist.songs.count, "song"),
       spoken ? spokenCollectionDuration(seconds) : formatCollectionDuration(seconds),
-      albums > 1 ? "from \(albums) albums" : "",
     ].compactMap(\.nonEmpty).joined(separator: " · ")
+  }
+
+  /// "11 songs · 48m · from 5 albums".
+  static func headerLine(_ playlist: RemotePlaylist, spoken: Bool = false) -> String {
+    let albums = Set(playlist.songs.compactMap(\.albumId?.nonEmpty)).count
+    return sizeLine(playlist, spoken: spoken) + (albums > 1 ? " · from \(albums) albums" : "")
   }
 
   /// "Made by Anna · updated a week ago".

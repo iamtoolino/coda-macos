@@ -30,7 +30,7 @@ Coda is an independent community project and is not affiliated with or endorsed 
 - Original-format playback with sample-exact gapless transitions in common formats, plus seeking,
   scrobbling, and saved queue restoration.
 - Optional ReplayGain (Playback → ReplayGain) that picks album or track gain automatically.
-- Continue Listening picks up unfinished albums where you left off.
+- Home marks unfinished albums and picks them up where you left off.
 - Native media keys, macOS Now Playing integration, and a dedicated immersive Now Playing view.
 
 ## Install

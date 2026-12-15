@@ -21,6 +21,13 @@ extension AppSession {
     }
   }
 
+  func perform(_ action: QueueAction, playlistID: String, in player: PlayerController) {
+    readThenPlay(startsPlaying: action == .play || action == .shuffle, in: player) { session in
+      let songs = try await session.readPlaylist(id: playlistID)?.songs ?? []
+      return { session.perform(action, songs: songs, in: player) }
+    }
+  }
+
   func perform(
     _ action: QueueAction, songs: [RemoteSong], canonicalAlbumArtworkIDsBySongID artworkIDs: [String: String] = [:],
     in player: PlayerController
@@ -46,23 +53,29 @@ extension AppSession {
     }
   }
 
-  /// Something played meanwhile wins over a slow answer.
+  /// Another queue meanwhile wins over a slow answer. Additions arrive in the order they were asked for.
   private func readThenPlay(
     startsPlaying: Bool, in player: PlayerController,
     read: @escaping @MainActor (AppSession) async throws -> @MainActor () -> Void
   ) {
     guard let request = sessionRequestContext() else { return }
     if startsPlaying { playRequests += 1 }
-    let number = playRequests
-    Task {
-      do {
-        let perform = try await read(self)
-        guard isCurrent(request), !startsPlaying || number == playRequests else { return }
-        perform()
-      } catch {
-        guard isCurrent(request) else { return }
-        player.report(error: error)
+    let number = playRequests, queue = player.queueReplacements
+    let isWanted = {
+      self.isCurrent(request)
+        && (!startsPlaying || number == self.playRequests && queue == player.queueReplacements)
+    }
+    let earlier = startsPlaying ? nil : lastAddition
+    let task = Task {
+      let result: Result<@MainActor () -> Void, Error>
+      do { result = .success(try await read(self)) } catch { result = .failure(error) }
+      await earlier?.value
+      guard isWanted() else { return }
+      switch result {
+      case .success(let perform): perform()
+      case .failure(let error): player.report(error: error)
       }
     }
+    if !startsPlaying { lastAddition = task }
   }
 }
