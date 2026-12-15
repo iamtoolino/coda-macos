@@ -57,11 +57,12 @@ struct NowPlayingView: View {
       if let entry = player.currentEntry, let run, presentation.phase != .hidden {
         page(entry, run: run, layout: NowPlayingLayout(size: geometry.size))
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .contentShape(Rectangle())
+          // Goes with the page: a hidden view still takes drops, and this one lies over the queue column.
+          .dropDestination(for: QueueDropItem.self) { items, _ in playNext(items) }
+          .playbackFailureNote(bottomPadding: 4)
       }
     }
-    .contentShape(Rectangle())
-    .dropDestination(for: QueueDropItem.self) { items, _ in playNext(items) }
-    .playbackFailureNote(bottomPadding: 4)
     .onChange(of: RunKey(queue: player.queueRevision, currentIndex: player.currentIndex), initial: true) {
       run = UpNextRun(queue: player.queue, currentIndex: player.currentIndex, playlistName: player.playlistName)
     }
