@@ -54,7 +54,7 @@ To build from source, see [Developing Coda](docs/development.md).
 - [Requirements](docs/requirements.md): what Coda does, with `REQ` ids.
 - Behaviour rules, with `BP` ids: [ReplayGain](docs/behaviour/replaygain.md),
   [queue and playlist grouping](docs/behaviour/queue-grouping.md),
-  [album resume](docs/behaviour/album-resume.md) and the
+  [album resume](docs/behaviour/album-resume.md), [interface behaviour](docs/behaviour/ui.md) and the
   [Album Resume Bookmark protocol](docs/behaviour/album-resume-bookmarks.md).
 - [Architecture decisions](docs/adr/), with `ADR` ids.
 - Guides: [installing](docs/install.md), [artwork cache tuning](docs/artwork-performance.md),

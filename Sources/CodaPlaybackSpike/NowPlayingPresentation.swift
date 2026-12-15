@@ -69,7 +69,8 @@ final class NowPlayingPresentationController: ObservableObject {
   }
 
   private let defaults: UserDefaults
-  private weak var observedWindow: NSWindow?
+  /// The window Coda plays in (the Status window and sheets are others).
+  private(set) weak var playbackWindow: NSWindow?
   private var isApplicationActive: Bool?
   private var hasEstablishedConnection = false
   private var playbackKey: String?
@@ -126,7 +127,7 @@ final class NowPlayingPresentationController: ObservableObject {
     isPlaying: Bool
   ) {
     let playbackContextChanged =
-      observedWindow !== window
+      playbackWindow !== window
       || self.hasEstablishedConnection != hasEstablishedConnection
       || self.playbackKey != playbackKey
       || self.isPlaying != isPlaying
@@ -134,7 +135,7 @@ final class NowPlayingPresentationController: ObservableObject {
     // Repeated identical reports are common (every view update); they must not republish.
     guard playbackContextChanged || applicationActivityChanged else { return }
 
-    observedWindow = window
+    playbackWindow = window
     self.isApplicationActive = isApplicationActive
     self.hasEstablishedConnection = hasEstablishedConnection
     self.playbackKey = playbackKey
@@ -185,7 +186,7 @@ final class NowPlayingPresentationController: ObservableObject {
     if automatically {
       guard automaticallyPresents, isPlaying else { return }
       // Not under a sheet or alert: the wait starts again (REQ-UI-3).
-      guard observedWindow?.attachedSheet == nil else {
+      guard playbackWindow?.attachedSheet == nil else {
         scheduleAutomaticPresentation()
         return
       }
@@ -200,7 +201,7 @@ final class NowPlayingPresentationController: ObservableObject {
     presentationRetryTask = nil
     presentationRetryIsAutomatic = false
     phaseTask?.cancel()
-    observedWindow?.makeFirstResponder(nil)
+    playbackWindow?.makeFirstResponder(nil)
     phase = .presenting
     withAnimation(.easeInOut(duration: NowPlayingPresentationMotion.duration)) {
       isPresented = true
@@ -250,23 +251,12 @@ final class NowPlayingPresentationController: ObservableObject {
     handoffRevealRequest = nil
   }
 
-  /// A library step taken while Now Playing may cover the window (REQ-UI-3). The page changes first and without its
-  /// own animation, so the new page is already there as Now Playing fades out; animating both shows the old page
-  /// through the fade. Now Playing closes on the next main-queue turn: a pushed page and the close in one update can
-  /// leave Now Playing on screen.
-  func navigateBeneath(_ navigate: () -> Void) {
-    guard isPresented else {
-      navigate()
-      dismiss()
-      return
-    }
-    var transaction = Transaction()
-    transaction.disablesAnimations = true
-    withTransaction(transaction, navigate)
-    dismissOnNextTurn()
-  }
-
-  func dismissOnNextTurn() {
+  /// After a step in the library (`LibraryNavigation`), taken beneath Now Playing without animation (REQ-UI-3): the new
+  /// page is already there as Now Playing fades out. It closes on the next main-queue turn: a pushed page and the close
+  /// in one update can leave Now Playing on screen. When it is not shown, an opening still waiting for its cover is
+  /// dropped.
+  func closeAfterLibraryStep() {
+    guard isPresented else { return dismiss() }
     DispatchQueue.main.async { [weak self] in
       MainActor.assumeIsolated { self?.dismiss() }
     }
@@ -536,6 +526,7 @@ final class NowPlayingActivityView: NSView {
 
 struct NowPlayingPresentationView: View {
   @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var presentation: NowPlayingPresentationController
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -583,8 +574,6 @@ struct NowPlayingPresentationView: View {
                 .minimumScaleFactor(0.60)
                 .allowsTightening(true)
                 .multilineTextAlignment(.center)
-                .contentShape(Rectangle())
-                .onTapGesture { presentation.dismiss() }
 
               if !entry.artist.isEmpty {
                 NowPlayingArtistLine(credit: entry.artistCredit, openArtist: showArtist)
@@ -669,11 +658,11 @@ struct NowPlayingPresentationView: View {
   }
 
   private func showArtist(_ artistID: String) {
-    presentation.navigateBeneath { session.open(.artist(artistID)) }
+    navigation.open(.artist(artistID))
   }
 
   private func showAlbum(_ albumID: String) {
-    presentation.navigateBeneath { session.open(.album(albumID)) }
+    navigation.open(.album(albumID))
   }
 
   private struct LayoutMetrics {

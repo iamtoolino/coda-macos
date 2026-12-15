@@ -193,6 +193,7 @@ struct ArtworkAndPresentationTests {
       player: player,
       treatments: treatments,
       presentation: presentation,
+      navigation: LibraryNavigation(),
       imageLoader: { url in
         if let url { requestedURLs.append(url) }
         if url == browsingURL { return browsingImage }
@@ -254,6 +255,7 @@ struct ArtworkAndPresentationTests {
       player: player,
       treatments: treatments,
       presentation: presentation,
+      navigation: LibraryNavigation(),
       imageLoader: { url in
         if url == artworkBURL || url == nowPlayingBURL {
           try? await Task.sleep(for: .milliseconds(100))
@@ -329,6 +331,7 @@ struct ArtworkAndPresentationTests {
       player: player,
       treatments: treatments,
       presentation: presentation,
+      navigation: LibraryNavigation(),
       imageLoader: { url in
         if let url { requestedURLs.append(url) }
         return NSImage(size: NSSize(width: 1_200, height: 1_200))
@@ -396,6 +399,7 @@ struct ArtworkAndPresentationTests {
       player: player,
       treatments: treatments,
       presentation: presentation,
+      navigation: LibraryNavigation(),
       imageLoader: { url in url == nowPlayingBURL ? artworkB : artworkA }
     )
     let a = QueueEntry(
@@ -455,7 +459,8 @@ struct ArtworkAndPresentationTests {
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let presentation = NowPlayingPresentationController(defaults: defaults)
     let coordinator = PlaybackArtworkCoordinator(
-      session: session, player: player, treatments: treatments, presentation: presentation)
+      session: session, player: player, treatments: treatments, presentation: presentation,
+      navigation: LibraryNavigation())
     let entries = [("a", urlA), ("b", urlB), ("c", urlC)].map { id, url in
       QueueEntry(
         sourceID: id, url: URL(string: "https://example.test/\(id)-song")!,
@@ -780,14 +785,38 @@ struct ArtworkAndPresentationTests {
       playbackKey: "album:beneath", isPlaying: true)
     presentation.present()
 
-    var wasPresentedDuringStep: Bool?
-    presentation.navigateBeneath { wasPresentedDuringStep = presentation.isPresented }
-    #expect(wasPresentedDuringStep == true)
+    let navigation = LibraryNavigation()
+    navigation.presentation = presentation
+    navigation.open(.album("album-1"))
+    #expect(navigation.path == [.album("album-1")])
+    #expect(navigation.lastStep?.kind == .silent)
+    #expect(navigation.lastStep?.arrival(reduceMotion: false) == nil)
     #expect(presentation.isPresented)
     await withCheckedContinuation { continuation in
       DispatchQueue.main.async { continuation.resume() }
     }
     #expect(!presentation.isPresented)
+  }
+
+  @Test("REQ-UI-3, BP-UI-1: Back closes Now Playing and leaves the page beneath it")
+  func backClosesNowPlaying() throws {
+    let suiteName = "CodaTests-BackCloses-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let presentation = NowPlayingPresentationController(defaults: defaults)
+    let navigation = LibraryNavigation()
+    navigation.presentation = presentation
+    navigation.open(.album("album-1"))
+    presentation.prepare(playbackKey: "album:back", artwork: nil, accent: .fallback)
+    presentation.updateContext(
+      window: nil, isApplicationActive: true, hasEstablishedConnection: true,
+      playbackKey: "album:back", isPlaying: true)
+    presentation.present()
+    #expect(presentation.isPresented)
+    #expect(navigation.back())
+    #expect(!presentation.isPresented)
+    #expect(navigation.path == [.album("album-1")])
+    #expect(!navigation.canGoForward)
   }
 
   @Test("pausing keeps an active now playing presentation visible")

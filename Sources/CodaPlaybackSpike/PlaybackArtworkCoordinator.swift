@@ -38,6 +38,7 @@ final class PlaybackArtworkCoordinator: ObservableObject {
   private let player: PlayerController
   private let treatments: ArtworkTreatmentSettings
   private let presentation: NowPlayingPresentationController
+  private let navigation: LibraryNavigation
   private let imageLoader: ImageLoader
   private var standardTask: Task<Void, Never>?
   private var nowPlayingTask: Task<Void, Never>?
@@ -50,6 +51,7 @@ final class PlaybackArtworkCoordinator: ObservableObject {
     player: PlayerController,
     treatments: ArtworkTreatmentSettings,
     presentation: NowPlayingPresentationController,
+    navigation: LibraryNavigation,
     imageLoader: @escaping ImageLoader = { url in
       await ArtworkImageCache.shared.image(for: url)
     }
@@ -58,6 +60,7 @@ final class PlaybackArtworkCoordinator: ObservableObject {
     self.player = player
     self.treatments = treatments
     self.presentation = presentation
+    self.navigation = navigation
     self.imageLoader = imageLoader
 
     Publishers.CombineLatest(
@@ -154,7 +157,7 @@ final class PlaybackArtworkCoordinator: ObservableObject {
     treatments.applyDisplayContext(
       .resolve(
         hasEstablishedConnection: session.hasEstablishedConnection,
-        displayedAlbumID: session.path.last?.displayedAlbumID,
+        displayedAlbumID: navigation.displayedAlbumID,
         playbackIdentity: player.currentEntry?.artworkThemeIdentity
       )
     )

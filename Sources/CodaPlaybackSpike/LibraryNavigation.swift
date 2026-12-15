@@ -1,0 +1,357 @@
+import AppKit
+import Combine
+import Observation
+import SwiftUI
+
+/// The page column's roots: the toolbar's Home, Artists and Albums, and Search.
+enum LibrarySection: Identifiable, Sendable {
+  case home
+  case search
+  case artists
+  case albums
+
+  var id: Self { self }
+
+  /// The toolbar's section switch, in its order; Library ▸ Home, Artists, Albums are ⌘1–3 in the same order.
+  static let switchable: [LibrarySection] = [.home, .artists, .albums]
+
+  /// Place in the toolbar's order (Home, Artists, Albums, then the search field): a switch to the right arrives
+  /// from the right (BP-UI-2).
+  var order: Int {
+    switch self {
+    case .home: 0
+    case .artists: 1
+    case .albums: 2
+    case .search: 3
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .home: "Home"
+    case .search: "Search"
+    case .artists: "Artists"
+    case .albums: "Albums"
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .home: "house"
+    case .search: "magnifyingglass"
+    case .artists: "person.2"
+    case .albums: "square.stack"
+    }
+  }
+}
+
+/// A page pushed over a root.
+enum LibraryRoute: Hashable, Sendable {
+  case artistsCollection(ArtistCollectionKind)
+  case albumCollection(AlbumCollectionKind)
+  case artist(String)
+  case album(String)
+  case playlist(String)
+
+  var displayedAlbumID: String? {
+    if case .album(let id) = self { id } else { nil }
+  }
+}
+
+/// The page column's last step, for the page it shows to arrive (BP-UI-2).
+struct PageStep: Equatable {
+  enum Kind: Equatable {
+    case push
+    case back
+    case forward
+    /// Another root, from the right (1, later in the toolbar's order) or the left (−1); 0 for the shown root starting
+    /// over (Search again), which only fades.
+    case section(direction: Int)
+    /// No arrival: a step beneath Now Playing, which does its own cross-fade.
+    case silent
+  }
+
+  let kind: Kind
+  let id: Int
+  let time: ContinuousClock.Instant
+  /// The page the step shows: nil for the root.
+  let destination: LibraryRoute?
+  /// Taken less than `Motion.instantStepInterval` after the step before: no arrival.
+  let isInstant: Bool
+
+  /// How the destination arrives; nil when it is simply there. Reduce Motion keeps the fade and drops the travel.
+  func arrival(reduceMotion: Bool) -> PageArrivalMotion? {
+    guard !isInstant else { return nil }
+    let motion: Motion.Arrival
+    let direction: CGFloat
+    switch kind {
+    case .push, .forward: (motion, direction) = (Motion.pageArrival, 1)
+    case .back: (motion, direction) = (Motion.pageArrival, -1)
+    case .section(let toward) where toward == 0: (motion, direction) = (Motion.sectionFade, 0)
+    case .section(let toward): (motion, direction) = (Motion.pageArrival, toward < 0 ? -1 : 1)
+    case .silent: return nil
+    }
+    return PageArrivalMotion(offset: reduceMotion ? 0 : direction * motion.travel, duration: motion.duration)
+  }
+}
+
+/// Where an arriving page starts (offset in x, at opacity 0) and how long it takes to settle, ease-out.
+struct PageArrivalMotion: Equatable {
+  let offset: CGFloat
+  let duration: TimeInterval
+}
+
+/// Where the page column is, and the way back and forward (REQ-PLAT-2, REQ-UI-3).
+///
+/// - One root (a section or Search) and the `NavigationStack` path of pages over it.
+/// - ‹ (toolbar, ⌘[, mouse button 4, swipe right): Now Playing, which sits over the page like a step forward, closes
+///   first; else the top page goes, and › can bring it back.
+/// - › (toolbar, ⌘], mouse button 5, swipe left): the page ‹ last left.
+/// - Opening a page or showing another root clears ›. A click on the lit section goes back to its root in one step, so
+///   the pages it left are › again and a slip on the switch loses nothing.
+/// - Every step happens beneath Now Playing and closes it (`NowPlayingPresentationController.closeAfterLibraryStep`).
+/// - A new connection, or the end of one, starts over at the root; signing out starts over at Home.
+/// - Each step is taken with animations off (the system stack adds none) and noted in `lastStep`, from which the page
+///   it shows arrives (`PageArrival`).
+@MainActor
+@Observable
+final class LibraryNavigation {
+  private(set) var root: LibrarySection = .home
+  /// The pages over the root, top last; the `NavigationStack`'s path.
+  private(set) var path: [LibraryRoute] = []
+  /// The album page on top, if it is one.
+  var displayedAlbumID: String? { path.last?.displayedAlbumID }
+  /// The pages ‹ left, for › (the next one last).
+  private(set) var forwardPath: [LibraryRoute] = []
+  /// Changes when the root view starts over (another root, Search again, a new connection).
+  private(set) var rootToken = UUID()
+  /// The last step that changed the page shown; nil before the first.
+  private(set) var lastStep: PageStep?
+
+  /// Now Playing closes on every step, and ‹ closes it first.
+  @ObservationIgnored weak var presentation: NowPlayingPresentationController?
+  @ObservationIgnored private var subscriptions: Set<AnyCancellable> = []
+  @ObservationIgnored private let clock: () -> ContinuousClock.Instant
+
+  /// `clock`: when a step is taken (tests set it).
+  init(clock: @escaping () -> ContinuousClock.Instant = { .now }) {
+    self.clock = clock
+  }
+
+  /// Starts over whenever the session connects or its connection ends, at Home after signing out.
+  func follow(_ session: AppSession) {
+    session.$activeSessionID
+      .removeDuplicates()
+      .dropFirst()
+      .sink { [weak self] sessionID in self?.startOver(connected: sessionID != nil) }
+      .store(in: &subscriptions)
+    session.$isSigningOut
+      .filter { $0 }
+      .sink { [weak self] _ in self?.showHomeRoot() }
+      .store(in: &subscriptions)
+  }
+
+  private func startOver(connected: Bool) {
+    forwardPath.removeAll()
+    path.removeAll()
+    if connected { rootToken = UUID() }
+  }
+
+  /// Home at its root without a step: after signing out, and beneath Now Playing for a queue offered by another device,
+  /// which closes Now Playing itself once Home is in place (REQ-QUEUE-4).
+  func showHomeRoot() {
+    forwardPath.removeAll()
+    path.removeAll()
+    guard root != .home else { return }
+    root = .home
+    rootToken = UUID()
+  }
+
+  // MARK: Steps
+
+  /// A section, or Search. The section already shown goes back to its root, as ‹ pressed through all its pages; Search
+  /// starts over as well. Another root arrives from its side of the toolbar's order.
+  func select(_ destination: LibrarySection) {
+    let kind: PageStep.Kind =
+      destination != root
+      ? .section(direction: destination.order > root.order ? 1 : -1)
+      : path.isEmpty ? .section(direction: 0) : .back
+    step(kind) {
+      if destination == root {
+        forwardPath.append(contentsOf: path.reversed())
+        path = []
+        if destination == .search { rootToken = UUID() }
+      } else {
+        forwardPath.removeAll()
+        root = destination
+        path = []
+        rootToken = UUID()
+      }
+    }
+  }
+
+  /// Pushes a page, unless it is the one shown; Now Playing closes either way.
+  func open(_ route: LibraryRoute) {
+    step(.push) {
+      guard path.last != route else { return }
+      forwardPath.removeAll()
+      path.append(route)
+    }
+  }
+
+  var canGoBack: Bool { presentation?.isPresented == true || !path.isEmpty }
+
+  @discardableResult
+  func back() -> Bool {
+    if let presentation, presentation.isPresented {
+      presentation.dismiss()
+      return true
+    }
+    guard let top = path.last else { return false }
+    step(.back) {
+      forwardPath.append(top)
+      path.removeLast()
+    }
+    return true
+  }
+
+  var canGoForward: Bool { !forwardPath.isEmpty }
+
+  @discardableResult
+  func forward() -> Bool {
+    guard let next = forwardPath.last else { return false }
+    step(.forward) {
+      forwardPath.removeLast()
+      path.append(next)
+    }
+    return true
+  }
+
+  /// The `NavigationStack`'s binding. The stack only shortens the path by itself (a pop); that counts as ‹.
+  var stackPath: [LibraryRoute] {
+    get { path }
+    set {
+      guard newValue != path else { return }
+      let isPop = newValue.count < path.count && Array(path.prefix(newValue.count)) == newValue
+      if isPop {
+        forwardPath.append(contentsOf: path.suffix(from: newValue.count).reversed())
+      } else {
+        forwardPath.removeAll()
+      }
+      path = newValue
+      noteStep(isPop ? .back : .push)
+    }
+  }
+
+  // MARK: -
+
+  /// Takes a step with animations off, beneath Now Playing when it is shown, and notes it when the page changed.
+  private func step(_ kind: PageStep.Kind, _ change: () -> Void) {
+    let beneath = presentation?.isPresented == true
+    let before = (path, rootToken)
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction, change)
+    presentation?.closeAfterLibraryStep()
+    guard path != before.0 || rootToken != before.1 else { return }
+    noteStep(beneath ? .silent : kind)
+  }
+
+  private func noteStep(_ kind: PageStep.Kind) {
+    let now = clock()
+    let isInstant = lastStep.map { $0.time.duration(to: now) < Motion.instantStepInterval } ?? false
+    lastStep = PageStep(
+      kind: kind, id: (lastStep?.id ?? 0) + 1, time: now, destination: path.last, isInstant: isInstant)
+  }
+}
+
+/// The page a step shows arrives (BP-UI-2): from `PageStep.arrival`'s offset at opacity 0 to its place,
+/// ease-out. On every page of the stack, but only the step's destination moves; the old page has gone at once (the
+/// stack swapped it without animation). A newer step drops a running arrival: its own page starts instead, and an
+/// instant step on the same page puts it at rest.
+///
+/// A keyframe animator, so each arrival starts from its own first keyframe and not from whatever was drawn before
+/// (an animated state change had nothing to start from on a section switch). A page made by its
+/// step starts at rest only if the step doesn't move it, so it never shows for a frame before arriving.
+struct PageArrival: ViewModifier {
+  /// The page this is on: nil for the root.
+  let page: LibraryRoute?
+  @Environment(LibraryNavigation.self) private var navigation
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// The step this page last arrived from, and how; the animator's trigger.
+  @State private var arrival: Arrival?
+
+  private struct Arrival: Equatable {
+    let step: Int
+    let motion: PageArrivalMotion?
+  }
+
+  /// A page made again long after its step (the stack rebuilding it) doesn't arrive again.
+  private static let freshness: Duration = .seconds(1)
+
+  func body(content: Content) -> some View {
+    let motion = arrival?.motion
+    content
+      .keyframeAnimator(initialValue: pendingArrival == nil ? 1.0 : 0.0, trigger: arrival) { content, progress in
+        content
+          .offset(x: (1 - progress) * (motion?.offset ?? 0))
+          .opacity(progress)
+      } keyframes: { _ in
+        MoveKeyframe(motion == nil ? 1.0 : 0.0)
+        LinearKeyframe(1.0, duration: motion?.duration ?? 0.001, timingCurve: .easeOut)
+      }
+      .onAppear { arrive() }
+      .onChange(of: navigation.lastStep?.id) { arrive() }
+  }
+
+  /// This page's latest step and how it arrives, while that step is fresh and not yet taken up here.
+  private var pendingArrival: PageArrivalMotion? {
+    guard let step = navigation.lastStep, step.destination == page, step.id != arrival?.step,
+      step.time.duration(to: .now) < Self.freshness
+    else { return nil }
+    return step.arrival(reduceMotion: reduceMotion)
+  }
+
+  private func arrive() {
+    guard let step = navigation.lastStep, step.destination == page, step.id != arrival?.step else { return }
+    arrival = Arrival(step: step.id, motion: pendingArrival)
+  }
+}
+
+/// ‹ or › from a trackpad swipe or a mouse's side buttons (buttons 4 and 5, AppKit's `buttonNumber` 3 and 4), as
+/// Safari and Finder take them.
+enum HistoryStep: Equatable {
+  case back
+  case forward
+
+  init?(_ event: NSEvent) {
+    self.init(type: event.type, buttonNumber: event.type == .otherMouseDown ? event.buttonNumber : 0,
+      swipeDeltaX: event.type == .swipe ? event.deltaX : 0)
+  }
+
+  init?(type: NSEvent.EventType, buttonNumber: Int, swipeDeltaX: CGFloat) {
+    switch type {
+    case .otherMouseDown where buttonNumber == 3: self = .back
+    case .otherMouseDown where buttonNumber == 4: self = .forward
+    case .swipe where swipeDeltaX > 0: self = .back
+    case .swipe where swipeDeltaX < 0: self = .forward
+    default: return nil
+    }
+  }
+}
+
+/// How pages move (BP-UI-2): targets and durations, nothing continuous.
+enum Motion {
+  /// A page arriving: it fades in from 0 and moves `travel` pt to its place, ease-out. The old page goes at once.
+  struct Arrival: Equatable {
+    let travel: CGFloat
+    let duration: TimeInterval
+  }
+
+  /// Push, forward and a section to the right; from −travel on back and a section to the left.
+  static let pageArrival = Arrival(travel: 24, duration: 0.22)
+  /// The shown root starting over: a fade only.
+  static let sectionFade = Arrival(travel: 0, duration: 0.18)
+  /// A step this soon after the one before is instant (key repeat, mashing ‹).
+  static let instantStepInterval: Duration = .milliseconds(150)
+}

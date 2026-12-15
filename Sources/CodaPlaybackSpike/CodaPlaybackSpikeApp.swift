@@ -16,6 +16,7 @@ struct CodaPlaybackSpikeApp: App {
   @StateObject private var scrobbler: ScrobbleCoordinator
   @StateObject private var playlistSaver: QueuePlaylistSaveCoordinator
   @StateObject private var nowPlayingPresentation: NowPlayingPresentationController
+  @State private var navigation: LibraryNavigation
 
   init() {
     let isPlaybackTest = CommandLine.arguments.contains("--mpv-local-transition-test")
@@ -24,6 +25,10 @@ struct CodaPlaybackSpikeApp: App {
     let queueSelection = QueueSelectionModel()
     let artworkTreatments = ArtworkTreatmentSettings()
     let nowPlayingPresentation = NowPlayingPresentationController()
+    let navigation = LibraryNavigation()
+    navigation.presentation = nowPlayingPresentation
+    navigation.follow(session)
+    _navigation = State(initialValue: navigation)
     _session = StateObject(wrappedValue: session)
     _player = StateObject(wrappedValue: player)
     _queueSelection = StateObject(wrappedValue: queueSelection)
@@ -41,7 +46,8 @@ struct CodaPlaybackSpikeApp: App {
         session: session,
         player: player,
         treatments: artworkTreatments,
-        presentation: nowPlayingPresentation
+        presentation: nowPlayingPresentation,
+        navigation: navigation
       )
     )
     _playlistSaver = StateObject(
@@ -55,7 +61,7 @@ struct CodaPlaybackSpikeApp: App {
     _scrobbler = StateObject(
       wrappedValue: ScrobbleCoordinator(session: session, player: player)
     )
-    appDelegate.session = session
+    appDelegate.navigation = navigation
     appDelegate.queueHandoff = queueHandoff
     appDelegate.nowPlayingPresentation = nowPlayingPresentation
   }
@@ -71,9 +77,12 @@ struct CodaPlaybackSpikeApp: App {
         .environmentObject(albumResume)
         .environmentObject(playlistSaver)
         .environmentObject(nowPlayingPresentation)
+        .environment(navigation)
     }
-    .defaultSize(width: 1_440, height: 900)
+    .defaultSize(width: 1_280, height: 820)
     .defaultLaunchBehavior(.presented)
+    // The window is set up with SwiftUI only (ADR-0006); the rest of its look is on `ContentView`.
+    .windowToolbarStyle(.unified)
     .commands {
       CodaStatusCommands()
       CodaRefreshCommands(session: session, playlistSaver: playlistSaver)
@@ -92,6 +101,8 @@ struct CodaPlaybackSpikeApp: App {
       )
       CodaLibraryCommands(
         session: session,
+        player: player,
+        navigation: navigation,
         nowPlayingPresentation: nowPlayingPresentation,
         playlistSaver: playlistSaver
       )
@@ -100,6 +111,7 @@ struct CodaPlaybackSpikeApp: App {
 
     Window(codaStatusWindowTitle, id: "coda-status") {
       CodaStatusView()
+        .preferredColorScheme(.dark)
         .environmentObject(session)
         .environmentObject(player)
     }
@@ -159,27 +171,94 @@ private struct CodaViewCommands: Commands {
   }
 }
 
+/// What the Library menu asks of the album page on show.
+struct AlbumPageActions {
+  /// Opens the album's artist; nil when it has none.
+  let upALevel: (@MainActor () -> Void)?
+}
+
+extension FocusedValues {
+  @Entry var albumPage: AlbumPageActions?
+}
+
 private struct CodaLibraryCommands: Commands {
   @ObservedObject var session: AppSession
-  let nowPlayingPresentation: NowPlayingPresentationController
+  @ObservedObject var player: PlayerController
+  let navigation: LibraryNavigation
+  @ObservedObject var nowPlayingPresentation: NowPlayingPresentationController
   @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
+  @FocusedValue(\.albumPage) private var albumPage
 
   var body: some Commands {
+    let isBlocked = windowIsBlocked(session, playlistSaver)
+    let sectionsAreOff = !session.hasEstablishedConnection || isBlocked
     CommandMenu("Library") {
-      Button("Back") {
-        nowPlayingPresentation.navigateBeneath { session.goBack() }
+      Button("Back") { navigation.back() }
+        .keyboardShortcut("[", modifiers: [.command])
+        .disabled(!navigation.canGoBack || isBlocked)
+
+      Button("Forward") { navigation.forward() }
+        .keyboardShortcut("]", modifiers: [.command])
+        .disabled(!navigation.canGoForward || isBlocked)
+
+      // Finder's Go ▸ Enclosing Folder: from an album to its artist. Not over Now Playing, which hides the album page.
+      Button("Up a Level") {
+        if let textView = TextFieldKeys.editedText {
+          textView.moveToBeginningOfDocument(nil)
+        } else {
+          albumPage?.upALevel?()
+        }
       }
-      .keyboardShortcut("[", modifiers: [.command])
-      .disabled(session.path.isEmpty || windowIsBlocked(session, playlistSaver))
+      .keyboardShortcut(.upArrow, modifiers: [.command])
+      .disabled(albumPage?.upALevel == nil || nowPlayingPresentation.isPresented || isBlocked)
 
       Divider()
 
-      Button("Search") {
-        nowPlayingPresentation.navigateBeneath { session.selectRoot(.search) }
+      ForEach(Array(LibrarySection.switchable.enumerated()), id: \.element) { index, section in
+        Button(section.title) { navigation.select(section) }
+          .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.command])
+          .disabled(sectionsAreOff)
       }
-      .keyboardShortcut("f", modifiers: [.command])
-      .disabled(windowIsBlocked(session, playlistSaver))
+
+      Divider()
+
+      // Now Playing's album. Plain digits, so only while Now Playing is shown, which has no text field.
+      Menu("Rating") {
+        ForEach((0...5).reversed(), id: \.self) { stars in
+          Button(stars == 0 ? "None" : String(repeating: "★", count: stars)) { rateNowPlaying(stars) }
+            .keyboardShortcut(KeyEquivalent(Character(String(stars))), modifiers: [])
+        }
+      }
+      .disabled(!nowPlayingPresentation.isPresented || player.currentEntry?.albumID == nil || isBlocked)
+
+      Divider()
+
+      Button("Search") { navigation.select(.search) }
+        .keyboardShortcut("f", modifiers: [.command])
+        .disabled(sectionsAreOff)
     }
+  }
+
+  private func rateNowPlaying(_ stars: Int) {
+    // Not for digits typed in the Status window, and, as Now Playing's stars, only once the album's rating is known.
+    guard NSApp.keyWindow === nowPlayingPresentation.playbackWindow,
+      let albumID = player.currentEntry?.albumID, let album = session.cachedAlbumMetadata(id: albumID)
+    else { return }
+    Task { await session.updateAlbumRating(stars, forAlbumID: albumID, fallback: album.userRating) }
+  }
+}
+
+/// Playback ▸ Volume Up and Down (REQ-PLAY-8): to the next tenth, also from a level the slider left in between.
+enum VolumeStep {
+  /// A level this close to a tenth is on it (floating point).
+  private static let tolerance = 0.001
+
+  static func up(from volume: Double) -> Double {
+    min(1, ((volume * 10 + tolerance).rounded(.down) + 1) / 10)
+  }
+
+  static func down(from volume: Double) -> Double {
+    max(0, ((volume * 10 - tolerance).rounded(.up) - 1) / 10)
   }
 }
 
@@ -214,6 +293,16 @@ private struct CodaPlaybackCommands: Commands {
       }
         .keyboardShortcut(.rightArrow, modifiers: [.command])
         .disabled(!player.canGoNext)
+
+      Divider()
+
+      // ⌘↑ is Library ▸ Up a Level, so the volume keys take ⌥ as well.
+      Button("Volume Up") { player.setVolume(VolumeStep.up(from: player.volume)) }
+        .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+      Button("Volume Down") { player.setVolume(VolumeStep.down(from: player.volume)) }
+        .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+      Button(player.isEffectivelyMuted ? "Unmute" : "Mute") { player.toggleMute() }
+        .keyboardShortcut("m", modifiers: [.command, .option])
 
       Divider()
 
@@ -318,16 +407,15 @@ private struct CodaRefreshCommands: Commands {
 
 @MainActor
 private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
-  weak var session: AppSession?
+  weak var navigation: LibraryNavigation?
   weak var queueHandoff: QueueHandoffCoordinator?
   weak var nowPlayingPresentation: NowPlayingPresentationController?
   private var terminationSignalSource: DispatchSourceSignal?
   private var mouseNavigationMonitor: Any?
-  private var windowActivationObserver: NSObjectProtocol?
 
   func applicationWillFinishLaunching(_ notification: Notification) {
+    // One window, never tabs: SwiftUI has no setting for macOS's automatic window tabbing.
     NSWindow.allowsAutomaticWindowTabbing = false
-    NSApp.appearance = NSAppearance(named: .darkAqua)
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -339,22 +427,14 @@ private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
       return
     }
 
-    NSApp.setActivationPolicy(.regular)
-    NSApp.activate(ignoringOtherApps: true)
     installMouseNavigationMonitor()
-    installWindowActivationObserver()
     installGracefulTerminationSignalHandler()
-    DispatchQueue.main.async { self.configureWindows() }
   }
 
   func applicationWillTerminate(_ notification: Notification) {
     if let mouseNavigationMonitor {
       NSEvent.removeMonitor(mouseNavigationMonitor)
       self.mouseNavigationMonitor = nil
-    }
-    if let windowActivationObserver {
-      NotificationCenter.default.removeObserver(windowActivationObserver)
-      self.windowActivationObserver = nil
     }
   }
 
@@ -367,18 +447,6 @@ private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
     return .terminateNow
   }
 
-  func applicationDidBecomeActive(_ notification: Notification) {
-    configureWindows()
-  }
-
-  func applicationShouldHandleReopen(
-    _ sender: NSApplication,
-    hasVisibleWindows flag: Bool
-  ) -> Bool {
-    DispatchQueue.main.async { self.configureWindows() }
-    return true
-  }
-
   private func installGracefulTerminationSignalHandler() {
     signal(SIGTERM, SIG_IGN)
     let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -389,6 +457,8 @@ private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
     terminationSignalSource = source
   }
 
+  /// A swipe and the mouse's side buttons are ‹ and › (`HistoryStep`, REQ-PLAT-2). An event monitor because SwiftUI has
+  /// no command for a trackpad swipe or an extra mouse button.
   private func installMouseNavigationMonitor() {
     guard mouseNavigationMonitor == nil else { return }
     mouseNavigationMonitor = NSEvent.addLocalMonitorForEvents(
@@ -396,57 +466,14 @@ private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
     ) { [weak self] event in
       guard let self,
         NSApp.isActive,
-        event.window === NSApp.keyWindow,
-        event.window?.title != codaStatusWindowTitle,
-        event.window?.sheetParent == nil
+        let window = event.window, window === NSApp.keyWindow,
+        window === self.nowPlayingPresentation?.playbackWindow,
+        let step = HistoryStep(event), let navigation = self.navigation
       else { return event }
-
-      let isBackEvent =
-        (event.type == .swipe && event.deltaX > 0)
-        || (event.type == .otherMouseDown && event.buttonNumber == 3)
-      guard isBackEvent, let session = self.session, !session.path.isEmpty else { return event }
-      self.nowPlayingPresentation?.navigateBeneath { session.goBack() }
-      return nil
-    }
-  }
-
-  private func installWindowActivationObserver() {
-    guard windowActivationObserver == nil else { return }
-    windowActivationObserver = NotificationCenter.default.addObserver(
-      forName: NSWindow.didBecomeKeyNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] notification in
-      guard let window = notification.object as? NSWindow else { return }
-      DispatchQueue.main.async {
-        self?.configure(window)
+      switch step {
+      case .back: return navigation.back() ? nil : event
+      case .forward: return navigation.forward() ? nil : event
       }
     }
-  }
-
-  private func configureWindows() {
-    for window in NSApp.windows {
-      configure(window)
-    }
-  }
-
-  private func configure(_ window: NSWindow) {
-    window.tabbingMode = .disallowed
-    if window.title == codaStatusWindowTitle {
-      window.styleMask.remove(.fullSizeContentView)
-      window.titlebarAppearsTransparent = false
-      window.titleVisibility = .visible
-      window.titlebarSeparatorStyle = .automatic
-      window.isOpaque = true
-      window.backgroundColor = .windowBackgroundColor
-      return
-    }
-    window.styleMask.insert(.fullSizeContentView)
-    window.titlebarAppearsTransparent = true
-    window.titleVisibility = .hidden
-    window.titlebarSeparatorStyle = .none
-    window.toolbarStyle = .unified
-    window.isOpaque = false
-    window.backgroundColor = .clear
   }
 }

@@ -53,6 +53,22 @@ struct ConnectionRetryTests {
     watch.cancel()
   }
 
+  @Test("REQ-SRV-3: a new connection starts the library over")
+  func connectionStartsTheLibraryOver() async {
+    RetryServerProtocol.reset(.ok)
+    let session = makeSession()
+    let navigation = LibraryNavigation()
+    navigation.follow(session)
+    navigation.select(.albums)
+    navigation.open(.album("album-1"))
+    let before = navigation.rootToken
+    await logIn(session)
+    #expect(session.hasEstablishedConnection)
+    #expect(navigation.path.isEmpty)
+    #expect(navigation.rootToken != before)
+    #expect(navigation.root == .albums)
+  }
+
   @Test("REQ-SRV-5: a refused login is not tried again")
   func refusalIsNotRetried() async {
     RetryServerProtocol.reset(.refused)

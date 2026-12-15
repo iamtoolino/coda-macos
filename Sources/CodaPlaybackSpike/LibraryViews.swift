@@ -13,6 +13,7 @@ private struct HomeData {
 
 struct HomeView: View {
   @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
   @EnvironmentObject private var queueHandoff: QueueHandoffCoordinator
   @EnvironmentObject private var albumResume: AlbumResumeCoordinator
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
@@ -22,7 +23,7 @@ struct HomeView: View {
   private let handoffTarget = "home-top"
 
   private var revealRequest: UUID? {
-    guard session.selectedRoot == .home, session.path.isEmpty,
+    guard navigation.root == .home, navigation.path.isEmpty,
       queueHandoff.continueQueue != nil else { return nil }
     return nowPlayingPresentation.handoffRevealRequest
   }
@@ -54,19 +55,19 @@ struct HomeView: View {
 
           if let albums = data?.newest {
             AlbumShelf(title: "Recently Added Albums", albums: albums) {
-              session.open(.albumCollection(.recentlyAdded))
+              navigation.open(.albumCollection(.recentlyAdded))
             }
           }
 
           if let albums = data?.recentReleases, !albums.isEmpty {
             AlbumShelf(title: "Recent Releases", albums: albums) {
-              session.open(.albumCollection(.recentReleases))
+              navigation.open(.albumCollection(.recentReleases))
             }
           }
 
           if let albums = data?.recentlyPlayed, !albums.isEmpty {
             AlbumShelf(title: "Recently Played", albums: albums) {
-              session.open(.albumCollection(.recentlyPlayed))
+              navigation.open(.albumCollection(.recentlyPlayed))
             }
           }
 
@@ -166,6 +167,7 @@ struct HomeView: View {
 
 struct SearchView: View {
   @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   let resetToken: UUID?
@@ -241,17 +243,17 @@ struct SearchView: View {
     }
     .task(id: SearchFocusRequest(
       resetToken: resetToken,
-      isAtRoot: session.path.isEmpty,
+      isAtRoot: navigation.path.isEmpty,
       browsingIsInteractive: nowPlayingPresentation.phase.browsingIsInteractive
     )) {
-      guard session.path.isEmpty,
+      guard navigation.path.isEmpty,
         nowPlayingPresentation.phase.browsingIsInteractive
       else { return }
       await focusSearchField()
     }
     .onExitCommand {
       if query.isEmpty {
-        session.selectRoot(.home)
+        navigation.select(.home)
       } else {
         query = ""
       }
@@ -1166,6 +1168,7 @@ private extension View {
 struct AlbumDetailView: View {
   @EnvironmentObject private var albumResume: AlbumResumeCoordinator
   @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
   let albumID: String
@@ -1299,6 +1302,7 @@ struct AlbumDetailView: View {
     }
     .onExitCommand { clearTrackSelection() }
     .navigationTitle(page?.album.name ?? "Album")
+    .focusedSceneValue(\.albumPage, AlbumPageActions(upALevel: upALevel))
     .focusedSceneValue(
       \.codaRefreshAction,
       CodaRefreshAction {
@@ -1320,7 +1324,7 @@ struct AlbumDetailView: View {
     .onAppear {
       applyLoadedArtwork()
     }
-    .onChange(of: session.path.last?.displayedAlbumID) { _, displayedAlbumID in
+    .onChange(of: navigation.displayedAlbumID) { _, displayedAlbumID in
       guard displayedAlbumID == albumID else { return }
       applyLoadedArtwork()
     }
@@ -1333,6 +1337,11 @@ struct AlbumDetailView: View {
       else { return }
       applyLoadedArtwork()
     }
+  }
+
+  private var upALevel: (@MainActor () -> Void)? {
+    guard let artistID = page?.album.artistCredit.artists.first?.id else { return nil }
+    return { navigation.open(.artist(artistID)) }
   }
 
   private var resumeSongID: String? {
@@ -1473,7 +1482,7 @@ struct AlbumDetailView: View {
           )
         }
       },
-      artistAction: { session.open(.artist($0)) },
+      artistAction: { navigation.open(.artist($0)) },
       playAction: {
         session.play(
           songs: page.songs,
@@ -1527,7 +1536,7 @@ struct AlbumDetailView: View {
 
   private func applyLoadedArtwork() {
     guard let album = page?.album,
-      session.path.last?.displayedAlbumID == album.id,
+      navigation.displayedAlbumID == album.id,
       let image = artworkLoader.image
     else { return }
     artworkTreatments.rememberAlbumArtwork(
@@ -1935,6 +1944,7 @@ private struct ArtistShelf: View {
 
 private struct AlbumCard: View {
   @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
   @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
   let album: RemoteAlbum
   var showsArtist = true
@@ -1942,7 +1952,7 @@ private struct AlbumCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Button {
-        session.open(.album(album.id))
+        navigation.open(.album(album.id))
       } label: {
         VStack(alignment: .leading, spacing: 6) {
           ZStack(alignment: .topTrailing) {
@@ -1968,7 +1978,7 @@ private struct AlbumCard: View {
       // Outside the card button, so following the artist never also opens the album.
       Group {
         if showsArtist, !album.artistName.isEmpty {
-          AlbumCardArtistLine(credit: album.artistCredit) { session.open(.artist($0)) }
+          AlbumCardArtistLine(credit: album.artistCredit) { navigation.open(.artist($0)) }
         } else {
           Text(album.releaseYear.map(String.init) ?? "")
         }
@@ -2041,12 +2051,13 @@ private let artistPictureCornerRadiusRatio: CGFloat = 0.2
 
 private struct ArtistCard: View {
   @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
   @State private var imageWidth: CGFloat = 0
   let artist: RemoteArtist
 
   var body: some View {
     Button {
-      session.open(.artist(artist.id))
+      navigation.open(.artist(artist.id))
     } label: {
       VStack(alignment: .leading, spacing: 6) {
         ArtworkImage(
@@ -2107,11 +2118,12 @@ private struct AlbumCardArtistLine: View {
 
 private struct PlaylistHomeRow: View {
   @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
   let playlist: RemotePlaylist
 
   var body: some View {
     Button {
-      session.open(.playlist(playlist.id))
+      navigation.open(.playlist(playlist.id))
     } label: {
       HStack(spacing: 12) {
         ArtworkImage(url: session.artworkURL(id: playlist.coverArt), cornerRadius: 7)

@@ -12,3 +12,4 @@ reused.
 | [ADR-0003](0003-memory-only-artwork-cache.md) | Cache artwork in memory only |
 | [ADR-0004](0004-stable-local-signing-identity.md) | Sign releases with one stable local identity |
 | [ADR-0005](0005-proportional-architecture.md) | Keep the architecture proportional to a single-developer app |
+| [ADR-0006](0006-system-controls-first.md) | Use system controls first, and set up the window with SwiftUI only |

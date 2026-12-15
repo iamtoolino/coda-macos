@@ -1,12 +1,13 @@
 import AppKit
 import SwiftUI
 
-private enum CodaWindowLayout {
-  static let mainContentTopLift: CGFloat = 20
-  static let titlebarFadeStart: CGFloat = 8
-  static let titlebarFadeHeight: CGFloat = 44
-  static let minimumWidth = PlaybackDockMetrics.collapsedWidth + 40
-  static let minimumHeight: CGFloat = 580
+enum CodaWindowMetrics {
+  static let minimumWidth: CGFloat = 600
+  static let minimumHeight: CGFloat = 600
+  /// Below this the section switch shows symbols.
+  static let sectionWordsMinimumWidth: CGFloat = 760
+  /// Under everything, where the backdrop doesn't reach: `#090B0D`.
+  static let base = Color(red: 9 / 255, green: 11 / 255, blue: 13 / 255)
 }
 
 struct ContentView: View {
@@ -16,12 +17,18 @@ struct ContentView: View {
   @EnvironmentObject private var queueHandoff: QueueHandoffCoordinator
   @EnvironmentObject private var playlistSaver: QueuePlaylistSaveCoordinator
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
+  @Environment(LibraryNavigation.self) private var navigation
   @StateObject private var volumePresentation = PlaybackVolumePresentationState()
-  private var isRevealingContinueOffer: Bool {
-    nowPlayingPresentation.handoffRevealRequest != nil
-  }
+  /// Measured: a toolbar item can't tell how much room it has, and the queue docks by the window's width.
+  @State private var windowWidth: CGFloat = 1_280
 
   var body: some View {
+    @Bindable var navigation = navigation
+    let queueWidth = codaQueueWidth(windowWidth: windowWidth)
+    let queueIsVisible = codaQueueIsVisible(
+      windowWidth: windowWidth,
+      hasEstablishedConnection: session.hasEstablishedConnection
+    )
     ZStack {
       AppArtworkBackground()
       PlaybackWindowVisibilityObserver()
@@ -31,194 +38,140 @@ struct ContentView: View {
       QueueSelectionReconciler()
         .frame(width: 0, height: 0)
 
-      GeometryReader { geometry in
-        let contentWidth = max(0, geometry.size.width - 20)
-        let contentHeight = max(0, geometry.size.height - 20)
-        let queueWidth = codaQueueWidth(windowWidth: geometry.size.width)
-        let queueIsVisible = codaQueueIsVisible(
-          windowWidth: geometry.size.width,
-          hasEstablishedConnection: session.hasEstablishedConnection
-        )
-
-        ZStack {
-          HStack(alignment: .top, spacing: 10) {
-            NavigationStack(path: $session.path) {
-                RootContentView()
-                  .id(session.rootToken)
-                  .transition(.opacity)
-                  .navigationDestination(for: LibraryRoute.self) { route in
-                    RouteContentView(route: route)
-                  }
+      HStack(spacing: 0) {
+        NavigationStack(path: $navigation.stackPath) {
+          RootContentView()
+            .id(navigation.rootToken)
+            .navigationDestination(for: LibraryRoute.self) { route in
+              RouteContentView(route: route)
             }
-            // Library content dissolves under the titlebar instead of meeting a hard edge.
-            // The native scroll edge effect does not reach this lifted, custom-laid-out
-            // column, so a window-anchored mask fades the titlebar band instead.
-            .mask {
-              GeometryReader { proxy in
-                let windowTop = -proxy.frame(in: .global).minY
-                VStack(spacing: 0) {
-                  Color.clear.frame(height: max(0, windowTop + CodaWindowLayout.titlebarFadeStart))
-                  LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                    .frame(height: CodaWindowLayout.titlebarFadeHeight)
-                  Color.black
-                }
-              }
-            }
-            .animation(.easeOut(duration: 0.14), value: session.rootToken)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.clear)
-            .allowsHitTesting(
-              nowPlayingPresentation.phase.browsingIsInteractive
-            )
-            .accessibilityHidden(
-              !nowPlayingPresentation.phase.browsingIsInteractive
-            )
-            .frame(minWidth: PlaybackDockMetrics.collapsedWidth)
-            .frame(height: contentHeight + CodaWindowLayout.mainContentTopLift)
-            .offset(y: -CodaWindowLayout.mainContentTopLift)
+        }
+        .allowsHitTesting(nowPlayingPresentation.phase.browsingIsInteractive)
+        .accessibilityHidden(!nowPlayingPresentation.phase.browsingIsInteractive)
 
-            if queueIsVisible {
-              Color.clear
-                .frame(width: queueWidth)
-                .allowsHitTesting(false)
-            }
-          }
-          .frame(
-            width: contentWidth,
-            height: contentHeight,
-            alignment: .topLeading
-          )
-          .padding(10)
-
-          ZStack {
-            NowPlayingArtworkBackground()
-            Color.clear
-              .contentShape(Rectangle())
-              .onTapGesture { nowPlayingPresentation.dismiss() }
-          }
-          .ignoresSafeArea(.container, edges: .top)
-          .opacity(nowPlayingPresentation.isPresented ? 1 : 0)
-          .allowsHitTesting(
-            nowPlayingPresentation.phase.presentationIsInteractive
-          )
-          .accessibilityHidden(true)
-          .animation(
-            .easeInOut(duration: NowPlayingPresentationMotion.duration),
-            value: nowPlayingPresentation.isPresented
-          )
-
-          HStack(alignment: .top, spacing: 10) {
-            ZStack(alignment: .bottom) {
-              NowPlayingPresentationView()
-                .opacity(nowPlayingPresentation.isPresented ? 1 : 0)
-                .offset(
-                  y: nowPlayingPresentation.isPresented
-                    ? 0 : NowPlayingPresentationMotion.verticalOffset
-                )
-                .allowsHitTesting(
-                  nowPlayingPresentation.phase.presentationIsInteractive
-                )
-                .accessibilityHidden(
-                  !nowPlayingPresentation.phase.presentationIsInteractive
-                )
-                .animation(
-                  .easeInOut(duration: NowPlayingPresentationMotion.duration),
-                  value: nowPlayingPresentation.isPresented
-                )
-
-              Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {}
-                .allowsHitTesting(nowPlayingPresentation.phase.isTransitioning)
-
-              if session.hasEstablishedConnection {
-                if player.canPlay {
-                  PlaybackVolumePanel()
-                    .frame(
-                      width: PlaybackDockMetrics.volumePanelWidth,
-                      height: PlaybackDockMetrics.volumePanelHeight
-                    )
-                    .offset(x: PlaybackDockMetrics.volumePanelHorizontalOffset)
-                    .padding(.bottom, PlaybackDockMetrics.volumePanelBottomInset)
-                    .onHover { isInside in
-                      volumePresentation.updateHover(.panel, isInside: isInside)
-                    }
-                    .opacity(volumePresentation.isPresented ? 1 : 0)
-                    .scaleEffect(
-                      x: 1,
-                      y: volumePresentation.isPresented ? 1 : 0.82,
-                      anchor: .bottom
-                    )
-                    .allowsHitTesting(volumePresentation.isPresented)
-                    .accessibilityHidden(!volumePresentation.isPresented)
-                    .animation(
-                      .easeOut(duration: 0.16),
-                      value: volumePresentation.isPresented
-                    )
-                }
-
-                CompactPlaybackDockHost(volumePresentation: volumePresentation)
-                  .frame(
-                    width: PlaybackDockMetrics.collapsedWidth,
-                    height: 64
-                  )
-              }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: contentHeight + CodaWindowLayout.mainContentTopLift)
-            .offset(y: -CodaWindowLayout.mainContentTopLift)
-
-            if queueIsVisible {
-              QueuePanel()
-                .frame(width: queueWidth)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .floatingPanel(
-                  surface: .tint,
-                  accent: nowPlayingPresentation
-                    .resolvedAccent(artworkTreatments.accent).color
-                )
-            }
-          }
-          .frame(
-            width: contentWidth,
-            height: contentHeight,
-            alignment: .topLeading
-          )
-          .padding(10)
-
-          if session.hasEstablishedConnection && !queueIsVisible {
-            CompactQueuePeek(queueWidth: queueWidth)
-              .padding(.vertical, 10)
-              .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-          }
+        if queueIsVisible {
+          Color.clear
+            .frame(width: queueWidth + 10)
+            .allowsHitTesting(false)
         }
       }
+
+      NowPlayingArtworkBackground()
+        .ignoresSafeArea()
+        .opacity(nowPlayingPresentation.isPresented ? 1 : 0)
+        .allowsHitTesting(nowPlayingPresentation.phase.presentationIsInteractive)
+        .accessibilityHidden(true)
+        .animation(
+          .easeInOut(duration: NowPlayingPresentationMotion.duration),
+          value: nowPlayingPresentation.isPresented
+        )
+
+      HStack(alignment: .top, spacing: 10) {
+        ZStack(alignment: .bottom) {
+          NowPlayingPresentationView()
+            .opacity(nowPlayingPresentation.isPresented ? 1 : 0)
+            .offset(
+              y: nowPlayingPresentation.isPresented
+                ? 0 : NowPlayingPresentationMotion.verticalOffset
+            )
+            .allowsHitTesting(
+              nowPlayingPresentation.phase.presentationIsInteractive
+            )
+            .accessibilityHidden(
+              !nowPlayingPresentation.phase.presentationIsInteractive
+            )
+            .animation(
+              .easeInOut(duration: NowPlayingPresentationMotion.duration),
+              value: nowPlayingPresentation.isPresented
+            )
+
+          Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture {}
+            .allowsHitTesting(nowPlayingPresentation.phase.isTransitioning)
+
+          if session.hasEstablishedConnection {
+            if player.canPlay {
+              PlaybackVolumePanel()
+                .frame(
+                  width: PlaybackDockMetrics.volumePanelWidth,
+                  height: PlaybackDockMetrics.volumePanelHeight
+                )
+                .offset(x: PlaybackDockMetrics.volumePanelHorizontalOffset)
+                .padding(.bottom, PlaybackDockMetrics.volumePanelBottomInset)
+                .onHover { isInside in
+                  volumePresentation.updateHover(.panel, isInside: isInside)
+                }
+                .opacity(volumePresentation.isPresented ? 1 : 0)
+                .scaleEffect(
+                  x: 1,
+                  y: volumePresentation.isPresented ? 1 : 0.82,
+                  anchor: .bottom
+                )
+                .allowsHitTesting(volumePresentation.isPresented)
+                .accessibilityHidden(!volumePresentation.isPresented)
+                .animation(
+                  .easeOut(duration: 0.16),
+                  value: volumePresentation.isPresented
+                )
+            }
+
+            CompactPlaybackDockHost(volumePresentation: volumePresentation)
+              .frame(
+                width: PlaybackDockMetrics.collapsedWidth,
+                height: 64
+              )
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+        if queueIsVisible {
+          QueuePanel()
+            .frame(width: queueWidth)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .floatingPanel(
+              surface: .tint,
+              accent: nowPlayingPresentation
+                .resolvedAccent(artworkTreatments.accent).color
+            )
+        }
+      }
+      .padding([.horizontal, .bottom], 10)
+
+      if session.hasEstablishedConnection && !queueIsVisible {
+        CompactQueuePeek(queueWidth: queueWidth)
+          .padding(.bottom, 10)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+      }
     }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
     .frame(
-      minWidth: CodaWindowLayout.minimumWidth,
-      minHeight: CodaWindowLayout.minimumHeight
+      minWidth: CodaWindowMetrics.minimumWidth,
+      minHeight: CodaWindowMetrics.minimumHeight
     )
     .toolbar {
       if session.hasEstablishedConnection {
         ToolbarItemGroup(placement: .navigation) {
-          ForEach(SidebarDestination.allCases) { destination in
-            TitlebarNavigationButton(destination: destination)
-          }
+          HistoryButtons()
         }
-        .sharedBackgroundVisibility(.automatic)
-      } else {
-        ToolbarItemGroup(placement: .navigation) {
-          ForEach(SidebarDestination.allCases) { destination in
-            TitlebarNavigationButton(destination: destination)
-              .opacity(0)
-              .disabled(true)
-              .accessibilityHidden(true)
-          }
+        ToolbarItem(placement: .principal) {
+          SectionSwitch(isCompact: windowWidth < CodaWindowMetrics.sectionWordsMinimumWidth)
         }
-        .sharedBackgroundVisibility(.hidden)
+        ToolbarItem {
+          Button(LibrarySection.search.title, systemImage: LibrarySection.search.systemImage) {
+            navigation.select(.search)
+          }
+          .help(LibrarySection.search.title)
+        }
       }
     }
     .toolbar(removing: .title)
+    // The backdrop and the pages run under a toolbar that draws no background of its own. A hard scroll edge (a list's
+    // default) would draw an opaque band there.
+    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+    .containerBackground(CodaWindowMetrics.base, for: .window)
+    .scrollEdgeEffectStyle(.soft, for: .top)
+    .preferredColorScheme(.dark)
     .focusEffectDisabled()
     .sheet(isPresented: $playlistSaver.isPresented) {
       QueuePlaylistSaveSheet()
@@ -239,8 +192,7 @@ struct ContentView: View {
       session.startAutomaticConnection()
       applyArtworkDisplayContext()
     }
-    .onChange(of: session.path) { handleNavigationChange() }
-    .onChange(of: session.selectedRoot) { handleNavigationChange() }
+    .onChange(of: navigation.path) { applyArtworkDisplayContext() }
     .onChange(of: session.hasEstablishedConnection) {
       applyArtworkDisplayContext()
     }
@@ -256,13 +208,6 @@ struct ContentView: View {
     }
   }
 
-  private func handleNavigationChange() {
-    if !isRevealingContinueOffer || session.selectedRoot != .home || !session.path.isEmpty {
-      nowPlayingPresentation.dismissOnNextTurn()
-    }
-    applyArtworkDisplayContext()
-  }
-
   private func revealContinueOfferIfNeeded() {
     guard queueHandoff.continueQueue != nil else {
       nowPlayingPresentation.cancelHandoffReveal()
@@ -272,7 +217,7 @@ struct ContentView: View {
     var transaction = Transaction()
     transaction.disablesAnimations = true
     withTransaction(transaction) {
-      session.selectRoot(.home)
+      navigation.showHomeRoot()
     }
   }
 
@@ -280,7 +225,7 @@ struct ContentView: View {
     artworkTreatments.applyDisplayContext(
       .resolve(
         hasEstablishedConnection: session.hasEstablishedConnection,
-        displayedAlbumID: session.path.last?.displayedAlbumID,
+        displayedAlbumID: navigation.displayedAlbumID,
         playbackIdentity: player.currentEntry?.artworkThemeIdentity
       )
     )
@@ -592,39 +537,62 @@ private final class PlaybackVolumePresentationState: ObservableObject {
   }
 }
 
-private struct TitlebarNavigationButton: View {
-  @EnvironmentObject private var session: AppSession
-  @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
+/// ‹ › (`LibraryNavigation`; ‹ in Now Playing closes it). Also ⌘[ ⌘], a swipe and the mouse's side buttons.
+private struct HistoryButtons: View {
+  // Observed for `canGoBack`, which asks whether Now Playing is shown.
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
-  @State private var isHovering = false
-  let destination: SidebarDestination
+  @Environment(LibraryNavigation.self) private var navigation
 
   var body: some View {
-    Button {
-      nowPlayingPresentation.navigateBeneath { session.selectRoot(destination) }
-    } label: {
-      Image(systemName: destination.systemImage)
-        .font(.system(size: 13, weight: .medium))
-        .frame(width: 28, height: 28)
-        .contentShape(Circle())
-        .background {
-          if isHovering {
-            Circle()
-              .fill(interfaceAccent.opacity(0.18))
+    Button("Back", systemImage: "chevron.left") { navigation.back() }
+      .help(nowPlayingPresentation.isPresented ? "Close Now Playing" : "Back")
+      .disabled(!navigation.canGoBack)
+
+    Button("Forward", systemImage: "chevron.right") { navigation.forward() }
+      .help("Forward")
+      .disabled(!navigation.canGoForward)
+  }
+}
+
+/// Home · Artists · Albums. The lit section is the one you came from (an album opened from Artists keeps Artists lit);
+/// none is lit in Search and Now Playing. Words while there is room, else symbols. Also ⌘1–3 (Library menu).
+private struct SectionSwitch: View {
+  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
+  @Environment(LibraryNavigation.self) private var navigation
+  let isCompact: Bool
+
+  var body: some View {
+    // The toolbar item's view stays and only the control inside it is new when words and symbols swap: the old control
+    // keeps its symbols beside the words, and a new one as the item's own view leaves the toolbar with the old layout.
+    ZStack {
+      Picker("Section", selection: selection) {
+        ForEach(LibrarySection.switchable) { section in
+          Group {
+            if isCompact {
+              Image(systemName: section.systemImage)
+                .accessibilityLabel(section.title)
+            } else {
+              Text(section.title)
+            }
           }
+          .help(section.title)
+          .tag(Optional(section))
         }
-        .foregroundStyle(isHovering ? .primary : .secondary)
+      }
+      .pickerStyle(.segmented)
+      .fixedSize()
+      .id(isCompact)
     }
-    .buttonStyle(.plain)
-    .focusable(false)
-    .focusEffectDisabled()
-    .onHover { isHovering = $0 }
-    .help(destination.title)
-    .accessibilityLabel(destination.title)
   }
 
-  private var interfaceAccent: Color {
-    nowPlayingPresentation.resolvedAccent(artworkTreatments.accent).color
+  private var selection: Binding<LibrarySection?> {
+    Binding(
+      get: {
+        nowPlayingPresentation.isPresented || navigation.root == .search ? nil : navigation.root
+      },
+      set: { section in
+        if let section { navigation.select(section) }
+      })
   }
 }
 
@@ -993,6 +961,7 @@ private struct PlaybackSeekBar: View {
 
 private struct RootContentView: View {
   @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
 
   var body: some View {
     Group {
@@ -1001,19 +970,31 @@ private struct RootContentView: View {
       } else if !session.hasEstablishedConnection {
         NavidromeLoginView()
       } else {
-        switch session.selectedRoot {
+        switch navigation.root {
         case .home:
-          HomeView(resetToken: session.rootToken)
+          HomeView(resetToken: navigation.rootToken)
         case .search:
-          SearchView(resetToken: session.rootToken)
+          SearchView(resetToken: navigation.rootToken)
         case .artists:
-          ArtistsView(kind: .alphabetical, resetToken: session.rootToken)
+          ArtistsView(kind: .alphabetical, resetToken: navigation.rootToken)
         case .albums:
-          AlbumsView(kind: .recentlyAdded, resetToken: session.rootToken)
+          AlbumsView(kind: .recentlyAdded, resetToken: navigation.rootToken)
         }
       }
     }
-    .safeAreaPadding(.top, 14)
+    .modifier(LibraryPageFrame(page: nil))
+  }
+}
+
+/// What every page of the stack has: room under the toolbar, its arrival, and the toolbar's ‹ in place of the stack's.
+private struct LibraryPageFrame: ViewModifier {
+  let page: LibraryRoute?
+
+  func body(content: Content) -> some View {
+    content
+      .safeAreaPadding(.top, 16)
+      .navigationBarBackButtonHidden()
+      .modifier(PageArrival(page: page))
   }
 }
 
@@ -1035,7 +1016,7 @@ private struct RouteContentView: View {
         PlaylistDetailView(playlistID: id)
       }
     }
-    .safeAreaPadding(.top, 14)
+    .modifier(LibraryPageFrame(page: route))
   }
 }
 
@@ -2149,8 +2130,7 @@ private struct NoPressEffectButtonStyle: ButtonStyle {
 }
 
 private struct QueueItemContextMenu: View {
-  @EnvironmentObject private var session: AppSession
-  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
+  @Environment(LibraryNavigation.self) private var navigation
   let albumID: String?
   let album: RemoteAlbum?
   let removalTitle: String
@@ -2160,12 +2140,12 @@ private struct QueueItemContextMenu: View {
   var body: some View {
     if let albumID {
       Button("Show Album", systemImage: "square.stack") {
-        nowPlayingPresentation.navigateBeneath { session.open(.album(albumID)) }
+        navigation.open(.album(albumID))
       }
 
       if let artist = (artistCredit ?? album?.artistCredit)?.artists.first {
         Button("Show Artist", systemImage: "person") {
-          nowPlayingPresentation.navigateBeneath { session.open(.artist(artist.id)) }
+          navigation.open(.artist(artist.id))
         }
       }
 

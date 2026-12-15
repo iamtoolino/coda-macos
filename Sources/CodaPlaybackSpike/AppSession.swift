@@ -1,48 +1,6 @@
 import Combine
 import Foundation
 
-enum SidebarDestination: String, CaseIterable, Identifiable, Sendable {
-  case home
-  case search
-  case artists
-  case albums
-
-  var id: Self { self }
-
-  var title: String {
-    switch self {
-    case .home: "Home"
-    case .search: "Search"
-    case .artists: "Artists"
-    case .albums: "Albums"
-    }
-  }
-
-  var systemImage: String {
-    switch self {
-    case .home: "house"
-    case .search: "magnifyingglass"
-    case .artists: "person.2"
-    case .albums: "square.stack"
-    }
-  }
-}
-
-enum LibraryRoute: Hashable, Sendable {
-  case artistsCollection(ArtistCollectionKind)
-  case albumCollection(AlbumCollectionKind)
-  case artist(String)
-  case album(String)
-  case playlist(String)
-
-  var displayedAlbumID: String? {
-    switch self {
-    case .album(let id): id
-    default: nil
-    }
-  }
-}
-
 enum ConnectionState: Equatable, Sendable {
   case disconnected
   case connecting
@@ -73,9 +31,6 @@ final class AppSession: ObservableObject {
   @Published private(set) var connectionState: ConnectionState = .disconnected
   @Published private(set) var serverDetails: ServerDetails?
   @Published private(set) var handledPlayQueueIdentity: String?
-  @Published var selectedRoot: SidebarDestination = .home
-  @Published var path: [LibraryRoute] = []
-  @Published private(set) var rootToken = UUID()
   @Published private var albumRatingOverrides: [String: Int] = [:]
   @Published private(set) var isUpdatingAlbumRating = false
   @Published private(set) var albumRatingErrorMessage: String?
@@ -292,8 +247,6 @@ final class AppSession: ObservableObject {
     artworkURLs.removeAll()
     let serverURL = client.configuration.serverURL
     connectionState = .connected(serverURL.host ?? serverURL.absoluteString)
-    path.removeAll()
-    rootToken = UUID()
   }
 
   private func prepareForConnection(
@@ -333,7 +286,6 @@ final class AppSession: ObservableObject {
     albumRatingErrorMessage = nil
     ratingUpdateSessionID = nil
     connectionState = .failed(error.localizedDescription)
-    path.removeAll()
     stopRetryingConnection()
     if let configuration, Self.serverIsUnreachable(error) {
       scheduleConnectionRetry(configuration: configuration, loginToStore: loginToStore)
@@ -410,9 +362,6 @@ final class AppSession: ObservableObject {
     artworkURLs.removeAll()
     clearAlbumMetadata()
     connectionState = state
-    selectedRoot = .home
-    path.removeAll()
-    rootToken = UUID()
   }
 
   func isCurrentSession(_ sessionID: UUID) -> Bool {
@@ -426,39 +375,6 @@ final class AppSession: ObservableObject {
 
   func isCurrent(_ request: SessionRequestContext) -> Bool {
     isCurrentSession(request.sessionID)
-  }
-
-  func selectRoot(_ destination: SidebarDestination) {
-    if selectedRoot == destination {
-      if destination == .search {
-        path.removeAll()
-        rootToken = UUID()
-        return
-      }
-      guard !path.isEmpty else { return }
-      path.removeAll()
-      return
-    }
-    selectedRoot = destination
-    path.removeAll()
-    rootToken = UUID()
-  }
-
-  func open(_ route: LibraryRoute) {
-    if let displayedAlbumID = route.displayedAlbumID,
-      path.last?.displayedAlbumID == displayedAlbumID
-    {
-      return
-    }
-    guard path.last != route else { return }
-    path.append(route)
-  }
-
-  @discardableResult
-  func goBack() -> Bool {
-    guard !path.isEmpty else { return false }
-    path.removeLast()
-    return true
   }
 
   func rating(for album: RemoteAlbum) -> Int? {

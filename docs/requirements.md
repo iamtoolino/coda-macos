@@ -11,8 +11,8 @@ linked from each area.
 - **REQ-PLAT-1** Coda runs on macOS 26 or newer on Apple silicon, as a native SwiftUI and AppKit app.
 - **REQ-PLAT-2** Coda follows native macOS behaviour for keyboard focus, first click, inactive
   windows, accessibility, menus and window resizing. Shortcuts that are also text keys (Space, ⌘←,
-  ⌘→, ⌘⌫) edit the text while a text field is in use, and window commands wait while a sheet or
-  alert is open.
+  ⌘→, ⌘↑, ⌘⌫) edit the text while a text field is in use, and window commands wait while a sheet or
+  alert is open. Back and Forward also work with the trackpad swipe and the mouse's side buttons.
 - **REQ-PLAT-3** Coda responds to media keys and publishes the current track to macOS Now Playing.
 
 ## Server and account (SRV)
@@ -66,6 +66,7 @@ linked from each area.
   song again from where it stopped, or from the start if it never played.
 - **REQ-PLAY-7** When the queue has finished, it stays listed, the playback controls stay visible and
   Play starts it again from its first song.
+- **REQ-PLAY-8** Volume and mute have menu commands and shortcuts.
 
 ## Appearance (UI)
 
@@ -73,10 +74,13 @@ linked from each area.
   cover and Liquid Glass controls.
 - **REQ-UI-2** Now Playing is a dedicated immersive view whose cover, background and accents follow
   every track change.
-- **REQ-UI-3** Navigating from Now Playing (toolbar, menu, Back, artist or album link) opens the new
-  page beneath it, then Now Playing closes over it. Now Playing never opens by itself while a sheet
-  or alert is open.
+- **REQ-UI-3** Navigating from Now Playing (toolbar, menu, artist or album link) opens the new page
+  beneath it, then Now Playing closes over it. Now Playing closes only through its cover, Esc, Back,
+  ⌘E or a step in the library ([interface behaviour](behaviour/ui.md)). It never opens by itself
+  while a sheet or alert is open.
 - **REQ-UI-4** A cover keeps its picture until the next one has loaded.
+- **REQ-UI-5** Coda uses the system's controls. Each exception is listed with its reason in
+  [interface behaviour](behaviour/ui.md#bp-ui-3-exceptions-to-system-controls).
 
 ## Privacy (PRIV)
 
