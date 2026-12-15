@@ -1,7 +1,6 @@
 # Queue and playlist presentation
 
-Queue and playlist use the same grouping policy. Rendering and interaction remain owned by
-their respective views.
+The queue and playlists use the same grouping rules. Each view draws and edits its own rows.
 
 ## BP-QG-1 Grouping rules
 
@@ -11,49 +10,55 @@ their respective views.
 - Partial albums, out-of-order track numbers, multidisc albums, and duplicate songs can share
   a group. Adding the same album twice consecutively produces one combined group.
 - Intervening music splits groups. Moving or removing it may reunite neighbouring groups.
-- A single track is a standalone occurrence, even when its release has only one track.
 - Missing or blank album IDs always produce separate singleton groups. Do not guess from titles,
   artists, artwork, or insertion history.
 - Never join the end of the list to its beginning for repeat playback.
 
-Queue album-header selection, drag, and removal apply to all occurrences in the visible group,
-including repeated copies. Occurrence UUIDs stay distinct even when song IDs are identical.
-Disc actions apply to the contiguous section beneath that disc heading. If a repeated album
-produces two separate Disc 1 sections, their actions and durations remain separate.
+Which groups show as an album differs by list: in the queue three songs or more, on playlists two.
+ReplayGain and album resume count from two songs, whatever the list shows.
 
-## BP-QG-2 Ownership
+## BP-QG-2 The queue's list
 
-`AlbumSequenceResolver` owns normalized album identity, neighbouring-track context, and contiguous
-group ranges. It accepts metadata directly; a playlist does not need stream URLs or synthetic
-queue entries to use it. The queue adapter also supplies explicit continuation intent for album
-resume, which does not change grouping or ReplayGain's adjacency rule.
+The queue is a system list; the system draws selection, the insertion line and the scroll bars.
 
-`TrackListPresentation` adapts those ranges to queue occurrences and indexed playlist songs.
-It preserves each surface's identity model and computes group labels and contiguous disc metadata
-once per group. Queue rows use indexed section lookups; section selection is computed once per
-section for each render, rather than rescanning the group for every row.
-`TrackListAlbumLabel` shares header contents at compact and regular sizes.
-`TrackListStandaloneLabel` shares standalone row contents, using `TrackRowLabel` for track text.
+- An album's header and a disc heading are rows of their own and stand for all their songs, repeated
+  copies included: a click selects them, a drag moves them, and their menus act on them. A header
+  shows selected exactly while all its songs are.
+- A disc heading covers the contiguous songs beneath it. If a repeated album has two Disc 1
+  sections, their actions and lengths stay separate.
+- Double-click, or Return with one song selected, plays. A double-click on a header does nothing.
+- A drop goes before the next song that isn't being dragged.
+- The current song moves to the middle when the column appears, when another queue takes its place and
+  with Go to Current Song, never on a song change.
 
-The queue keeps ownership of drop geometry, scrolling, collection actions, and occurrence-based
-selection. The playlist keeps index-based selection and copying tracks into the queue. Playback
-ordering and mutations remain in `PlayerController`; presentation never writes back a regrouped
-or sorted queue.
+`AlbumSequenceResolver` owns album identity, neighbouring-track context and contiguous group ranges.
+It accepts metadata directly; a playlist does not need stream URLs or synthetic queue entries to use
+it. The queue also supplies explicit continuation intent for album resume, which changes neither
+grouping nor ReplayGain's adjacency rule. `TrackListPresentation` adapts the ranges to queue entries
+and playlist songs, and `QueueRows` turns the queue's groups into rows and maps selected rows to
+songs. Order and edits belong to `PlayerController`; presentation never writes back a regrouped or
+sorted queue.
 
 ## BP-QG-3 Row layout
 
 The current track's indicator shows sound waves while playing and none while paused, in the queue,
 on playlists and on album pages.
 
-Standalone rows show cover, title, track artist, duration, and a playback indicator over the cover,
-without an album header, disc heading, or original album track number. Both surfaces use those rules with their existing density: 36-point
-covers in the queue and 44-point covers in playlists. Album runs keep their headers and numbered
-track rows. An album header shows the album's own release year once the album's data is known, and
-no year before that; a track's year is never used. All groups use consistent spacing provided by their row and wrapper padding, without
-extra gaps around album runs. Moving or removing tracks updates the layout immediately as groups
+In the queue:
+
+- An album's header has a 44-point cover, the album, and "artist · year · length".
+- Its songs show number, title and length; a compilation's songs also name their artist. A disc
+  heading shows only for albums with several discs or disc titles.
+- Other songs show a 30-point cover, title, "artist · album" and length.
+- The current song's title takes the accent, and the indicator stands in the number's place, or
+  before the title where there is no number. A selected row uses the selection's own text colour.
+
+On playlists, standalone rows show a 44-point cover with the indicator over it, title, track artist
+and length, without an album header, disc heading or original track number.
+
+An album header shows the album's own release year once the album's data is known, and no year before
+that; a track's year is never used. Moving or removing tracks updates the layout immediately as groups
 split or reunite.
-The queue retains its wrapper, row identity, scroll target, measurement callbacks, and interaction
-modifiers for both layouts.
 
 Presentation follows the current list immediately. ReplayGain and album-resume eligibility use
 the playback occurrence snapshot instead: editing neighbours must not retroactively change an
@@ -61,13 +66,12 @@ already-started song's gain or bookmark eligibility.
 
 ## BP-QG-4 Verification
 
-Automated checks cover identical queue/playlist boundaries, missing IDs, partial and repeated
-albums, duplicate song occurrences, split/reunion after movement, deletion down to a singleton,
-selection and playback identity, and repeated disc-section action scope.
+Automated checks cover group boundaries, missing IDs, partial and repeated albums, duplicate songs,
+split and reunion after movement, disc sections, the queue's rows, what a selection of rows stands
+for, and where a drop goes.
 
-For UI verification, inspect a normal-width window with the docked queue and a narrow window with
-the compact queue overlay. Check repeated album additions, track and header multi-selection,
-dragging a track out and back, disc selection/removal, drops at group boundaries, Return to Playing,
-restoration, and inactive-window first clicks. Compare header appearance and track order in the
-playlist, including standalone rows with long titles, missing artwork, playing and paused playback,
-and selection in each layout. Automated policy tests do not verify SwiftUI geometry or native drag sessions.
+For UI verification, show the queue in a normal-width window and at the minimum width. Check repeated
+album additions, selecting songs and headers, dragging a song out and back, disc selection and removal,
+drops at group boundaries, Go to Current Song, restoration, and first clicks in an inactive window.
+Compare playlists, including standalone rows with long titles, missing artwork, playing and paused
+playback, and selection. Automated tests do not verify SwiftUI geometry or native drag sessions.

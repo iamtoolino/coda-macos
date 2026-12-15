@@ -76,13 +76,11 @@ final class PlayerController: ObservableObject {
   @Published private(set) var queue: [QueueEntry] = [] {
     didSet {
       queueEntryIDs = queue.map(\.id)
-      queueDurationSeconds = queue.reduce(0) { $0 + $1.durationSeconds }
       queueRevision &+= 1
     }
   }
   /// Derived from `queue` once per change so views can observe and read them cheaply.
   private(set) var queueEntryIDs: [UUID] = []
-  private(set) var queueDurationSeconds = 0
   private(set) var queueRevision = 0
   @Published private(set) var currentIndex: Int?
   @Published private(set) var artworkQueueContext = PlaybackArtworkQueueContext(
@@ -105,8 +103,8 @@ final class PlayerController: ObservableObject {
   private var engineNextItem: PlaybackBackendItem?
   private var hasStartedCurrentOccurrence = false
   @Published private(set) var playbackEngineName = "Unknown"
-  @Published private(set) var queueTopScrollRequest = 0
-  @Published private(set) var queueCurrentScrollRequest = 0
+  /// Counts whole new queues, as opposed to edits of the same one.
+  @Published private(set) var queueReplacements = 0
 
   let timeline = PlaybackTimeline()
 
@@ -230,22 +228,15 @@ final class PlayerController: ObservableObject {
     _ entries: [QueueEntry],
     startAt index: Int = 0,
     positionSeconds: Double = 0,
-    startsPlaying: Bool = true,
-    scrollQueueToTop: Bool = false,
-    scrollQueueToCurrent: Bool = false
+    startsPlaying: Bool = true
   ) {
     backend.clear()
     queue = entries
-    if scrollQueueToTop, !entries.isEmpty {
-      queueTopScrollRequest &+= 1
-    }
-    if scrollQueueToCurrent, !entries.isEmpty {
-      queueCurrentScrollRequest &+= 1
-    }
     guard !entries.isEmpty else {
       resetPublishedState()
       return
     }
+    queueReplacements &+= 1
 
     let boundedIndex = max(0, min(index, entries.count - 1))
     load(
@@ -348,10 +339,6 @@ final class PlayerController: ObservableObject {
     updateNowPlayingInfo()
   }
 
-  func remove(entryID: UUID) {
-    remove(entryIDs: [entryID])
-  }
-
   func remove(entryIDs: [UUID]) {
     let removedIDs = Set(entryIDs)
     guard !removedIDs.isEmpty, queue.contains(where: { removedIDs.contains($0.id) }) else {
@@ -432,8 +419,7 @@ final class PlayerController: ObservableObject {
       snapshot.entries,
       startAt: snapshot.currentIndex ?? 0,
       positionSeconds: snapshot.positionSeconds,
-      startsPlaying: snapshot.wasPlaying,
-      scrollQueueToCurrent: true
+      startsPlaying: snapshot.wasPlaying
     )
     // Registering the clear again while undoing makes it available as Redo.
     undoManager?.registerUndo(withTarget: self) { player in

@@ -10,29 +10,24 @@ struct QueueDiscSection {
 
 struct QueueGroup: Identifiable {
   let id: UUID
-  let startIndex: Int
   let entries: [QueueEntry]
   let entryIDs: [UUID]
   let showsDiscHeadings: Bool
   let discSections: [QueueDiscSection]
-  private let discSectionIndices: [Int]
   private let durationSeconds: Int
 
-  init(id: UUID, startIndex: Int, entries: [QueueEntry]) {
+  init(id: UUID, entries: [QueueEntry]) {
     self.id = id
-    self.startIndex = startIndex
     self.entries = entries
     entryIDs = entries.map(\.id)
     durationSeconds = entries.reduce(0) { $0 + $1.durationSeconds }
     var sections: [QueueDiscSection] = []
-    var indices: [Int] = []
     var start = 0
     while start < entries.count {
       let number = max(1, entries[start].discNumber ?? 1)
       var end = start + 1
       while end < entries.count, max(1, entries[end].discNumber ?? 1) == number { end += 1 }
       let slice = entries[start..<end]
-      indices.append(contentsOf: repeatElement(sections.count, count: end - start))
       sections.append(QueueDiscSection(
         range: start..<end, number: number,
         subtitle: slice.first { $0.discSubtitle?.nonEmpty != nil }?.discSubtitle,
@@ -42,38 +37,18 @@ struct QueueGroup: Identifiable {
       start = end
     }
     discSections = sections
-    discSectionIndices = indices
     showsDiscHeadings = Set(sections.map(\.number)).count > 1
       || sections.contains { $0.subtitle != nil }
   }
 
-  var isStandalone: Bool { entries.count == 1 }
+  /// The column shows a run as an album from three songs on; ReplayGain and album resume count from two (BP-QG-1).
+  var isAlbumBlock: Bool { albumID != nil && entries.count >= 3 }
   var albumID: String? { AlbumSequenceResolver.normalizedAlbumID(entries.first?.albumID) }
   var albumTitle: String { entries.first?.album.nonEmpty ?? "Unknown Album" }
   var artist: String { entries.first?.albumArtistName.nonEmpty ?? "Unknown Artist" }
 
   func detail(album: RemoteAlbum?) -> String {
     albumGroupDetail(album: album, durationSeconds: durationSeconds)
-  }
-
-  func discSectionIndex(at offset: Int) -> Int? {
-    guard discSectionIndices.indices.contains(offset) else { return nil }
-    return discSectionIndices[offset]
-  }
-
-  func beginsDiscSection(at offset: Int) -> Bool {
-    guard showsDiscHeadings, let section = discSection(at: offset) else { return false }
-    return section.range.lowerBound == offset
-  }
-
-  func discNumber(at offset: Int) -> Int { discSection(at: offset)?.number ?? 1 }
-  func discSubtitle(at offset: Int) -> String? { discSection(at: offset)?.subtitle }
-  func discDuration(at offset: Int) -> Int { discSection(at: offset)?.durationSeconds ?? 0 }
-  func discEntryIDs(at offset: Int) -> [UUID] { discSection(at: offset)?.entryIDs ?? [] }
-
-  private func discSection(at offset: Int) -> QueueDiscSection? {
-    guard let index = discSectionIndex(at: offset) else { return nil }
-    return discSections[index]
   }
 }
 
@@ -99,8 +74,7 @@ struct PlaylistGroup: Identifiable {
 
 func queueGroups(_ entries: [QueueEntry]) -> [QueueGroup] {
   AlbumSequenceResolver.groups(albumIDs: entries.map(\.albumID)).map { group in
-    QueueGroup(id: entries[group.range.lowerBound].id, startIndex: group.range.lowerBound,
-               entries: Array(entries[group.range]))
+    QueueGroup(id: entries[group.range.lowerBound].id, entries: Array(entries[group.range]))
   }
 }
 

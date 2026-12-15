@@ -484,6 +484,25 @@ struct NavidromeTests {
     #expect(coordinator.continueQueue == nil)
   }
 
+  @Test("REQ-QUEUE-4: Not Now drops an offer until a client saves its queue again")
+  func declinedOffer() {
+    let coordinator = QueueHandoffCoordinator(
+      session: AppSession(loadCredentials: false), player: PlayerController(backend: TestPlaybackBackend()))
+    var queue = RemotePlayQueue(
+      position: 1_000, changed: "2025-01-02T03:04:05Z", changedBy: "Coda Android",
+      entry: [RemoteSong(id: "android-song", title: "Android Song")])
+    #expect(queue.continueTitle == "Continue from Coda Android")
+    #expect(queue.savedAt != nil)
+    coordinator.observeRemoteQueue(queue)
+    coordinator.declineOffer()
+    #expect(coordinator.continueQueue == nil)
+    coordinator.observeRemoteQueue(queue)
+    #expect(coordinator.continueQueue == nil)
+    queue.changed = "2025-01-02T03:05:05Z"
+    coordinator.observeRemoteQueue(queue)
+    #expect(coordinator.continueQueue == queue)
+  }
+
   @Test("ignored remote queues clear an obsolete continue candidate")
   func ignoredRemoteQueuesClearContinueCandidate() {
     let session = AppSession(loadCredentials: false)

@@ -19,10 +19,9 @@ struct TrackListPresentationTests {
     #expect(groups.map(\.isAlbumSequence) == [true, false, true, false, false, false])
     let queue = queueGroups(entries)
     let playlist = playlistGroups(songs)
-    #expect(queue.map { $0.startIndex..<($0.startIndex + $0.entries.count) } == expected)
+    #expect(queue.map(\.entryIDs) == expected.map { Array(entries[$0]).map(\.id) })
     #expect(playlist.map { $0.songs.map(\.index) } == expected.map(Array.init))
-    #expect(queue.map(\.isStandalone) == [false, true, false, true, true, true])
-    #expect(playlist.map(\.isStandalone) == queue.map(\.isStandalone))
+    #expect(playlist.map(\.isStandalone) == [false, true, false, true, true, true])
     #expect(queue.flatMap(\.entryIDs) == entries.map(\.id))
     #expect(playlist.flatMap(\.songs).map(\.song.id) == songs.map(\.id))
     #expect(Set(playlist.flatMap(\.songs).map(\.id)).count == songs.count)
@@ -58,9 +57,6 @@ struct TrackListPresentationTests {
     #expect(queueGroups(player.queue).count == 1)
     #expect(group.entryIDs == (first + second).map(\.id))
     #expect(Set(group.entryIDs).count == 4)
-    let selection = QueueSelectionModel()
-    selection.select(group.entryIDs, orderedBy: player.queue.map(\.id), modifiers: [])
-    #expect(selection.selectedEntryIDs == group.entryIDs)
     player.remove(entryIDs: group.entryIDs)
     #expect(player.queue.isEmpty)
   }
@@ -74,19 +70,15 @@ struct TrackListPresentationTests {
     let other = entry("other", albumID: "B")
     player.replaceQueue([a, b, other], startsPlaying: true)
     let occurrence = player.playbackOccurrenceID
-    let selection = QueueSelectionModel()
-    selection.select([b.id], orderedBy: player.queue.map(\.id), modifiers: [])
     #expect(player.move(entryIDs: [b.id], before: nil))
     #expect(queueGroups(player.queue).map(\.entryIDs) == [[a.id], [other.id], [b.id]])
     #expect(player.move(entryIDs: [b.id], before: other.id))
     #expect(queueGroups(player.queue).map(\.entryIDs) == [[a.id, b.id], [other.id]])
-    selection.reconcile(with: player.queue.map(\.id))
-    #expect(selection.selectedEntryIDs == [b.id])
     #expect(player.playbackOccurrenceID == occurrence)
     #expect(player.currentEntry?.id == a.id)
     #expect(backend.loadCalls.count == 1)
-    player.remove(entryID: b.id)
-    #expect(queueGroups(player.queue).allSatisfy { $0.isStandalone })
+    player.remove(entryIDs: [b.id])
+    #expect(queueGroups(player.queue).allSatisfy { $0.entries.count == 1 })
     #expect(AlbumSequenceResolver.context(in: player.queue, at: 0)?.isAlbumSequence == false)
     #expect(player.currentAlbumSequence?.isAlbumSequence == true)
   }
@@ -105,7 +97,6 @@ struct TrackListPresentationTests {
     #expect(groups.first?.albumID == "A")
     #expect(groups.first?.entries.map(\.trackNumber) == [9, 1])
     #expect(groups.first?.showsDiscHeadings == true)
-    #expect(groups.first?.beginsDiscSection(at: 1) == true)
   }
 
   @Test("Empty inputs and singletons keep valid boundaries and unique scroll identities")
@@ -124,26 +115,17 @@ struct TrackListPresentationTests {
   func repeatedDiscs() throws {
     let entries = [1, 2, 1, 2].map { entry("song", albumID: "A", disc: $0) }
     let group = try #require(queueGroups(entries).first)
-    #expect(group.entries.count == 4)
-    #expect(group.beginsDiscSection(at: 2))
-    #expect(group.discEntryIDs(at: 0) == [entries[0].id])
-    #expect(group.discEntryIDs(at: 2) == [entries[2].id])
-    #expect(group.discDuration(at: 0) == 60)
-    #expect(group.discDuration(at: 2) == 60)
+    #expect(group.discSections.map(\.entryIDs) == entries.map { [$0.id] })
+    #expect(group.discSections.map(\.durationSeconds) == [60, 60, 60, 60])
   }
 
-  @Test("Rows map to their contiguous disc section, including repeated disc numbers")
-  func indexedDiscSections() throws {
+  @Test("Disc sections are contiguous, including repeated disc numbers")
+  func contiguousDiscSections() throws {
     let entries = [1, 1, 2, 2, 1, 1].map { entry("song", albumID: "A", disc: $0) }
     let group = try #require(queueGroups(entries).first)
     #expect(group.discSections.map(\.range) == [0..<2, 2..<4, 4..<6])
-    #expect(entries.indices.map { group.discSectionIndex(at: $0) } == [0, 0, 1, 1, 2, 2])
-    #expect(entries.indices.filter { group.beginsDiscSection(at: $0) } == [0, 2, 4])
-    #expect(group.discEntryIDs(at: 1) == Array(entries[0..<2]).map(\.id))
-    #expect(group.discEntryIDs(at: 5) == Array(entries[4..<6]).map(\.id))
-    #expect(group.discDuration(at: 5) == 120)
-    #expect(group.discSectionIndex(at: -1) == nil)
-    #expect(group.discSectionIndex(at: 6) == nil)
+    #expect(group.discSections[2].entryIDs == entries[4..<6].map(\.id))
+    #expect(group.discSections[2].durationSeconds == 120)
   }
 
   private func entry(_ songID: String, albumID: String?, track: Int = 1, disc: Int = 1) -> QueueEntry {

@@ -46,12 +46,14 @@ linked from each area.
 
 - **REQ-QUEUE-1** The queue is visible and editable: selection, drag-and-drop reordering, removal,
   undoable Clear Queue and saving as a playlist. Home lists a saved playlist at once.
-- **REQ-QUEUE-2** The queue and playlists group contiguous tracks of one album
-  ([queue grouping](behaviour/queue-grouping.md)).
-- **REQ-QUEUE-3** The queue docks beside the content in wide windows and slides in from the right
-  edge in narrow ones.
+- **REQ-QUEUE-2** The queue shows three or more songs of one album in a row as an album. Playlists
+  group contiguous tracks of one album ([queue grouping](behaviour/queue-grouping.md)).
+- **REQ-QUEUE-3** The queue is a column beside the page. Only the user shows or hides it, and Coda
+  remembers that.
 - **REQ-QUEUE-4** Coda restores the saved queue on launch and supports OpenSubsonic queue handoff
-  with other clients. A place saved at the very end of a song resumes just before that end.
+  with other clients. A place saved at the very end of a song resumes just before that end. A queue
+  from another client is offered by a toolbar button that shows only while there is an offer. Coda
+  never changes the page, scrolls or closes Now Playing for it.
 
 ## Playback (PLAY)
 

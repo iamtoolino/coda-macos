@@ -18,17 +18,16 @@ struct TrackListStandaloneLabel: View {
   let isCurrent: Bool
   let isPlaying: Bool
   let accent: Color
-  var compact = false
 
   var body: some View {
-    HStack(spacing: compact ? 10 : 12) {
+    HStack(spacing: 12) {
       ArtworkImage(url: artworkURL)
-        .frame(width: compact ? 36 : 44, height: compact ? 36 : 44)
+        .frame(width: 44, height: 44)
         .overlay {
           // White on a scrim: an accent derived from this very cover would blend into it.
           if isCurrent {
             ZStack {
-              CodaCover.shape(for: compact ? 36 : 44)
+              CodaCover.shape(for: 44)
                 .fill(.black.opacity(0.4))
               CurrentTrackGlyph(isPlaying: isPlaying)
                 .font(.callout)
@@ -41,8 +40,8 @@ struct TrackListStandaloneLabel: View {
         artist: artist,
         isCompilation: false,
         titleColor: isCurrent ? accent : .primary,
-        titleFont: compact ? .callout : .body,
-        artistFont: compact ? .caption2 : .caption,
+        titleFont: .body,
+        artistFont: .caption,
         alwaysShowsArtist: true
       )
       Spacer(minLength: 4)

@@ -173,21 +173,11 @@ struct LibraryInteractionTests {
     #expect(item.canonicalAlbumArtworkID == nil)
   }
 
-  @Test("queue reorder drag payload round trip")
-  func queueReorderDragPayloadRoundTrip() throws {
-    let items = [
-      QueueReorderDragItem.albumBlock([UUID(), UUID()]),
-      QueueReorderDragItem.tracks([UUID(), UUID()]),
-    ]
-    let data = try JSONEncoder().encode(items)
-    #expect(try JSONDecoder().decode([QueueReorderDragItem].self, from: data) == items)
-  }
-
   @Test("unified queue drop payload round trip")
   func unifiedQueueDropPayloadRoundTrip() throws {
     let items = [
       QueueDropItem.library(.album("album/1")),
-      QueueDropItem.reorder(.track(UUID())),
+      QueueDropItem.reorder([UUID(), UUID()]),
     ]
     let data = try JSONEncoder().encode(items)
     #expect(try JSONDecoder().decode([QueueDropItem].self, from: data) == items)
@@ -232,7 +222,7 @@ struct LibraryInteractionTests {
     #expect(shiftedWithoutAnchor.anchorIDs == ["four"])
   }
 
-  @Test("queue collection selection follows macOS modifier semantics")
+  @Test("collection selection follows macOS modifier semantics")
   func queueCollectionSelectionFollowsMacosModifierSemantics() {
     let ordered = ["a1", "a2", "b1", "b2", "c1", "c2"]
     let albumA = ["a1", "a2"]
@@ -263,298 +253,6 @@ struct LibraryInteractionTests {
     #expect(queueSelectionContainsAll(ordered, collection: albumA))
     #expect(queueSelectionContainsAll(ordered, collection: albumB))
     #expect(!queueSelectionContainsAll(albumA, collection: albumB))
-    #expect(queueCollectionDragIDs(collection: albumB, selected: ordered) == ordered)
-    #expect(queueCollectionDragIDs(collection: albumB, selected: albumA) == albumB)
-  }
-
-  @Test("queue selection survives focus changes and follows queue mutations")
-  func queueSelectionSurvivesFocusChangesAndFollowsQueueMutations() {
-    let ids = [UUID(), UUID(), UUID()]
-    let selection = QueueSelectionModel()
-
-    selection.selectAll(ids)
-    #expect(selection.selectedEntryIDs == ids)
-
-    selection.reconcile(with: [ids[2], ids[0]])
-    #expect(selection.selectedEntryIDs == [ids[2], ids[0]])
-
-    selection.remove([ids[2]])
-    #expect(selection.selectedEntryIDs == [ids[0]])
-
-    selection.clear()
-    #expect(selection.selectedEntryIDs == nil)
-  }
-
-  @Test("queue select-all routes only to a visible main-window queue")
-  func queueSelectAllRoutesOnlyToVisibleMainWindowQueue() {
-    let route = { (mainWindow: Bool, queueVisible: Bool, textEditing: Bool) in
-      shouldRouteQueueSelectAllShortcut(
-        modifiers: .command,
-        charactersIgnoringModifiers: "a",
-        appIsActive: true,
-        mainPlaybackWindowIsKey: mainWindow,
-        queueIsVisible: queueVisible,
-        isTextEditing: textEditing
-      )
-    }
-
-    #expect(route(true, true, false))
-    #expect(!route(true, false, false))
-    #expect(!route(false, true, false))
-    #expect(!route(true, true, true))
-    #expect(
-      shouldRouteQueueSelectAllShortcut(
-        modifiers: [.command, .capsLock],
-        charactersIgnoringModifiers: "a",
-        appIsActive: true,
-        mainPlaybackWindowIsKey: true,
-        queueIsVisible: true,
-        isTextEditing: false
-      ))
-    #expect(
-      !shouldRouteQueueSelectAllShortcut(
-        modifiers: [.command, .shift],
-        charactersIgnoringModifiers: "a",
-        appIsActive: true,
-        mainPlaybackWindowIsKey: true,
-        queueIsVisible: true,
-        isTextEditing: false
-      ))
-    #expect(codaQueueWidth(windowWidth: 800) == 285)
-    #expect(codaQueueWidth(windowWidth: 2_000) == 330)
-    #expect(codaQueueIsVisible(windowWidth: 800, hasEstablishedConnection: true))
-    #expect(!codaQueueIsVisible(windowWidth: 700, hasEstablishedConnection: true))
-    #expect(!codaQueueIsVisible(windowWidth: 1_440, hasEstablishedConnection: false))
-  }
-
-  @Test("compact queue presentation enables select-all only while visible")
-  func compactQueueSelectAllVisibility() {
-    func routes(compactVisible: Bool, connected: Bool = true, textEditing: Bool = false) -> Bool {
-      shouldRouteQueueSelectAllShortcut(
-        modifiers: .command,
-        charactersIgnoringModifiers: "a",
-        appIsActive: true,
-        mainPlaybackWindowIsKey: true,
-        queueIsVisible: codaQueueIsVisible(
-          windowWidth: 700,
-          hasEstablishedConnection: connected,
-          compactQueueIsPresented: compactVisible
-        ),
-        isTextEditing: textEditing
-      )
-    }
-    #expect(routes(compactVisible: true))
-    #expect(!routes(compactVisible: false))
-    #expect(!routes(compactVisible: true, connected: false))
-    #expect(!routes(compactVisible: true, textEditing: true))
-  }
-
-  @Test("Escape leaves Now Playing from the main window outside text editing")
-  func escapeDismissesNowPlayingOutsideTextEditing() {
-    let route = {
-      (presented: Bool, mainWindow: Bool, textEditing: Bool, compactQueue: Bool) in
-      shouldRouteNowPlayingDismissShortcut(
-        modifiers: [],
-        charactersIgnoringModifiers: "\u{1B}",
-        appIsActive: true,
-        mainPlaybackWindowIsKey: mainWindow,
-        isTextEditing: textEditing,
-        compactQueueIsPresented: compactQueue,
-        nowPlayingIsPresented: presented
-      )
-    }
-
-    #expect(route(true, true, false, false))
-    #expect(!route(false, true, false, false))
-    #expect(!route(true, false, false, false))
-    #expect(!route(true, true, true, false))
-    #expect(!route(true, true, false, true))
-    #expect(
-      !shouldRouteNowPlayingDismissShortcut(
-        modifiers: .command,
-        charactersIgnoringModifiers: "\u{1B}",
-        appIsActive: true,
-        mainPlaybackWindowIsKey: true,
-        isTextEditing: false,
-        compactQueueIsPresented: false,
-        nowPlayingIsPresented: true
-      ))
-  }
-
-  @Test("queue Escape clears only a visible main-window selection")
-  func queueEscapeClearsOnlyAVisibleMainWindowSelection() {
-    let route = {
-      (mainWindow: Bool, queueVisible: Bool, textEditing: Bool, hasSelection: Bool) in
-      shouldRouteQueueClearSelectionShortcut(
-        modifiers: [],
-        charactersIgnoringModifiers: "\u{1B}",
-        appIsActive: true,
-        mainPlaybackWindowIsKey: mainWindow,
-        queueIsVisible: queueVisible,
-        isTextEditing: textEditing,
-        hasSelection: hasSelection
-      )
-    }
-
-    #expect(route(true, true, false, true))
-    #expect(!route(true, true, false, false))
-    #expect(!route(true, false, false, true))
-    #expect(!route(false, true, false, true))
-    #expect(!route(true, true, true, true))
-    #expect(
-      !shouldRouteQueueClearSelectionShortcut(
-        modifiers: .command,
-        charactersIgnoringModifiers: "\u{1B}",
-        appIsActive: true,
-        mainPlaybackWindowIsKey: true,
-        queueIsVisible: true,
-        isTextEditing: false,
-        hasSelection: true
-      ))
-  }
-
-  @Test("queue track-based reveal keeps fitting albums together")
-  func queueTrackBasedRevealForFittingAlbum() {
-    #expect(
-      queueTrackBasedRevealAction(
-        trackCount: 16,
-        currentOffset: 0,
-        discHeaderOffsets: [],
-        isAutomatic: true,
-        automaticWithinSameAlbum: false,
-        previousTrackIsVisible: true,
-        albumTracksAreFullyVisible: false,
-        currentTrackIsVisible: true,
-        targetIsBelow: true
-      ) == .bottom)
-    #expect(
-      queueTrackBasedRevealAction(
-        trackCount: 16,
-        currentOffset: 5,
-        discHeaderOffsets: [],
-        isAutomatic: true,
-        automaticWithinSameAlbum: false,
-        previousTrackIsVisible: true,
-        albumTracksAreFullyVisible: true,
-        currentTrackIsVisible: true,
-        targetIsBelow: true
-      ) == nil)
-    #expect(
-      queueTrackBasedRevealAction(
-        trackCount: 16,
-        currentOffset: 5,
-        discHeaderOffsets: [],
-        isAutomatic: true,
-        automaticWithinSameAlbum: true,
-        previousTrackIsVisible: true,
-        albumTracksAreFullyVisible: false,
-        currentTrackIsVisible: true,
-        targetIsBelow: false
-      ) == nil)
-    #expect(
-      queueTrackBasedRevealAction(
-        trackCount: 16,
-        currentOffset: 0,
-        discHeaderOffsets: [],
-        isAutomatic: true,
-        automaticWithinSameAlbum: false,
-        previousTrackIsVisible: false,
-        albumTracksAreFullyVisible: false,
-        currentTrackIsVisible: false,
-        targetIsBelow: true
-      ) == nil)
-  }
-
-  @Test("queue track-based reveal progresses through oversized albums")
-  func queueTrackBasedRevealForOversizedAlbum() {
-    #expect(
-      queueTrackBasedRevealAction(
-        trackCount: 69,
-        currentOffset: 0,
-        discHeaderOffsets: [],
-        isAutomatic: false,
-        automaticWithinSameAlbum: false,
-        previousTrackIsVisible: true,
-        albumTracksAreFullyVisible: false,
-        currentTrackIsVisible: true,
-        targetIsBelow: true
-      ) == .top)
-    #expect(
-      queueTrackBasedRevealAction(
-        trackCount: 69,
-        currentOffset: 12,
-        discHeaderOffsets: [],
-        isAutomatic: true,
-        automaticWithinSameAlbum: false,
-        previousTrackIsVisible: true,
-        albumTracksAreFullyVisible: false,
-        currentTrackIsVisible: false,
-        targetIsBelow: true
-      ) == .top)
-    #expect(
-      queueTrackBasedRevealAction(
-        trackCount: 69,
-        currentOffset: 20,
-        discHeaderOffsets: [],
-        isAutomatic: true,
-        automaticWithinSameAlbum: true,
-        previousTrackIsVisible: true,
-        albumTracksAreFullyVisible: false,
-        currentTrackIsVisible: true,
-        targetIsBelow: true
-      ) == nil)
-    let middle = queueTrackBasedRevealAction(
-      trackCount: 69,
-      currentOffset: 34,
-      discHeaderOffsets: [],
-      isAutomatic: true,
-      automaticWithinSameAlbum: true,
-      previousTrackIsVisible: true,
-      albumTracksAreFullyVisible: false,
-      currentTrackIsVisible: false,
-      targetIsBelow: true
-    )
-    guard case .position(let middleAnchor) = middle else {
-      Issue.record("Expected an album-relative position")
-      return
-    }
-    #expect(middleAnchor > 0 && middleAnchor < 1)
-    #expect(
-      queueTrackBasedRevealAction(
-        trackCount: 69,
-        currentOffset: 68,
-        discHeaderOffsets: [],
-        isAutomatic: true,
-        automaticWithinSameAlbum: true,
-        previousTrackIsVisible: true,
-        albumTracksAreFullyVisible: false,
-        currentTrackIsVisible: false,
-        targetIsBelow: true
-      ) == .position(1))
-  }
-
-  @Test("queue drop targeting ignores stale offscreen row geometry")
-  func queueDropTargetingIgnoresStaleOffscreenGeometry() {
-    let stale = QueueEntry(
-      sourceID: "stale",
-      url: URL(string: "https://example.test/stale")!,
-      title: "Stale Album"
-    )
-    let visible = QueueEntry(
-      sourceID: "visible",
-      url: URL(string: "https://example.test/visible")!,
-      title: "Visible Album"
-    )
-    let measurements = visibleQueueDropMeasurements(
-      entries: [stale, visible],
-      frames: [
-        stale.id: CGRect(x: 0, y: 100, width: 300, height: 24),
-        visible.id: CGRect(x: 0, y: 102, width: 300, height: 24),
-      ],
-      visibleEntryIDs: [visible.id]
-    )
-
-    #expect(measurements.map { $0.0.id } == [visible.id])
   }
 
   @Test("queue reorder keeps one authoritative insertion result")
@@ -647,9 +345,8 @@ struct LibraryInteractionTests {
     #expect(page.discSections.map(\.durationSeconds) == [60, 120, 180])
     #expect(page.discSections.last?.subtitle == "Bonus")
     #expect(queueGroup.showsDiscHeadings)
-    #expect(queueGroup.beginsDiscSection(at: 2))
-    #expect(queueGroup.discSubtitle(at: 2) == "Bonus")
-    #expect(queueGroup.discDuration(at: 2) == 180)
+    #expect(queueGroup.discSections.last?.subtitle == "Bonus")
+    #expect(queueGroup.discSections.last?.durationSeconds == 180)
     #expect(trackLabel(queueEntries[2]) == "1")
   }
 }

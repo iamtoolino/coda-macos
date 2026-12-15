@@ -26,7 +26,9 @@ is listed here, with its reason also beside the code.
 
 | Element | Reason |
 | --- | --- |
-| Queue panel with its own drag and drop, selection keys and overlay | it floats beside the page and slides in where the window is narrow |
+| Event monitor for a click below a list's rows | SwiftUI gives a list no such click, and it clears the selection as in the Finder |
+| Tracking the list row under the pointer | a list hands a double-click its whole selection, not the row it hit |
+| Passing Space from a list to the Playback menu | a list keeps the key for finding a row by typing |
 | Seek bar and volume panel | they share one floating row of playback controls |
 | Backdrop drawn with Core Animation | the system has no background made from a cover, and SwiftUI would blur it again on every step of a resize |
 | Event monitor for the mouse's side buttons and the trackpad swipe | SwiftUI has no Back or Forward gesture |

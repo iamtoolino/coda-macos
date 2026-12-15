@@ -53,31 +53,10 @@ struct LibraryQueueDragItem: Codable, Hashable, Sendable {
   }
 }
 
-struct QueueReorderDragItem: Codable, Hashable, Sendable {
-  enum Kind: String, Codable, Sendable {
-    case albumBlock
-    case track
-  }
-
-  let kind: Kind
-  let entryIDs: [UUID]
-
-  static func albumBlock(_ entryIDs: [UUID]) -> Self {
-    Self(kind: .albumBlock, entryIDs: entryIDs)
-  }
-
-  static func track(_ entryID: UUID) -> Self {
-    Self(kind: .track, entryIDs: [entryID])
-  }
-
-  static func tracks(_ entryIDs: [UUID]) -> Self {
-    Self(kind: .track, entryIDs: entryIDs)
-  }
-}
-
 enum QueueDropItem: Codable, Hashable, Sendable, Transferable {
   case library(LibraryQueueDragItem)
-  case reorder(QueueReorderDragItem)
+  /// The queue's own songs.
+  case reorder([UUID])
 
   static var transferRepresentation: some TransferRepresentation {
     CodableRepresentation(contentType: .codaQueueDropItem)
@@ -355,6 +334,12 @@ struct RemotePlayQueue: Decodable, Hashable, Sendable {
   var wasWrittenByThisCoda: Bool {
     changedBy?.caseInsensitiveCompare(NavidromeConfiguration.clientName) == .orderedSame
   }
+
+  var continueTitle: String {
+    changedBy?.nonEmpty.map { "Continue from \($0)" } ?? "Continue from Another Device"
+  }
+
+  var savedAt: Date? { LibraryRangeLabel.parseDate(changed) }
 
   var handoffIdentity: String {
     ([changed ?? "", changedBy ?? "", current ?? "", String(position ?? 0)] + songs.map(\.id))

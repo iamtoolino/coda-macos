@@ -272,56 +272,6 @@ extension View {
   }
 }
 
-enum FloatingPanelStyle {
-  static let transparency = 0.42
-  static let darkness = 0.64
-  static let border = 0.07
-  static let shadow = 0.37
-  /// Concentric with the macOS 26 toolbar-window corner (about 26 pt) at the 10 pt window inset.
-  static let cornerRadius: CGFloat = 16
-  static let materialDarkness = 0.68
-  static let tintDarkness = 0.36
-  static let tintAccent = 0.05
-  static let tintBorder = 0.06
-
-  static let darkOverlayOpacity = darkness * (1 - transparency)
-}
-
-/// How a floating panel separates itself from the artwork background behind it.
-enum FloatingPanelSurface {
-  /// Liquid Glass over a dark wash, for controls such as the playback dock.
-  case glass
-  /// Blurred material, for panels that float over scrolling library content.
-  case material
-  /// A translucent darkening of the background, for the docked queue. Nothing scrolls beneath
-  /// it, so the artwork tint shows through instead of being flattened by a material.
-  case tint
-
-  fileprivate var shadowOpacity: Double {
-    switch self {
-    case .glass: FloatingPanelStyle.shadow
-    case .material: 0.22
-    case .tint: 0
-    }
-  }
-
-  fileprivate var shadowRadius: CGFloat {
-    switch self {
-    case .glass: 18
-    case .material: 12
-    case .tint: 0
-    }
-  }
-
-  fileprivate var shadowY: CGFloat {
-    switch self {
-    case .glass: 8
-    case .material: 5
-    case .tint: 0
-    }
-  }
-}
-
 private enum RatingPromptPhase: CaseIterable {
   case resting
   case illuminated
@@ -352,94 +302,6 @@ private struct RatingPromptEffectModifier: ViewModifier {
   }
 }
 
-struct FloatingPanelModifier: ViewModifier {
-  @Environment(\.controlActiveState) private var controlActiveState
-  @Environment(ThemeModel.self) private var theme
-  let surface: FloatingPanelSurface
-  let capsule: Bool
-
-  @ViewBuilder
-  func body(content: Content) -> some View {
-    if capsule {
-      styledPanel(content: content, shape: Capsule())
-    } else {
-      styledPanel(
-        content: content,
-        shape: RoundedRectangle(
-          cornerRadius: FloatingPanelStyle.cornerRadius,
-          style: .continuous
-        )
-      )
-    }
-  }
-
-  private var windowIsInactive: Bool {
-    controlActiveState == .inactive
-  }
-
-  private func styledPanel<S: InsettableShape>(content: Content, shape: S) -> some View {
-    content
-      .background {
-        Group {
-          switch surface {
-          case .glass:
-            shape
-              .fill(Color.black.opacity(FloatingPanelStyle.darkOverlayOpacity))
-              .glassEffect(.regular, in: shape)
-          case .material:
-            ZStack {
-              shape.fill(.ultraThinMaterial)
-              shape.fill(Color.black.opacity(FloatingPanelStyle.materialDarkness))
-              shape.fill(theme.window.fill.opacity(windowIsInactive ? 0.012 : 0.040))
-            }
-          case .tint:
-            ZStack {
-              shape.fill(Color.black.opacity(FloatingPanelStyle.tintDarkness))
-              shape.fill(
-                theme.window.fill.opacity(windowIsInactive ? 0.02 : FloatingPanelStyle.tintAccent)
-              )
-            }
-          }
-        }
-        .fadesWithTheme(theme.window)
-        .allowsHitTesting(false)
-      }
-      .clipShape(shape)
-      .overlay {
-        Group {
-          if surface == .tint {
-            shape.strokeBorder(
-              Color.white.opacity(FloatingPanelStyle.tintBorder),
-              lineWidth: 0.8
-            )
-          } else {
-            shape.strokeBorder(
-              LinearGradient(
-                colors: [
-                  Color.white.opacity(FloatingPanelStyle.border * 1.45),
-                  Color.white.opacity(FloatingPanelStyle.border * 0.34),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-              ),
-              lineWidth: 0.8
-            )
-          }
-        }
-        .allowsHitTesting(false)
-      }
-      .shadow(
-        color: .black.opacity(surface.shadowOpacity),
-        radius: surface.shadowRadius,
-        y: surface.shadowY
-      )
-      .animation(
-        .easeInOut(duration: 0.20),
-        value: surface == .glass ? .key : controlActiveState
-      )
-  }
-}
-
 extension View {
   func ratingPromptEffect(
     trigger: Int,
@@ -448,15 +310,27 @@ extension View {
     modifier(RatingPromptEffectModifier(trigger: trigger, accent: accent))
   }
 
-  func floatingPanel(
-    surface: FloatingPanelSurface = .glass,
-    capsule: Bool = false
-  ) -> some View {
-    modifier(
-      FloatingPanelModifier(
-        surface: surface,
-        capsule: capsule
-      )
-    )
+  /// Liquid Glass over a dark wash, for what floats over the page.
+  func floatingPanel(in shape: some InsettableShape) -> some View {
+    background {
+      shape
+        .fill(Color.black.opacity(0.37))
+        .glassEffect(.regular, in: shape)
+        .allowsHitTesting(false)
+    }
+    .clipShape(shape)
+    .overlay {
+      shape
+        .strokeBorder(
+          LinearGradient(
+            colors: [Color.white.opacity(0.10), Color.white.opacity(0.024)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+          ),
+          lineWidth: 0.8
+        )
+        .allowsHitTesting(false)
+    }
+    .shadow(color: .black.opacity(0.37), radius: 18, y: 8)
   }
 }

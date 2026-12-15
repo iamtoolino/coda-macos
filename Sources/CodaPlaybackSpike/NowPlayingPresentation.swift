@@ -38,7 +38,6 @@ final class NowPlayingPresentationController: ObservableObject {
     userDismissals < dismissHintUserDismissalLimit
   }
 
-  @Published private(set) var handoffRevealRequest: UUID?
   @Published private(set) var isPresented = false
   @Published private(set) var phase = NowPlayingPresentationPhase.hidden
   @Published private(set) var showsDismissHint = false
@@ -91,7 +90,6 @@ final class NowPlayingPresentationController: ObservableObject {
     self.hasEstablishedConnection = hasEstablishedConnection
     self.playbackKey = playbackKey
     self.isPlaying = isPlaying
-    if isPlaying { cancelHandoffReveal() }
 
     guard hasEstablishedConnection, playbackKey != nil else {
       dismiss(restartsTimer: false, isUserDismissal: false)
@@ -174,23 +172,6 @@ final class NowPlayingPresentationController: ObservableObject {
     if showsDismissHint { showsDismissHint = false }
   }
 
-  @discardableResult
-  func beginHandoffReveal() -> Bool {
-    guard isPresented, !isPlaying else { return false }
-    handoffRevealRequest = UUID()
-    return true
-  }
-
-  func completeHandoffReveal(_ request: UUID) {
-    guard handoffRevealRequest == request else { return }
-    dismiss(isUserDismissal: false)
-  }
-
-  func cancelHandoffReveal() {
-    guard handoffRevealRequest != nil else { return }
-    handoffRevealRequest = nil
-  }
-
   /// After a step in the library (`LibraryNavigation`), taken beneath Now Playing without animation (REQ-UI-3): the new
   /// page is already there as Now Playing fades out. It closes on the next main-queue turn: a pushed page and the close
   /// in one update can leave Now Playing on screen.
@@ -202,7 +183,6 @@ final class NowPlayingPresentationController: ObservableObject {
   }
 
   func dismiss(restartsTimer: Bool = true, isUserDismissal: Bool = true) {
-    cancelHandoffReveal()
     cancelAutomaticPresentation()
     guard isPresented else {
       if restartsTimer { scheduleAutomaticPresentation() }

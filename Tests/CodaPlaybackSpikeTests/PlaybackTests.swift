@@ -159,7 +159,7 @@ struct PlaybackTests {
       sourceID: "third", url: URL(string: "https://example.test/third")!, title: "third")
     player.replaceQueue(failingQueue() + [third], startsPlaying: true)
     backend.acceptsNext = false
-    player.remove(entryID: player.queue[1].id)
+    player.remove(entryIDs: [player.queue[1].id])
     backend.emit(.automaticallyAdvanced)
     #expect(player.currentEntry?.sourceID == "third")
     #expect(backend.loadCalls.last?.url == third.url)
@@ -172,7 +172,7 @@ struct PlaybackTests {
     let player = PlayerController(backend: backend)
     player.replaceQueue(failingQueue(), startsPlaying: true)
     backend.acceptsNext = false
-    player.remove(entryID: player.queue[1].id)
+    player.remove(entryIDs: [player.queue[1].id])
     backend.emit(.automaticallyAdvanced)
     #expect(player.currentEntry == nil)
     #expect(player.status == "Finished")
@@ -268,31 +268,19 @@ struct PlaybackTests {
     #expect(backend.updatedNextURLs == [nil])
   }
 
-  @Test("queue replacement can explicitly request the top or current track")
-  func queueReplacementCanRequestItsScrollDestination() {
-    let backend = TestPlaybackBackend()
-    let first = QueueEntry(
-      sourceID: "first-queue", url: URL(string: "https://example.test/first-queue")!,
-      title: "First Queue")
-    let second = QueueEntry(
-      sourceID: "second-queue", url: URL(string: "https://example.test/second-queue")!,
-      title: "Second Queue")
-    let player = PlayerController(backend: backend)
-    let initialTopRequest = player.queueTopScrollRequest
-    let initialCurrentRequest = player.queueCurrentScrollRequest
-
-    player.replaceQueue([first])
-    #expect(player.queueTopScrollRequest == initialTopRequest)
-    #expect(player.queueCurrentScrollRequest == initialCurrentRequest)
-
-    player.replaceQueue([second], scrollQueueToTop: true)
-    #expect(player.queueTopScrollRequest == initialTopRequest + 1)
-    #expect(player.queueCurrentScrollRequest == initialCurrentRequest)
-
-    player.replaceQueue([first, second], startAt: 1, scrollQueueToCurrent: true)
-    #expect(player.queueTopScrollRequest == initialTopRequest + 1)
-    #expect(player.queueCurrentScrollRequest == initialCurrentRequest + 1)
-    #expect(player.currentEntry?.id == second.id)
+  @Test("REQ-QUEUE-1: a whole new queue is told apart from an edit of the same one")
+  func queueReplacements() {
+    let player = PlayerController(backend: TestPlaybackBackend())
+    let entries = ["first", "second"].map {
+      QueueEntry(sourceID: $0, url: URL(string: "https://example.test/\($0)")!, title: $0)
+    }
+    player.enqueue([entries[0]])
+    player.enqueue([entries[1]])
+    player.move(entryIDs: [entries[1].id], before: entries[0].id)
+    #expect(player.queueReplacements == 0)
+    player.replaceQueue(entries, startAt: 1)
+    #expect(player.queueReplacements == 1)
+    #expect(player.currentEntry?.id == entries[1].id)
   }
 
   @Test("finishing the queue retains it without an active track")

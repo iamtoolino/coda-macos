@@ -42,7 +42,7 @@ struct AlbumResumePlaybackTests {
     let first = entry("first")
     let final = entry("final")
     let (player, backend) = playerWith([first, final])
-    player.remove(entryID: final.id)
+    player.remove(entryIDs: [final.id])
     backend.emit(.finished)
     #expect(albumResumeCompletionAction(completion: try #require(player.completedPlayback), album: page)
       == .upsert(anchorSongID: "first", resumeSongID: "final"))

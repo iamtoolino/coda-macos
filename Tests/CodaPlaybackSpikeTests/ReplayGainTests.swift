@@ -98,7 +98,7 @@ struct ReplayGainTests {
     backend.emit(.automaticallyAdvanced)
     #expect(player.currentReplayGainDb == -8)
     #expect(player.currentAlbumSequence?.isAlbumSequence == true)
-    player.remove(entryID: c.id)
+    player.remove(entryIDs: [c.id])
     #expect(player.currentReplayGainDb == -8)
     #expect(player.currentAlbumSequence?.isAlbumSequence == true)
     player.seek(to: 1)
@@ -149,7 +149,7 @@ struct ReplayGainTests {
     #expect(player.currentReplayGainDb == -8)
     player.play()
     player.pause()
-    player.remove(entryID: player.queue[1].id)
+    player.remove(entryIDs: [player.queue[1].id])
     #expect(player.currentReplayGainDb == -8)
   }
 

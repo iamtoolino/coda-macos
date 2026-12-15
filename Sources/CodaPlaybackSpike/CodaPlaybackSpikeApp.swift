@@ -7,8 +7,6 @@ struct CodaPlaybackSpikeApp: App {
   @NSApplicationDelegateAdaptor(CodaAppDelegate.self) private var appDelegate
   @StateObject private var session: AppSession
   @StateObject private var player: PlayerController
-  @StateObject private var queueSelection: QueueSelectionModel
-  @StateObject private var queueSelectionShortcuts: QueueSelectionShortcutMonitor
   @StateObject private var queueHandoff: QueueHandoffCoordinator
   @StateObject private var albumResume: AlbumResumeCoordinator
   @StateObject private var scrobbler: ScrobbleCoordinator
@@ -16,12 +14,12 @@ struct CodaPlaybackSpikeApp: App {
   @StateObject private var nowPlayingPresentation: NowPlayingPresentationController
   @State private var navigation: LibraryNavigation
   @State private var theme: ThemeModel
+  @State private var queueColumn = QueueColumn()
 
   init() {
     let isPlaybackTest = CommandLine.arguments.contains("--mpv-local-transition-test")
     let session = AppSession(loadCredentials: !isPlaybackTest)
     let player = PlayerController()
-    let queueSelection = QueueSelectionModel()
     let nowPlayingPresentation = NowPlayingPresentationController()
     let navigation = LibraryNavigation()
     navigation.presentation = nowPlayingPresentation
@@ -32,14 +30,6 @@ struct CodaPlaybackSpikeApp: App {
     _theme = State(initialValue: theme)
     _session = StateObject(wrappedValue: session)
     _player = StateObject(wrappedValue: player)
-    _queueSelection = StateObject(wrappedValue: queueSelection)
-    _queueSelectionShortcuts = StateObject(
-      wrappedValue: QueueSelectionShortcutMonitor(
-        selection: queueSelection,
-        player: player,
-        session: session,
-        nowPlayingPresentation: nowPlayingPresentation
-      ))
     _nowPlayingPresentation = StateObject(wrappedValue: nowPlayingPresentation)
     _playlistSaver = StateObject(
       wrappedValue: QueuePlaylistSaveCoordinator(session: session)
@@ -62,13 +52,13 @@ struct CodaPlaybackSpikeApp: App {
       ContentView()
         .environmentObject(session)
         .environmentObject(player)
-        .environmentObject(queueSelection)
         .environmentObject(queueHandoff)
         .environmentObject(albumResume)
         .environmentObject(playlistSaver)
         .environmentObject(nowPlayingPresentation)
         .environment(navigation)
         .environment(theme)
+        .environment(queueColumn)
     }
     .defaultSize(width: 1_280, height: 820)
     .defaultLaunchBehavior(.presented)
@@ -83,9 +73,11 @@ struct CodaPlaybackSpikeApp: App {
         playlistSaver: playlistSaver
       )
 
+      QueueEditCommands()
       CodaViewCommands(
         session: session,
         player: player,
+        queueColumn: queueColumn,
         nowPlayingPresentation: nowPlayingPresentation,
         playlistSaver: playlistSaver
       )
@@ -126,12 +118,23 @@ private func windowIsBlocked(_ session: AppSession, _ playlistSaver: QueuePlayli
 private struct CodaViewCommands: Commands {
   @ObservedObject var session: AppSession
   @ObservedObject var player: PlayerController
+  let queueColumn: QueueColumn
   @ObservedObject var nowPlayingPresentation: NowPlayingPresentationController
   @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
   @AppStorage(showsAlbumRatingBadgesKey) private var showsAlbumRatingBadges = true
 
   var body: some Commands {
+    let queueIsOff = !session.hasEstablishedConnection || windowIsBlocked(session, playlistSaver)
     CommandGroup(after: .toolbar) {
+      Button(queueColumn.isShown ? "Hide Queue" : "Show Queue") { queueColumn.isShown.toggle() }
+        .keyboardShortcut("i", modifiers: [.command, .option])
+        .disabled(queueIsOff)
+      Button("Go to Current Song") { queueColumn.goToCurrentSong() }
+        .keyboardShortcut("l", modifiers: [.command])
+        .disabled(player.currentEntry == nil || queueIsOff)
+
+      Divider()
+
       Button(nowPlayingPresentation.isPresented ? "Hide Now Playing" : "Show Now Playing") {
         if nowPlayingPresentation.isPresented {
           nowPlayingPresentation.dismiss()

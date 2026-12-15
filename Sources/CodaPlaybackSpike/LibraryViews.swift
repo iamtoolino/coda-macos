@@ -16,107 +16,68 @@ struct HomeView: View {
   @Environment(LibraryNavigation.self) private var navigation
   @EnvironmentObject private var queueHandoff: QueueHandoffCoordinator
   @EnvironmentObject private var albumResume: AlbumResumeCoordinator
-  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   let resetToken: UUID?
-
-  @State private var isScrolledToTop = false
-  private let handoffTarget = "home-top"
-
-  private var revealRequest: UUID? {
-    guard navigation.root == .home, navigation.path.isEmpty,
-      queueHandoff.continueQueue != nil else { return nil }
-    return nowPlayingPresentation.handoffRevealRequest
-  }
-
-  private var readyRevealRequest: UUID? {
-    guard isScrolledToTop else { return nil }
-    return revealRequest
-  }
 
   @State private var data: HomeData?
   @State private var isLoading = false
   @State private var errorMessage: String?
 
   var body: some View {
-    ScrollViewReader { proxy in
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 26) {
-          if let queue = queueHandoff.continueQueue {
-            ContinuePlayingCard(queue: queue, action: queueHandoff.continuePlaying)
-          }
-
-          if isLoading, data == nil {
-            LibraryLoadingView(label: "Loading Home…")
-          } else if let errorMessage, data == nil {
-            LibraryErrorView(title: "Could Not Load Home", message: errorMessage) {
-              Task { await load() }
-            }
-          }
-
-          if let albums = data?.newest {
-            AlbumShelf(title: "Recently Added Albums", albums: albums) {
-              navigation.open(.albumCollection(.recentlyAdded))
-            }
-          }
-
-          if let albums = data?.recentReleases, !albums.isEmpty {
-            AlbumShelf(title: "Recent Releases", albums: albums) {
-              navigation.open(.albumCollection(.recentReleases))
-            }
-          }
-
-          if let albums = data?.recentlyPlayed, !albums.isEmpty {
-            AlbumShelf(title: "Recently Played", albums: albums) {
-              navigation.open(.albumCollection(.recentlyPlayed))
-            }
-          }
-
-          if !albumResume.items.isEmpty {
-            AlbumShelf(
-              title: "Continue Listening",
-              albums: albumResume.items.map(\.album),
-              onMore: nil
-            )
-          }
-
-          if let playlists = data?.playlists, !playlists.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-              SectionHeading(title: "Playlists")
-              ForEach(playlists) { playlist in
-                PlaylistHomeRow(playlist: playlist)
-              }
-            }
-          }
-
-          if let errorMessage, data != nil {
-            Label(errorMessage, systemImage: "exclamationmark.triangle")
-              .font(.caption)
-              .foregroundStyle(.red)
-              .padding(.horizontal, 22)
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 26) {
+        if isLoading, data == nil {
+          LibraryLoadingView(label: "Loading Home…")
+        } else if let errorMessage, data == nil {
+          LibraryErrorView(title: "Could Not Load Home", message: errorMessage) {
+            Task { await load() }
           }
         }
-        .padding(.vertical, 20)
-        .padding(.bottom, floatingPlaybackDockScrollClearance)
-        .background(NativeScrollIndicators())
-        .id(handoffTarget)
-      }
-      .onScrollGeometryChange(for: Bool.self) { geometry in
-        geometry.contentOffset.y <= -geometry.contentInsets.top + 1
-      } action: { _, isAtTop in
-        isScrolledToTop = isAtTop
-      }
-      .task(id: revealRequest) {
-        guard revealRequest != nil else { return }
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-          proxy.scrollTo(handoffTarget, anchor: .top)
+
+        if let albums = data?.newest {
+          AlbumShelf(title: "Recently Added Albums", albums: albums) {
+            navigation.open(.albumCollection(.recentlyAdded))
+          }
+        }
+
+        if let albums = data?.recentReleases, !albums.isEmpty {
+          AlbumShelf(title: "Recent Releases", albums: albums) {
+            navigation.open(.albumCollection(.recentReleases))
+          }
+        }
+
+        if let albums = data?.recentlyPlayed, !albums.isEmpty {
+          AlbumShelf(title: "Recently Played", albums: albums) {
+            navigation.open(.albumCollection(.recentlyPlayed))
+          }
+        }
+
+        if !albumResume.items.isEmpty {
+          AlbumShelf(
+            title: "Continue Listening",
+            albums: albumResume.items.map(\.album),
+            onMore: nil
+          )
+        }
+
+        if let playlists = data?.playlists, !playlists.isEmpty {
+          VStack(alignment: .leading, spacing: 4) {
+            SectionHeading(title: "Playlists")
+            ForEach(playlists) { playlist in
+              PlaylistHomeRow(playlist: playlist)
+            }
+          }
+        }
+
+        if let errorMessage, data != nil {
+          Label(errorMessage, systemImage: "exclamationmark.triangle")
+            .font(.caption)
+            .foregroundStyle(.red)
+            .padding(.horizontal, 22)
         }
       }
-      .task(id: readyRevealRequest) {
-        guard let request = readyRevealRequest else { return }
-        nowPlayingPresentation.completeHandoffReveal(request)
-      }
+      .padding(.vertical, 20)
+      .padding(.bottom, floatingPlaybackDockScrollClearance)
+      .background(NativeScrollIndicators())
     }
     .navigationTitle("Home")
     .focusedSceneValue(
@@ -1410,7 +1371,6 @@ struct AlbumDetailView: View {
       session.play(
         songs: page.songs,
         startAt: index,
-        scrollQueueToCurrent: true,
         canonicalAlbumArtworkID: page.album.artworkID,
         albumContinuationID: page.album.id,
         with: player
@@ -2112,43 +2072,6 @@ private struct PlaylistHomeRow: View {
   }
 }
 
-private struct ContinuePlayingCard: View {
-  @EnvironmentObject private var session: AppSession
-  let queue: RemotePlayQueue
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      let currentSong = queue.songs[safe: queue.resolvedCurrentIndex]
-      HStack(spacing: 14) {
-        ArtworkImage(url: session.artworkURL(id: currentSong?.albumArtworkID))
-        .frame(width: 76, height: 76)
-        VStack(alignment: .leading, spacing: 4) {
-          Text(
-            queue.changedBy?.isEmpty == false
-              ? "Continue from \(queue.changedBy!)" : "Continue Playing"
-          )
-          .font(.headline)
-          Text(currentSong?.title ?? "Saved Queue")
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-          Text(countLabel(queue.songs.count, "track"))
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-        }
-        Spacer()
-        Image(systemName: "play.circle.fill")
-          .font(.system(size: 34))
-      }
-      .padding(14)
-      .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .padding(.horizontal, 22)
-  }
-}
-
 private struct SongRow: View {
   @EnvironmentObject private var session: AppSession
   @Environment(ThemeModel.self) private var theme
@@ -2309,6 +2232,7 @@ struct DiscSectionHeading: View {
   let subtitle: String?
   let durationSeconds: Int
   var compact = false
+  var ink = AnyShapeStyle(.secondary)
 
   var body: some View {
     HStack(spacing: compact ? 6 : 8) {
@@ -2329,7 +2253,7 @@ struct DiscSectionHeading: View {
           .font((compact ? Font.caption2 : Font.caption).monospacedDigit())
       }
     }
-    .foregroundStyle(.secondary)
+    .foregroundStyle(ink)
     .accessibilityElement(children: .combine)
   }
 }
@@ -2493,7 +2417,7 @@ private func albumMetadata(_ page: AlbumPage) -> String {
 }
 
 extension Collection {
-  fileprivate subscript(safe index: Index) -> Element? {
+  subscript(safe index: Index) -> Element? {
     indices.contains(index) ? self[index] : nil
   }
 }

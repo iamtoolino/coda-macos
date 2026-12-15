@@ -109,11 +109,8 @@ final class QueueHandoffCoordinator: ObservableObject {
   private var ownership: Ownership = .none
   private var pauseSavePending = false
 
-  @Published private(set) var continueQueue: RemotePlayQueue? {
-    didSet { continueQueueIdentity = continueQueue?.handoffIdentity }
-  }
-  /// Computed once per offer so views can observe offer changes without rebuilding it.
-  private(set) var continueQueueIdentity: String?
+  /// A newer queue from another client, offered in the toolbar (REQ-QUEUE-4).
+  @Published private(set) var continueQueue: RemotePlayQueue?
 
   init(session: AppSession, player: PlayerController) {
     self.session = session
@@ -153,9 +150,15 @@ final class QueueHandoffCoordinator: ObservableObject {
       songs: queue.songs,
       startAt: queue.resolvedCurrentIndex,
       positionMilliseconds: queue.position ?? 0,
-      scrollQueueToCurrent: true,
       with: player
     )
+  }
+
+  /// Not Now: no offer until a client saves its queue again.
+  func declineOffer() {
+    guard let queue = continueQueue else { return }
+    session.markPlayQueueHandled(queue)
+    continueQueue = nil
   }
 
   func refreshRemoteQueue() async {

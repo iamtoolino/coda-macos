@@ -83,7 +83,7 @@ struct LibraryNavigationTests {
     #expect(navigation.lastStep?.kind == .back)
   }
 
-  @Test("REQ-QUEUE-4: Home for an offered queue is no step")
+  @Test("REQ-SRV-3: Home after signing out is no step")
   func homeRootWithoutStep() {
     let navigation = LibraryNavigation()
     navigation.select(.albums)

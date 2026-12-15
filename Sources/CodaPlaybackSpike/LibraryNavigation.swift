@@ -159,8 +159,7 @@ final class LibraryNavigation {
     if connected { rootToken = UUID() }
   }
 
-  /// Home at its root without a step: after signing out, and beneath Now Playing for a queue offered by another device,
-  /// which closes Now Playing itself once Home is in place (REQ-QUEUE-4).
+  /// Home at its root without a step, after signing out.
   func showHomeRoot() {
     forwardPath.removeAll()
     path.removeAll()
