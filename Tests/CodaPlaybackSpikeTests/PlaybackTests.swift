@@ -54,9 +54,124 @@ struct PlaybackTests {
     #expect(tracker.observeStart(entryID: 10) == .startedCurrent)
     #expect(tracker.observeStart(entryID: 11) == .startedNext)
     #expect(tracker.observeEnd(entryID: 10) == 11)
-    tracker.updateNext(entryID: 12)
+    let isTaken = tracker.updateNext(entryID: 12, playingEntryID: 11)
+    #expect(isTaken)
     #expect(tracker.observeStart(entryID: 12) == .startedNext)
     #expect(tracker.observeEnd(entryID: 11) == 12)
+  }
+
+  @Test("REQ-PLAY-2: an end mpv already passed still advances when the next entry changes before it is read")
+  func trackerKeepsThePendingAdvance() {
+    var tracker = MPVPlaylistAdvanceTracker()
+    tracker.reset(currentEntryID: 10, nextEntryID: 11)
+
+    // mpv moved on to 11; a queue edit puts 12 after it before the end of 10 is read.
+    let isEditTaken = tracker.updateNext(entryID: 12, playingEntryID: 11)
+    #expect(!isEditTaken)
+    #expect(tracker.observeEnd(entryID: 10) == 11)
+    // The advance sets the next entry again.
+    let isNextTaken = tracker.updateNext(entryID: 13, playingEntryID: 11)
+    #expect(isNextTaken)
+    #expect(tracker.observeEnd(entryID: 11) == 13)
+  }
+
+  @Test("REQ-PLAY-6: an ended file's times read 0 until the engine reports new ones")
+  func endedFileTimesReadZero() {
+    var times = MPVEndedFileTimes()
+    #expect(times.times(position: 12, duration: 200) == (12, 200))
+    times.fileEnded(position: 234.5, duration: 235.1)
+    #expect(times.times(position: 234.5, duration: 235.1) == (0, 0))
+    #expect(times.times(position: 234.5, duration: 251.2) == (0, 251.2))
+    #expect(times.times(position: 0.02, duration: 251.2) == (0.02, 251.2))
+    // Once reported, a value that equals the old one is the new file's.
+    #expect(times.times(position: 234.5, duration: 251.2) == (234.5, 251.2))
+    times.fileEnded(position: 1, duration: 2)
+    times.reset()
+    #expect(times.times(position: 1, duration: 2) == (1, 2))
+  }
+
+  private func failingQueue() -> [QueueEntry] {
+    [("first", 235), ("second", 251)].map { id, seconds in
+      QueueEntry(
+        sourceID: id, url: URL(string: "https://example.test/\(id)")!, title: id,
+        durationSeconds: seconds)
+    }
+  }
+
+  @Test("REQ-PLAY-6: a next song that cannot start retries from its own beginning")
+  func failedNextSongRetriesFromItsStart() {
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
+    player.replaceQueue(failingQueue(), startsPlaying: true)
+    backend.emit(.snapshot(PlaybackBackendSnapshot(position: 234, duration: 235, isPlaying: true)))
+    backend.emit(.automaticallyAdvanced)
+    #expect(player.duration == 251)
+    backend.hasLoadedItem = false
+    backend.emit(.failed("libmpv could not play the stream."))
+    backend.emit(.snapshot(PlaybackBackendSnapshot(position: 234, duration: 235, isPlaying: false)))
+
+    #expect(player.errorMessage != nil)
+    #expect(player.position == 0)
+    #expect(player.duration == 251)
+    player.play()
+    #expect(backend.loadCalls.last?.url == URL(string: "https://example.test/second"))
+    #expect(backend.loadCalls.last?.position == 0)
+  }
+
+  @Test("REQ-PLAY-6: a song that fails in its middle retries from there")
+  func failedSongRetriesFromItsPlace() {
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
+    player.replaceQueue(failingQueue(), startsPlaying: true)
+    backend.emit(.snapshot(PlaybackBackendSnapshot(position: 100, duration: 235, isPlaying: true)))
+    backend.hasLoadedItem = false
+    backend.emit(.failed("libmpv could not play the stream."))
+    backend.emit(.snapshot(PlaybackBackendSnapshot()))
+
+    #expect(player.position == 100)
+    player.play()
+    #expect(backend.loadCalls.last?.position == 100)
+  }
+
+  @Test("REQ-PLAY-7: Play starts a finished queue again from its first song")
+  func playRestartsAFinishedQueue() {
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
+    #expect(!player.canPlay)
+    player.togglePlayback()
+    #expect(backend.loadCalls.isEmpty)
+
+    player.replaceQueue(failingQueue(), startAt: 1, startsPlaying: true)
+    backend.hasLoadedItem = false
+    backend.emit(.finished)
+    #expect(player.currentEntry == nil)
+    #expect(player.canPlay)
+    player.togglePlayback()
+    #expect(player.currentIndex == 0)
+    #expect(player.isPlaying)
+    #expect(backend.loadCalls.last?.url == URL(string: "https://example.test/first"))
+    #expect(backend.loadCalls.last?.autoplay == true)
+  }
+
+  @Test("REQ-QUEUE-4: a place saved at a song's end starts just before that end")
+  func savedPlaceAtTheEndStartsBeforeIt() {
+    #expect(PlayerController.startPosition(235, durationSeconds: 235) == 233)
+    #expect(PlayerController.startPosition(100, durationSeconds: 235) == 100)
+    #expect(PlayerController.startPosition(1, durationSeconds: 1) == 0)
+    #expect(PlayerController.startPosition(50, durationSeconds: 0) == 50)
+    #expect(PlayerController.startPosition(-4, durationSeconds: 235) == 0)
+  }
+
+  @Test("a song loaded paused shows the server's length until the engine reports one")
+  func pausedSongShowsTheServersLength() {
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
+    player.replaceQueue(failingQueue(), startsPlaying: false)
+    #expect(player.duration == 235)
+    backend.emit(.snapshot(PlaybackBackendSnapshot()))
+    #expect(player.duration == 235)
+    backend.emit(.snapshot(PlaybackBackendSnapshot(duration: 235.4)))
+    #expect(player.duration == 235.4)
   }
 
   @Test("mpv ignores file starts from a replaced load")
@@ -77,6 +192,8 @@ struct PlaybackTests {
     #expect(mpvEndEventMatchesActiveFile(activeID: 12, endedID: 12))
     #expect(!mpvEndEventMatchesActiveFile(activeID: 12, endedID: 11))
     #expect(!mpvEndEventMatchesActiveFile(activeID: nil, endedID: 11))
+    #expect(mpvPlaybackReadyIsForActiveFile(activeID: 12))
+    #expect(!mpvPlaybackReadyIsForActiveFile(activeID: nil))
   }
 
   @Test("automatic backend advance publishes the next queue entry")

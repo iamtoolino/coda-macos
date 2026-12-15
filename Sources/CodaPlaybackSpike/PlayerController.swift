@@ -63,8 +63,8 @@ final class PlaybackTimeline: ObservableObject {
     )
   }
 
-  func reset(position: Double = 0) {
-    update(position: position, duration: 0)
+  func reset(position: Double = 0, duration: Double = 0) {
+    update(position: position, duration: duration)
   }
 }
 
@@ -129,6 +129,9 @@ final class PlayerController: ObservableObject {
     guard let currentIndex, queue.indices.contains(currentIndex + 1) else { return nil }
     return queue[currentIndex + 1]
   }
+
+  /// Play always has an effect on a queue with songs: a finished queue starts again from its first (REQ-PLAY-7).
+  var canPlay: Bool { !queue.isEmpty }
 
   /// Previous always has an effect on a loaded entry: it restarts the track at the first entry
   /// or after the first few seconds, so it must not depend on the unpublished playback position.
@@ -260,7 +263,12 @@ final class PlayerController: ObservableObject {
   }
 
   func play() {
-    guard let currentIndex, queue.indices.contains(currentIndex) else { return }
+    guard let currentIndex else {
+      // A finished queue has no current song: Play starts it again (REQ-PLAY-7).
+      play(index: 0)
+      return
+    }
+    guard queue.indices.contains(currentIndex) else { return }
     errorMessage = nil
     if backend.hasLoadedItem {
       hasStartedCurrentOccurrence = true
@@ -482,7 +490,10 @@ final class PlayerController: ObservableObject {
       hasStartedCurrentOccurrence = autoplay
     }
     prepareNextItem(after: index)
-    timeline.reset(position: max(0, position))
+    timeline.reset(
+      position: Self.startPosition(position, durationSeconds: queue[index].durationSeconds),
+      duration: Double(queue[index].durationSeconds)
+    )
     errorMessage = nil
     isPlaying = autoplay
     status = autoplay ? "Playing" : "Ready"
@@ -495,6 +506,23 @@ final class PlayerController: ObservableObject {
     )
     updateNowPlayingInfo()
     publishArtworkQueueContext()
+  }
+
+  /// How close to a song's end the engine may start it; also covers the duration's rounding to whole seconds.
+  static let startEndMarginSeconds = 2.0
+
+  /// Where the engine starts a song asked for at `position`: never in its last seconds. mpv finds no frame to start
+  /// from at the very end and fails the load, which a saved queue's place can ask for (REQ-QUEUE-4).
+  static func startPosition(_ position: Double, durationSeconds: Int) -> Double {
+    let position = max(0, position)
+    guard durationSeconds > 0 else { return position }
+    return min(position, max(0, Double(durationSeconds) - startEndMarginSeconds))
+  }
+
+  /// A song's length as shown: the engine's once it has one, else the server's. mpv does not always report a length
+  /// for a song loaded paused until it plays.
+  static func displayedDuration(engineSeconds: Double, serverSeconds: Int) -> Double {
+    engineSeconds > 0 ? engineSeconds : Double(max(0, serverSeconds))
   }
 
   private func synchronizeNextItem() {
@@ -531,13 +559,26 @@ final class PlayerController: ObservableObject {
   private func handleBackendEvent(_ event: PlaybackBackendEvent) {
     switch event {
     case .snapshot(let snapshot):
-      guard currentEntry != nil else { return }
+      guard let currentEntry else { return }
       let previousDuration = duration
       let playingChanged = isPlaying != snapshot.isPlaying
+      // After a failure with nothing loaded the engine's times are not this song's. The place stays where playback
+      // failed, which is where Play tries again (REQ-PLAY-6).
+      if errorMessage != nil, !backend.hasLoadedItem {
+        if playingChanged {
+          isPlaying = snapshot.isPlaying
+          restartTimelinePublicationTask()
+          updateNowPlayingInfo()
+        }
+        return
+      }
+      let snapshotDuration = Self.displayedDuration(
+        engineSeconds: snapshot.duration, serverSeconds: currentEntry.durationSeconds)
+      let durationChanged = abs(previousDuration - snapshotDuration) > 0.5
       timeline.update(
         position: snapshot.position,
-        duration: snapshot.duration,
-        publish: playingChanged || abs(previousDuration - snapshot.duration) > 0.5
+        duration: snapshotDuration,
+        publish: playingChanged || durationChanged
       )
       if playingChanged {
         isPlaying = snapshot.isPlaying
@@ -563,7 +604,7 @@ final class PlayerController: ObservableObject {
         automaticIdleRecoveryAttempts = 0
         automaticIdleRecoveryPosition = nil
       }
-      if playingChanged || abs(previousDuration - snapshot.duration) > 0.5 {
+      if playingChanged || durationChanged {
         updateNowPlayingInfo()
       }
 
@@ -581,7 +622,7 @@ final class PlayerController: ObservableObject {
       currentAlbumSequence = preparedNextContext
       currentReplayGainDb = preparedNextItem?.replayGainDb ?? 0
       hasStartedCurrentOccurrence = true
-      timeline.reset()
+      timeline.reset(duration: Double(queue[nextIndex].durationSeconds))
       errorMessage = nil
       prepareNextItem(after: nextIndex)
       backend.updateNext(preparedNextItem)

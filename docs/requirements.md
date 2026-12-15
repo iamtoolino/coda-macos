@@ -44,7 +44,7 @@ linked from each area.
 - **REQ-QUEUE-3** The queue docks beside the content in wide windows and slides in from the right
   edge in narrow ones.
 - **REQ-QUEUE-4** Coda restores the saved queue on launch and supports OpenSubsonic queue handoff
-  with other clients.
+  with other clients. A place saved at the very end of a song resumes just before that end.
 
 ## Playback (PLAY)
 
@@ -59,6 +59,10 @@ linked from each area.
 ## Appearance (UI)
 
 - **REQ-UI-1** The interface is dark and artwork-led, with accents derived from the current album
+- **REQ-PLAY-6** When a song cannot be played, Coda says so and keeps its place: Play tries the same
+  song again from where it stopped, or from the start if it never played.
+- **REQ-PLAY-7** When the queue has finished, it stays listed, the playback controls stay visible and
+  Play starts it again from its first song.
   cover and Liquid Glass controls.
 - **REQ-UI-2** Now Playing is a dedicated immersive view whose cover, background and accents follow
   every track change.

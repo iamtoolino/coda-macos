@@ -32,8 +32,13 @@ struct MPVPlaylistAdvanceTracker {
     self.nextEntryID = nextEntryID
   }
 
-  mutating func updateNext(entryID: Int64?) {
+  /// Takes mpv's new next entry. `playingEntryID` is mpv's current entry: when mpv already moved on to the next one
+  /// and its end event is still unread, that end must advance to it, so the known next entry stays and this returns
+  /// false. The advance then sets the next entry again (REQ-PLAY-2).
+  mutating func updateNext(entryID: Int64?, playingEntryID: Int64?) -> Bool {
+    if let playingEntryID, playingEntryID != currentEntryID, playingEntryID == nextEntryID { return false }
     nextEntryID = entryID
+    return true
   }
 
   mutating func observeStart(entryID: Int64) -> MPVFileStartOutcome {
@@ -52,6 +57,31 @@ struct MPVPlaylistAdvanceTracker {
   }
 }
 
+/// mpv reports `time-pos` and `duration` only when they change, so after a file ends every event still carries that
+/// file's last values until the next file reports its own. Until then they read 0, so a next song that never starts
+/// does not show, or retry from, the previous song's place (REQ-PLAY-6).
+struct MPVEndedFileTimes {
+  private var position: Double?
+  private var duration: Double?
+
+  mutating func fileEnded(position: Double, duration: Double) {
+    self.position = position
+    self.duration = duration
+  }
+
+  mutating func reset() {
+    position = nil
+    duration = nil
+  }
+
+  /// An event's times, each 0 while it is still the ended file's.
+  mutating func times(position: Double, duration: Double) -> (position: Double, duration: Double) {
+    if position != self.position { self.position = nil }
+    if duration != self.duration { self.duration = nil }
+    return (self.position == nil ? position : 0, self.duration == nil ? duration : 0)
+  }
+}
+
 private func mpvPlaylistEntryID(_ identifier: Int64) -> Int64? {
   identifier >= 0 ? identifier : nil
 }
@@ -59,6 +89,12 @@ private func mpvPlaylistEntryID(_ identifier: Int64) -> Int64? {
 func mpvEndEventMatchesActiveFile(activeID: Int64?, endedID: Int64) -> Bool {
   guard let activeID else { return false }
   return activeID == endedID
+}
+
+/// mpv's `playback-restart` names no file. Before the loaded item's `start-file` (which sets `activeID`) it belongs to
+/// the previous file and must not mark the new one as ready.
+func mpvPlaybackReadyIsForActiveFile(activeID: Int64?) -> Bool {
+  activeID != nil
 }
 
 @MainActor
@@ -102,6 +138,7 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
   private let engine: OpaquePointer
   private var snapshot = PlaybackBackendSnapshot()
   private var playlistAdvanceTracker = MPVPlaylistAdvanceTracker()
+  private var endedFileTimes = MPVEndedFileTimes()
   private var activePlaylistEntryID: Int64?
   private var hasExpectedNext = false
   private var isLoadingItem = false
@@ -142,6 +179,7 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
     hasExpectedNext = next != nil
     isLoadingItem = true
     activePlaylistEntryID = nil
+    endedFileTimes.reset()
     snapshot = PlaybackBackendSnapshot(position: max(0, position), isPlaying: autoplay)
     eventHandler?(.snapshot(snapshot))
 
@@ -166,10 +204,11 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
     let playlistState = withOptionalCString(next?.url.absoluteString) { nextURL in
       coda_mpv_update_next(engine, nextURL, next?.replayGainDb ?? 0)
     }
-    hasExpectedNext = next != nil
-    playlistAdvanceTracker.updateNext(
-      entryID: mpvPlaylistEntryID(playlistState.next_entry_id)
+    let isTaken = playlistAdvanceTracker.updateNext(
+      entryID: mpvPlaylistEntryID(playlistState.next_entry_id),
+      playingEntryID: mpvPlaylistEntryID(playlistState.current_entry_id)
     )
+    if isTaken { hasExpectedNext = next != nil }
   }
 
   func play() {
@@ -194,6 +233,7 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
     hasExpectedNext = false
     isLoadingItem = false
     playlistAdvanceTracker.reset()
+    endedFileTimes.reset()
     activePlaylistEntryID = nil
     snapshot = PlaybackBackendSnapshot()
     eventHandler?(.snapshot(snapshot))
@@ -248,6 +288,7 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
         activeID: activePlaylistEntryID,
         endedID: event.playlist_entry_id
       ) else { return }
+      endedFileTimes.fileEnded(position: event.position, duration: event.duration)
       if hasExpectedNext,
         let nextEntryID = playlistAdvanceTracker.observeEnd(
           entryID: event.playlist_entry_id)
@@ -265,11 +306,13 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
         activeID: activePlaylistEntryID,
         endedID: event.playlist_entry_id
       ) else { return }
+      endedFileTimes.fileEnded(position: event.position, duration: event.duration)
       hasLoadedItem = false
       isLoadingItem = false
       activePlaylistEntryID = nil
       eventHandler?(.failed("libmpv could not play the stream."))
     case CODA_MPV_EVENT_PLAYBACK_READY:
+      guard mpvPlaybackReadyIsForActiveFile(activeID: activePlaylistEntryID) else { return }
       hasLoadedItem = true
       isLoadingItem = false
     case CODA_MPV_EVENT_IDLE_CHANGED:
@@ -301,9 +344,10 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
   }
 
   private func updateSnapshot(from event: CodaMPVEvent) {
+    let times = endedFileTimes.times(position: event.position, duration: event.duration)
     snapshot = PlaybackBackendSnapshot(
-      position: event.position.isFinite ? max(0, event.position) : 0,
-      duration: event.duration.isFinite ? max(0, event.duration) : 0,
+      position: times.position.isFinite ? max(0, times.position) : 0,
+      duration: times.duration.isFinite ? max(0, times.duration) : 0,
       isPlaying: hasLoadedItem && event.is_playing,
       isBuffering: event.is_buffering
     )
