@@ -33,21 +33,19 @@ struct ContentView: View {
       NowPlayingActivityObserver()
         .frame(width: 0, height: 0)
 
-      PageColumn(showsVolume: $showsVolume)
-        .frame(minWidth: CodaWindowMetrics.minimumWidth, minHeight: CodaWindowMetrics.minimumHeight)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
-        .toolbar { pageToolbar }
-        .inspector(isPresented: queueIsPresented) {
-          QueueColumnContent()
-            .inspectorColumnWidth(
-              min: CodaWindowMetrics.queueMinimumWidth,
-              ideal: CodaWindowMetrics.queueMinimumWidth,
-              max: CodaWindowMetrics.queueMaximumWidth)
+      Group {
+        if session.hasEstablishedConnection {
+          library
+          NowPlayingLayer()
+        } else {
+          ConnectionView()
         }
+      }
+      .frame(minWidth: CodaWindowMetrics.minimumWidth, minHeight: CodaWindowMetrics.minimumHeight)
     }
     .background {
-      // Esc closes the volume, then Now Playing, then the search, wherever the keyboard is; a menu item has one shortcut, and Show Now
-      // Playing's is ⌘E.
+      // Esc closes the volume, then Now Playing, then the search, wherever the keyboard is. A menu item has one
+      // shortcut, and Show Now Playing's is ⌘E.
       Button("Close") {
         if showsVolume {
           showsVolume = false
@@ -63,7 +61,6 @@ struct ContentView: View {
       .accessibilityHidden(true)
     }
     .onChange(of: nowPlayingPresentation.isPresented) { showsVolume = false }
-    .modifier(ToolbarSearch())
     .task(id: session.activeSessionID) { await session.checkForLibraryChanges() }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       Task { await session.checkForLibraryChanges() }
@@ -81,14 +78,15 @@ struct ContentView: View {
         .environmentObject(playlistSaver)
     }
     .alert(
-      session.albumUpdateFailure?.title ?? "",
+      session.actionFailure?.title ?? "",
       isPresented: Binding(
-        get: { session.albumUpdateFailure != nil },
-        set: { if !$0 { session.dismissAlbumUpdateFailure() } }
+        get: { session.actionFailure != nil },
+        set: { if !$0 { session.dismissActionFailure() } }
       ),
-      presenting: session.albumUpdateFailure
-    ) { _ in
-      Button("OK", role: .cancel) { session.dismissAlbumUpdateFailure() }
+      presenting: session.actionFailure
+    ) { failure in
+      Button("OK", role: .cancel) {}
+      Button("Try Again", action: failure.retry)
     } message: { failure in
       Text(failure.message)
     }
@@ -97,44 +95,55 @@ struct ContentView: View {
     }
     .onChange(of: session.activeSessionID) { _, activeSessionID in
       playlistSaver.sessionDidChange(to: activeSessionID)
+      search.end()
     }
+  }
+
+  private var library: some View {
+    PageColumn(showsVolume: $showsVolume)
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+      .toolbar { pageToolbar }
+      .inspector(isPresented: queueIsPresented) {
+        QueueColumnContent()
+          .inspectorColumnWidth(
+            min: CodaWindowMetrics.queueMinimumWidth,
+            ideal: CodaWindowMetrics.queueMinimumWidth,
+            max: CodaWindowMetrics.queueMaximumWidth)
+      }
+      .modifier(ToolbarSearch())
   }
 
   @ToolbarContentBuilder
   private var pageToolbar: some ToolbarContent {
-    if session.hasEstablishedConnection {
-      ToolbarItemGroup(placement: .navigation) {
-        HistoryButtons()
-      }
-      ToolbarItem(placement: .principal) {
-        SectionSwitch(
-          isCompact: !queueIsPresented.wrappedValue && pageWidth < CodaWindowMetrics.sectionWordsMinimumWidth)
-      }
-      // Not in the column's part of the toolbar: the open search field fills that and would push them into ».
-      ToolbarSpacer(.flexible)
-      // Hidden, not left out: an item that goes while the search field is open leaves the others in ».
-      ToolbarItem { NowPlayingVolume(showsVolume: $showsVolume) }
-        .hidden(!nowPlayingPresentation.isPresented)
-      if let queue = queueHandoff.continueQueue {
-        ToolbarItem { ContinueFromButton(queue: queue) }
-      }
-      ToolbarItem { QueueColumnToggle() }
+    ToolbarItemGroup(placement: .navigation) {
+      HistoryButtons()
     }
+    ToolbarItem(placement: .principal) {
+      SectionSwitch(
+        isCompact: !queueIsPresented.wrappedValue && pageWidth < CodaWindowMetrics.sectionWordsMinimumWidth)
+    }
+    // Not in the column's part of the toolbar: the open search field fills that and would push them into ».
+    ToolbarSpacer(.flexible)
+    // Hidden, not left out: an item that goes while the search field is open leaves the others in ».
+    ToolbarItem { NowPlayingVolume(showsVolume: $showsVolume) }
+      .hidden(!nowPlayingPresentation.isPresented)
+    if let queue = queueHandoff.continueQueue {
+      ToolbarItem { ContinueFromButton(queue: queue) }
+    }
+    ToolbarItem { QueueColumnToggle() }
   }
 
-  /// Only once connected: before that there is no queue. Now Playing takes the whole window, and the column comes back
-  /// as it was.
+  /// Now Playing takes the whole window, and the column comes back as it was.
   private var queueIsPresented: Binding<Bool> {
-    let isAway = !session.hasEstablishedConnection || nowPlayingPresentation.isPresented
-    return Binding(
-      get: { !isAway && queueColumn.isShown },
-      set: { if !isAway { queueColumn.isShown = $0 } })
+    Binding(
+      get: { !nowPlayingPresentation.isPresented && queueColumn.isShown },
+      // The inspector also reports its own collapse while Now Playing comes and goes; only the user's counts.
+      set: { if nowPlayingPresentation.phase == .hidden { queueColumn.isShown = $0 } })
   }
 }
 
 /// The toolbar's search field and its results over the page (BP-UI-12).
 private struct ToolbarSearch: ViewModifier {
-  @EnvironmentObject private var session: AppSession
   @Environment(LibraryNavigation.self) private var navigation
   @Environment(LibrarySearch.self) private var search
   @FocusState private var fieldIsFocused: Bool
@@ -149,10 +158,7 @@ private struct ToolbarSearch: ViewModifier {
       .onChange(of: search.focusRequests) { fieldIsFocused = true }
       .onChange(of: search.ends) { fieldIsFocused = false }
       .onChange(of: search.query) {
-        if !session.hasEstablishedConnection {
-          // There is no library to search yet.
-          search.query = ""
-        } else if search.text.isEmpty {
+        if search.text.isEmpty {
           navigation.endSearch()
         } else {
           navigation.showSearch()
@@ -167,64 +173,66 @@ private struct ToolbarSearch: ViewModifier {
   }
 }
 
-/// The page, Now Playing over it, and the playback controls floating at the bottom.
+/// The page with the playback controls floating at the bottom.
 private struct PageColumn: View {
-  @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   @Environment(LibraryNavigation.self) private var navigation
   @Binding var showsVolume: Bool
 
   var body: some View {
     @Bindable var navigation = navigation
-    ZStack {
-      NavigationStack(path: $navigation.stackPath) {
-        RootContentView()
-          .id(navigation.rootToken)
-          .navigationDestination(for: LibraryRoute.self) { route in
-            RouteContentView(route: route)
-          }
-      }
-      // Also for a page that is smaller, so the capsule stays at the foot.
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      // The pages scroll under the capsule and end above it. It goes with them under Now Playing.
-      .safeAreaBar(edge: .bottom) {
-        if session.hasEstablishedConnection {
-          PlaybackCapsule(showsVolume: $showsVolume)
-            .padding(.bottom, PlaybackCapsuleMetrics.bottomInset)
+    NavigationStack(path: $navigation.stackPath) {
+      RootContentView()
+        .id(navigation.rootToken)
+        .navigationDestination(for: LibraryRoute.self) { route in
+          RouteContentView(route: route)
         }
-      }
-      .scrollEdgeEffectStyle(.soft, for: .bottom)
-      .opacity(nowPlayingPresentation.isPresented ? 0 : 1)
-      .animation(
-        .easeInOut(duration: NowPlayingPresentationMotion.duration),
-        value: nowPlayingPresentation.isPresented
-      )
-      .allowsHitTesting(nowPlayingPresentation.phase.browsingIsInteractive)
-      .accessibilityHidden(!nowPlayingPresentation.phase.browsingIsInteractive)
+    }
+    // Also for a page that is smaller, so the capsule stays at the foot.
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    // The pages scroll under the capsule and end above it. It goes with them under Now Playing.
+    .safeAreaBar(edge: .bottom) {
+      PlaybackCapsule(showsVolume: $showsVolume)
+        .padding(.bottom, PlaybackCapsuleMetrics.bottomInset)
+    }
+    .scrollEdgeEffectStyle(.soft, for: .bottom)
+    .opacity(nowPlayingPresentation.isPresented ? 0 : 1)
+    .animation(
+      .easeInOut(duration: NowPlayingPresentationMotion.duration),
+      value: nowPlayingPresentation.isPresented
+    )
+    .allowsHitTesting(nowPlayingPresentation.phase.browsingIsInteractive)
+    .accessibilityHidden(!nowPlayingPresentation.phase.browsingIsInteractive)
+  }
+}
 
-      ZStack(alignment: .bottom) {
-        NowPlayingView()
-          .opacity(nowPlayingPresentation.isPresented ? 1 : 0)
-          .offset(
-            y: nowPlayingPresentation.isPresented
-              ? 0 : NowPlayingPresentationMotion.verticalOffset
-          )
-          .allowsHitTesting(
-            nowPlayingPresentation.phase.presentationIsInteractive
-          )
-          .accessibilityHidden(
-            !nowPlayingPresentation.phase.presentationIsInteractive
-          )
-          .animation(
-            .easeInOut(duration: NowPlayingPresentationMotion.duration),
-            value: nowPlayingPresentation.isPresented
-          )
+/// Beside the pages, not in them: it has the whole window from the start, while the queue column steps aside.
+private struct NowPlayingLayer: View {
+  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
 
-        Color.clear
-          .contentShape(Rectangle())
-          .onTapGesture {}
-          .allowsHitTesting(nowPlayingPresentation.phase.isTransitioning)
-      }
+  var body: some View {
+    ZStack(alignment: .bottom) {
+      NowPlayingView()
+        .opacity(nowPlayingPresentation.isPresented ? 1 : 0)
+        .offset(
+          y: nowPlayingPresentation.isPresented
+            ? 0 : NowPlayingPresentationMotion.verticalOffset
+        )
+        .allowsHitTesting(
+          nowPlayingPresentation.phase.presentationIsInteractive
+        )
+        .accessibilityHidden(
+          !nowPlayingPresentation.phase.presentationIsInteractive
+        )
+        .animation(
+          .easeInOut(duration: NowPlayingPresentationMotion.duration),
+          value: nowPlayingPresentation.isPresented
+        )
+
+      Color.clear
+        .contentShape(Rectangle())
+        .onTapGesture {}
+        .allowsHitTesting(nowPlayingPresentation.phase.isTransitioning)
     }
   }
 }
@@ -370,24 +378,17 @@ private struct SectionSwitch: View {
 }
 
 private struct RootContentView: View {
-  @EnvironmentObject private var session: AppSession
   @Environment(LibraryNavigation.self) private var navigation
 
   var body: some View {
     Group {
-      if session.isRestoringConnection {
-        NavidromeConnectionView()
-      } else if !session.hasEstablishedConnection {
-        NavidromeLoginView()
-      } else {
-        switch navigation.root {
-        case .home:
-          HomeView(resetToken: navigation.rootToken)
-        case .artists:
-          ArtistsView(resetToken: navigation.rootToken)
-        case .albums:
-          AlbumsView(resetToken: navigation.rootToken)
-        }
+      switch navigation.root {
+      case .home:
+        HomeView(resetToken: navigation.rootToken)
+      case .artists:
+        ArtistsView(resetToken: navigation.rootToken)
+      case .albums:
+        AlbumsView(resetToken: navigation.rootToken)
       }
     }
     .modifier(LibraryPageFrame(page: nil))
@@ -427,237 +428,6 @@ private struct RouteContentView: View {
     // Another page in the same place, as with Next Album, starts with state of its own.
     .id(route)
     .modifier(LibraryPageFrame(page: route))
-  }
-}
-
-private struct NavidromeConnectionView: View {
-  @EnvironmentObject private var session: AppSession
-
-  var body: some View {
-    VStack(spacing: 14) {
-      Image(nsImage: NSApp.applicationIconImage)
-        .resizable()
-        .interpolation(.high)
-        .frame(width: 72, height: 72)
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 7)
-
-      ProgressView()
-        .controlSize(.small)
-
-      Text(connectionLabel)
-        .font(.callout.weight(.medium))
-        .foregroundStyle(.secondary)
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .transition(.opacity)
-    .accessibilityElement(children: .combine)
-  }
-
-  private var connectionLabel: String {
-    guard let host = session.configuration?.serverURL.host, !host.isEmpty else {
-      return "Connecting to Navidrome…"
-    }
-    return "Connecting to \(host)…"
-  }
-}
-
-private struct NavidromeLoginView: View {
-  @EnvironmentObject private var session: AppSession
-  @State private var serverURL = "https://"
-  @State private var username = ""
-  @State private var password = ""
-  @State private var loadedSavedLogin = false
-  @FocusState private var focusedField: LoginField?
-
-  var body: some View {
-    VStack(spacing: 22) {
-      VStack(spacing: 10) {
-        Image(nsImage: NSApp.applicationIconImage)
-          .resizable()
-          .interpolation(.high)
-          .frame(width: 92, height: 92)
-          .shadow(color: .black.opacity(0.3), radius: 16, y: 8)
-
-        Text("Welcome to Coda")
-          .font(.system(size: 32, weight: .bold, design: .rounded))
-        Text("Connect your Navidrome server to begin.")
-          .font(.callout)
-          .foregroundStyle(.secondary)
-      }
-
-      VStack(spacing: 14) {
-        loginField(
-          title: "Server",
-          systemImage: "network",
-          prompt: "https://music.example.com",
-          text: edited($serverURL),
-          field: .server
-        )
-
-        loginField(
-          title: "Username",
-          systemImage: "person",
-          prompt: "Username",
-          text: edited($username),
-          field: .username
-        )
-
-        HStack(spacing: 12) {
-          Image(systemName: "lock")
-            .frame(width: 18)
-            .foregroundStyle(.secondary)
-          SecureField("Password", text: edited($password))
-            .textFieldStyle(.plain)
-            .focused($focusedField, equals: .password)
-            .onSubmit(connect)
-        }
-        .disabled(session.connectionState == .connecting)
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-
-        if case .failed(let message) = session.connectionState {
-          Label(message, systemImage: "exclamationmark.triangle.fill")
-            .font(.caption)
-            .foregroundStyle(.red)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-          // Keeps its place when an edit ends the retries, so the field typed in does not move.
-          Text("Coda keeps trying and connects once the server answers.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .opacity(session.isRetryingConnection ? 1 : 0)
-            .accessibilityHidden(!session.isRetryingConnection)
-        }
-
-        Button(action: connect) {
-          HStack(spacing: 8) {
-            if session.connectionState == .connecting {
-              ProgressView()
-                .controlSize(.small)
-            }
-            Text(session.connectionState == .connecting ? "Connecting…" : "Connect")
-              .fontWeight(.semibold)
-          }
-          .frame(maxWidth: .infinity)
-          .frame(height: 30)
-        }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .disabled(!canConnect || session.connectionState == .connecting)
-
-        #if DEBUG
-          Label(
-            "Local debug builds keep this login in your private Application Support folder.",
-            systemImage: "hammer.fill"
-          )
-          .font(.caption)
-          .foregroundStyle(.secondary)
-        #else
-          Label("Your login is stored in your macOS login Keychain.", systemImage: "key.fill")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        #endif
-
-        Divider()
-
-        VStack(alignment: .leading, spacing: 3) {
-          Text("A larger Navidrome artwork cache can make browsing in Coda smoother.")
-            .foregroundStyle(.secondary)
-          Link(
-            "View setup instructions",
-            destination: URL(
-              string:
-                "https://github.com/iamtoolino/coda-macos/blob/main/docs/artwork-performance.md"
-            )!
-          )
-        }
-        .font(.caption)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .padding(20)
-      .frame(width: 430)
-      .floatingPanel(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .tint(ArtworkColor.brandAction.color)
-    .task {
-      guard !loadedSavedLogin else { return }
-      loadedSavedLogin = true
-      // The login last tried, else the saved one.
-      var login = session.configuration.map { StoredLogin(configuration: $0) }
-      if login == nil { login = await session.savedLogin() }
-      guard let login else {
-        focusedField = .server
-        return
-      }
-      serverURL = login.serverURL
-      username = login.username
-      password = login.password
-    }
-    .onExitCommand {
-      focusedField = nil
-    }
-  }
-
-  private enum LoginField: Hashable {
-    case server
-    case username
-    case password
-  }
-
-  /// A change the user makes in a field ends the retries with the failed login (REQ-SRV-5).
-  private func edited(_ text: Binding<String>) -> Binding<String> {
-    Binding {
-      text.wrappedValue
-    } set: { newValue in
-      if newValue != text.wrappedValue { session.stopRetryingConnection() }
-      text.wrappedValue = newValue
-    }
-  }
-
-  private var canConnect: Bool {
-    !serverURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      && !password.isEmpty
-  }
-
-  private func loginField(
-    title: String,
-    systemImage: String,
-    prompt: String,
-    text: Binding<String>,
-    field: LoginField
-  ) -> some View {
-    HStack(spacing: 12) {
-      Image(systemName: systemImage)
-        .frame(width: 18)
-        .foregroundStyle(.secondary)
-      TextField(prompt, text: text)
-        .textFieldStyle(.plain)
-        .focused($focusedField, equals: field)
-        .onSubmit {
-          switch field {
-          case .server: focusedField = .username
-          case .username: focusedField = .password
-          case .password: connect()
-          }
-        }
-    }
-    .disabled(session.connectionState == .connecting)
-    .accessibilityLabel(title)
-    .padding(.horizontal, 14)
-    .frame(height: 44)
-    .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-  }
-
-  private func connect() {
-    guard canConnect, session.connectionState != .connecting else { return }
-    focusedField = nil
-    Task {
-      await session.logIn(server: serverURL, username: username, password: password)
-    }
   }
 }
 

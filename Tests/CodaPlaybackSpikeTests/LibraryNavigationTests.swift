@@ -127,6 +127,12 @@ struct LibraryNavigationTests {
     #expect(navigation.isSearching)
     navigation.endSearch()
     #expect(navigation.path == [artist])
+
+    navigation.showSearch()
+    navigation.open(.searchResults(.songs, "text"))
+    navigation.open(album)
+    navigation.endSearch()
+    #expect(navigation.path == [artist, album])
   }
 
   @Test("BP-UI-6: the artist's next album takes this one's place and arrives from its side")

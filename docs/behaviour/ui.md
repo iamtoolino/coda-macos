@@ -31,6 +31,7 @@ is listed here, with its reason also beside the code.
 | Passing Space from a list to the Playback menu | a list keeps the key for finding a row by typing |
 | Song rows in the search results | a system list can't stand in a page that scrolls as one with other sections |
 | Hidden button for Esc | SwiftUI gives a view without the keyboard no Esc |
+| Now Playing measured for its cover | no system container makes one view as large as the room the others leave |
 | Playback capsule | the system has no transport bar; its buttons and volume slider are the system's |
 | Seek line | a `Slider` moves in steps with each time update and draws no line this thin, and a continuous fill in SwiftUI redraws every frame |
 | Play button with a menu | a system menu with a primary action draws its own grey bezel and takes neither the glass nor the accent |
@@ -156,18 +157,34 @@ is listed here, with its reason also beside the code.
 - Now Playing takes the whole window. The queue column and the controls at the page's foot step aside
   and come back as they were. The toolbar stays and gains the speaker. Show Queue goes back to the
   library with the column open.
-- It opens with ⌘E, the cover or the song's name in the controls, and by itself after a minute
-  without input while music plays. The cover, Esc, Back and ⌘E close it; a click beside them does
-  nothing.
+- It opens with ⌘E or from the controls (BP-UI-4), and by itself after a minute without input while
+  music plays. BP-UI-1 says how it closes.
 - The player stands on the left, Up Next on the right. Without room for both the player stands alone,
   with the album, its year and its stars under the title.
 - Up Next lists what plays, with the songs already played:
-  - a playlist, from when it is started until another queue starts. It keeps its name through edits;
+  - a playlist, from when it is started until another queue starts or songs are added after its end.
+    It keeps its name through other edits;
   - else the album, when at least three of its songs stand together in the queue (BP-QG-1), with its
     year and stars;
   - else the songs up to the albums before and after.
 - Up Next's songs take the queue's clicks, menus, keys and drags (BP-QG-2). A drop on the list lands
   where the line shows, and below the last song before whatever follows in the queue. A drop elsewhere
   in Now Playing plays next.
-- The list scrolls to the current song when the song changes.
+- The list scrolls to the current song when the song changes, unless songs are selected.
 - The first three times, a hint over the cover says how to go back.
+
+## BP-UI-14 Connection, messages and empty states
+
+- Without a connection the window shows only the sign-in form, the connecting message or Can't Connect:
+  no toolbar items, search, queue or playback controls.
+- Can't Connect stands for a saved login whose server doesn't answer (REQ-SRV-5). Try Again, also ⌘R,
+  asks at once. Edit Login ends the retries and opens the form with the login filled in. A login just
+  typed stays in the form, with the reason under its fields.
+- A page shows at once what is known of it. A spinner appears after half a second, and only with
+  nothing to draw.
+- A page that can't load says so with Try Again. A page with content keeps it.
+- A rating, favourite or playlist that can't be saved gets one alert named after the action, with the
+  reason, OK and Try Again.
+- Save Queue as Playlist suggests the albums' names and asks before it replaces a playlist of that
+  name, also one made elsewhere meanwhile.
+- Sign Out in Coda Status asks first, because the queue goes with it.

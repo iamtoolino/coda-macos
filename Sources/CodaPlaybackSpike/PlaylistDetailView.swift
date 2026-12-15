@@ -32,7 +32,7 @@ struct PlaylistDetailView: View {
           }
         }
       } else if let errorMessage {
-        LibraryErrorView(title: "Could Not Load Playlist", message: errorMessage) { Task { await load() } }
+        LibraryErrorView(title: "Couldn't Load Playlist", message: errorMessage) { Task { await load() } }
       } else {
         LibraryLoadingView(label: "Loading Playlist…")
       }

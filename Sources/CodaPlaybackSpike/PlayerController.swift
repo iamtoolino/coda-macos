@@ -221,6 +221,8 @@ final class PlayerController: ObservableObject {
 
     // Only a finished queue goes on with the new songs; a failed song keeps its place (REQ-PLAY-6).
     if currentIndex == nil {
+      // The playlist has been played to its end.
+      playlistName = nil
       load(index: oldCount, position: 0, autoplay: startPlayingIfEmpty)
       return
     }

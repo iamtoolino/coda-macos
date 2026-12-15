@@ -8,13 +8,13 @@ import Testing
 @MainActor
 @Suite("Connection retry", .serialized)
 struct ConnectionRetryTests {
-  private func makeSession(saved: SavedLogins = SavedLogins()) -> AppSession {
+  private func makeSession(saved: SavedLogins = SavedLogins(), login: StoredLogin? = nil) -> AppSession {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [RetryServerProtocol.self]
     return AppSession(
-      loadCredentials: false, urlSession: URLSession(configuration: configuration),
+      loadCredentials: login != nil, urlSession: URLSession(configuration: configuration),
       firstRetryDelay: .milliseconds(10), longestRetryDelay: .milliseconds(20),
-      saveLogin: { login in saved.names.withLock { $0.append(login.username) } })
+      loadLogin: { login }, saveLogin: { login in saved.names.withLock { $0.append(login.username) } })
   }
 
   private func logIn(_ session: AppSession) async {
@@ -51,6 +51,32 @@ struct ConnectionRetryTests {
     #expect(!session.isRetryingConnection)
     #expect(saved.names.withLock { $0 } == ["listener"])
     watch.cancel()
+  }
+
+  @Test("BP-UI-14: only a saved login gets Can't Connect; Try Again and Edit Login lead on from it")
+  func cantConnect() async {
+    RetryServerProtocol.reset(.unreachable)
+    let typed = makeSession()
+    await logIn(typed)
+    #expect(typed.isRetryingConnection)
+    #expect(!typed.isRetryingSavedLogin)
+    typed.stopRetryingConnection()
+
+    let session = makeSession(
+      login: StoredLogin(serverURL: "http://music.local", username: "listener", password: "secret"))
+    #expect(session.isConnectingWithSavedLogin)
+    await session.connect()
+    #expect(!session.isRetryingSavedLogin, "already connecting")
+    session.startAutomaticConnection()
+    await waitUntil { session.isRetryingSavedLogin }
+    #expect(session.isRetryingSavedLogin)
+
+    await session.connect()
+    #expect(session.isRetryingSavedLogin)
+    session.stopRetryingConnection()
+    #expect(!session.isRetryingSavedLogin)
+    #expect(!session.isConnectingWithSavedLogin)
+    #expect(session.configuration?.username == "listener")
   }
 
   @Test("REQ-SRV-3: a new connection starts the library over")

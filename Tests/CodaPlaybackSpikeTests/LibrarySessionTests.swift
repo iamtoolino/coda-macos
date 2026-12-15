@@ -26,7 +26,7 @@ struct LibrarySessionTests {
     let album = RemoteAlbum(id: "a", name: "A")
     await session.setFavourite(true, album: album)
     #expect(!session.isFavourite(album))
-    #expect(session.albumUpdateFailure != nil)
+    #expect(session.actionFailure != nil)
   }
 
   @Test("reading an album again takes what another app changed")

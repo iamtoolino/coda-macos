@@ -64,7 +64,7 @@ struct UpNextTests {
     #expect(run(queue, at: 3).rows.insertionTarget(atRowOffset: 1) == nil)
   }
 
-  @Test("REQ-UI-7: the window's size alone lays out Now Playing")
+  @Test("REQ-UI-7: the window's size alone sets the cover's size and whether Up Next shows")
   func layout() {
     let regular = NowPlayingLayout(size: CGSize(width: 1_280, height: 768))
     #expect(regular.coverSize == 504)
@@ -87,6 +87,8 @@ struct UpNextTests {
     player.clearQueue(undoManager: undo)
     #expect(player.playlistName == nil)
     undo.undo()
+    #expect(player.playlistName == "Road Trip")
+    player.enqueue([entry("3", album: nil)])
     #expect(player.playlistName == "Road Trip")
     player.replaceQueue(songs, startsPlaying: false)
     #expect(player.playlistName == nil)

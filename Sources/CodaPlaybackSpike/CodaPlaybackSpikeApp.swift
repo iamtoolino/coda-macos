@@ -100,7 +100,6 @@ struct CodaPlaybackSpikeApp: App {
         .environmentObject(session)
         .environmentObject(player)
     }
-    .defaultSize(width: 540, height: 700)
     .windowResizability(.contentSize)
     .defaultLaunchBehavior(.suppressed)
   }
@@ -115,7 +114,7 @@ let codaStatusWindowTitle = "Coda Status"
 /// The Save sheet or the rating alert covers the window: its commands wait until it is gone (REQ-PLAT-2).
 @MainActor
 private func windowIsBlocked(_ session: AppSession, _ playlistSaver: QueuePlaylistSaveCoordinator) -> Bool {
-  playlistSaver.isPresented || session.albumUpdateFailure != nil
+  playlistSaver.isPresented || session.actionFailure != nil
 }
 
 private struct CodaViewCommands: Commands {

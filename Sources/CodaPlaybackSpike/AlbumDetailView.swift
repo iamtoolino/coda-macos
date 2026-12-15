@@ -54,7 +54,7 @@ struct AlbumDetailView: View {
   @ViewBuilder
   private var placeholder: some View {
     if let errorMessage {
-      LibraryErrorView(title: "Could Not Load Album", message: errorMessage) { Task { await load() } }
+      LibraryErrorView(title: "Couldn't Load Album", message: errorMessage) { Task { await load() } }
     } else {
       LibraryLoadingView(label: "Loading Album…")
     }

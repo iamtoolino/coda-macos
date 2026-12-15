@@ -36,7 +36,7 @@ struct ArtistDetailView: View {
             artistID: artistID, sections: discography.sections, newestFirst: $newestFirst)
         }
       } else if let errorMessage {
-        LibraryErrorView(title: "Could Not Load Artist", message: errorMessage) { Task { await load() } }
+        LibraryErrorView(title: "Couldn't Load Artist", message: errorMessage) { Task { await load() } }
       } else {
         LibraryLoadingView(label: "Loading Artist…")
       }

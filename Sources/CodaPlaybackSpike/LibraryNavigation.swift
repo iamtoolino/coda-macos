@@ -227,7 +227,7 @@ final class LibraryNavigation {
     if isSearching {
       step(.back) { path.removeSubrange(index...) }
     } else {
-      path.removeAll { $0 == .search }
+      path.removeAll(where: \.isSearch)
     }
   }
 

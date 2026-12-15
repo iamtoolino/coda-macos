@@ -35,8 +35,15 @@ struct NowPlayingView: View {
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var presentation: NowPlayingPresentationController
   @Environment(LibraryNavigation.self) private var navigation
+  /// Worked out only for another queue or song, not for each change of the volume.
+  @State private var run: UpNextRun?
   /// The playing album, once known.
   @State private var album: RemoteAlbum?
+
+  private struct RunKey: Equatable {
+    let queue: Int
+    let currentIndex: Int?
+  }
 
   private struct AlbumRequest: Hashable {
     let albumID: String?
@@ -47,14 +54,17 @@ struct NowPlayingView: View {
     // Measured: the cover takes the room the window leaves.
     GeometryReader { geometry in
       // Nothing to lay out while the library covers it.
-      if let entry = player.currentEntry, presentation.phase != .hidden {
-        page(entry, layout: NowPlayingLayout(size: geometry.size))
+      if let entry = player.currentEntry, let run, presentation.phase != .hidden {
+        page(entry, run: run, layout: NowPlayingLayout(size: geometry.size))
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
     .contentShape(Rectangle())
     .dropDestination(for: QueueDropItem.self) { items, _ in playNext(items) }
     .playbackFailureNote(bottomPadding: 4)
+    .onChange(of: RunKey(queue: player.queueRevision, currentIndex: player.currentIndex), initial: true) {
+      run = UpNextRun(queue: player.queue, currentIndex: player.currentIndex, playlistName: player.playlistName)
+    }
     .task(id: AlbumRequest(albumID: player.currentEntry?.albumID, sessionID: session.activeSessionID)) {
       guard let albumID = player.currentEntry?.albumID else {
         album = nil
@@ -69,8 +79,7 @@ struct NowPlayingView: View {
     .accessibilityLabel("Now Playing")
   }
 
-  private func page(_ entry: QueueEntry, layout: NowPlayingLayout) -> some View {
-    let run = UpNextRun(queue: player.queue, currentIndex: player.currentIndex, playlistName: player.playlistName)
+  private func page(_ entry: QueueEntry, run: UpNextRun, layout: NowPlayingLayout) -> some View {
     let album = album?.id == entry.albumID ? album : nil
     return HStack(alignment: .top, spacing: NowPlayingLayout.gap) {
       VStack(alignment: .leading, spacing: 0) {
@@ -132,6 +141,14 @@ private struct NowPlayingCover: View {
   let entry: QueueEntry
 
   var body: some View {
+    Button { presentation.dismiss() } label: { cover }
+      .buttonStyle(.plain)
+      .accessibilityLabel(entry.album.nonEmpty ?? entry.title)
+      .accessibilityHint("Goes back to the library")
+      .overlay(alignment: .top) { hint }
+  }
+
+  private var cover: some View {
     ZStack {
       if let artwork = theme.nowPlayingArtwork {
         CoverPicture(image: artwork)
@@ -145,27 +162,23 @@ private struct NowPlayingCover: View {
     .fadesWithTheme(theme.playing)
     .shadow(color: .black.opacity(0.4), radius: 22, y: 12)
     .contentShape(Rectangle())
-    .onTapGesture { presentation.dismiss() }
-    .accessibilityElement()
-    .accessibilityLabel(entry.album.nonEmpty ?? entry.title)
-    .accessibilityHint("Goes back to the library")
-    .accessibilityAddTraits(.isButton)
-    .accessibilityAction { presentation.dismiss() }
-    .overlay(alignment: .top) {
-      if presentation.showsDismissHint {
-        Label("Click the cover or press Esc to go back", systemImage: "chevron.down")
-          .font(.callout)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .fixedSize()
-          .padding(.horizontal, 14)
-          .padding(.vertical, 7)
-          .glassEffect(.regular, in: Capsule())
-          .padding(.top, 14)
-          .allowsHitTesting(false)
-          .accessibilityHidden(true)
-          .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
-      }
+  }
+
+  @ViewBuilder
+  private var hint: some View {
+    if presentation.showsDismissHint {
+      Label("Click the cover or press Esc to go back", systemImage: "chevron.down")
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .glassEffect(.regular, in: Capsule())
+        .padding(.top, 14)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
     }
   }
 }

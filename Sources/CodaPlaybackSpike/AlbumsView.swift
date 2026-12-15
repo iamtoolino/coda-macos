@@ -109,7 +109,7 @@ struct AlbumsView: View {
       ContentUnavailableView(
         "No Favourites", systemImage: "heart", description: Text("Mark an album as a favourite in its menu."))
     default:
-      ContentUnavailableView("No Albums", systemImage: "square.stack")
+      EmptyLibraryView()
     }
   }
 

@@ -342,6 +342,7 @@ struct AlbumTile: View {
 
 // MARK: Loading, errors and drags
 
+/// Only once the wait is worth a word.
 struct LibraryLoadingView: View {
   let label: String
   @State private var showsIndicator = false
@@ -357,7 +358,7 @@ struct LibraryLoadingView: View {
     .accessibilityHidden(!showsIndicator)
     .task {
       do {
-        try await Task.sleep(for: .milliseconds(150))
+        try await Task.sleep(for: .milliseconds(500))
       } catch {
         return
       }
@@ -366,6 +367,13 @@ struct LibraryLoadingView: View {
         showsIndicator = true
       }
     }
+  }
+}
+
+struct EmptyLibraryView: View {
+  var body: some View {
+    ContentUnavailableView(
+      "No Albums Yet", systemImage: "square.stack", description: Text("Add music to your server, then press ⌘R."))
   }
 }
 

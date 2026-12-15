@@ -19,12 +19,18 @@ enum PlaybackCapsuleMetrics {
 /// system's buttons and slider. A finished queue keeps it, because Play starts again (REQ-PLAY-7).
 struct PlaybackCapsule: View {
   @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
   @Binding var showsVolume: Bool
 
   var body: some View {
     ZStack {
       if player.canPlay {
-        PlaybackCapsuleRow(showsVolume: $showsVolume)
+        // Under Now Playing it would go on drawing the song's time; its place stays, so the page doesn't move.
+        if nowPlaying.phase == .visible {
+          Color.clear.frame(height: PlaybackCapsuleMetrics.height)
+        } else {
+          PlaybackCapsuleRow(showsVolume: $showsVolume)
+        }
       }
     }
     .frame(maxWidth: .infinity)
@@ -280,6 +286,7 @@ struct PlaybackTransportControls: View {
 
 /// Now Playing's volume in the toolbar, which unfolds beside the speaker as in the capsule.
 struct NowPlayingVolume: View {
+  @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
   @Binding var showsVolume: Bool
   @State private var isHovered = false
   @State private var movesVolume = false
@@ -296,7 +303,8 @@ struct NowPlayingVolume: View {
     }
     .animation(.easeInOut(duration: 0.2), value: showsVolume)
     .onHover { isHovered = $0 }
-    .closesVolume($showsVolume, isHeld: isHovered || movesVolume)
+    // In the library the volume is the capsule's.
+    .closesVolume($showsVolume, isHeld: isHovered || movesVolume || !nowPlaying.isPresented)
   }
 }
 

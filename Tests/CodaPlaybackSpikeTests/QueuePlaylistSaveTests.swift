@@ -1,0 +1,64 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import CodaPlaybackSpike
+
+@MainActor
+@Suite("Saving the queue as a playlist")
+struct QueuePlaylistSaveTests {
+  private func entry(_ id: String, album: String?) -> QueueEntry {
+    .remoteSong(
+      RemoteSong(id: id, title: id, album: album, albumId: album, duration: 60), streamURL: URL(filePath: "/\(id)"),
+      cover: nil)
+  }
+
+  private func waitUntil(_ condition: () -> Bool) async {
+    for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  @Test("BP-UI-14: the name comes from the albums, the line says what is saved")
+  func words() throws {
+    let two = [entry("1", album: "Omega"), entry("2", album: "Alpha"), entry("3", album: "Omega")]
+    #expect(QueueSaveFacts.defaultName([two[0]]) == "Omega")
+    #expect(QueueSaveFacts.defaultName(two) == "Omega, Alpha")
+    #expect(QueueSaveFacts.defaultName(two + [entry("4", album: "Beta")]) == "Omega + 2 more")
+    #expect(QueueSaveFacts.summary(two) == "2 albums, 3 songs, 3m")
+    #expect(QueueSaveFacts.summary([entry("1", album: nil)]) == "1 song, 1m")
+    let day = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 12)))
+    #expect(QueueSaveFacts.defaultName([entry("1", album: nil)], today: day) == "Queue 2026-12-01")
+  }
+
+  @Test("BP-UI-14: a playlist that can't be saved keeps the sheet, with a message")
+  func failedSave() async {
+    let session = await StubServer.connectedSession(["getPlaylists": .refused])
+    let saver = QueuePlaylistSaveCoordinator(session: session)
+    saver.present(queue: [entry("1", album: "Omega")])
+    #expect(saver.summary == "1 album, 1 song, 1m")
+    saver.save()
+    await waitUntil { saver.failureMessage != nil }
+    #expect(saver.failureMessage != nil)
+    #expect(saver.isPresented)
+    saver.dismissFailure()
+    #expect(saver.canSave)
+  }
+
+  @Test("REQ-QUEUE-1: a playlist made elsewhere meanwhile is asked about, never replaced at once")
+  func unknownConflictAsks() async {
+    let exists = Mutex(false)
+    let session = await StubServer.connectedSession([
+      "getPlaylists": .reply { _ in
+        exists.withLock { $0 } ? #""playlists":{"playlist":[{"id":"p","name":"omega","songCount":4}]}"# : #""playlists":{}"#
+      }
+    ])
+    let saver = QueuePlaylistSaveCoordinator(session: session)
+    saver.present(queue: [entry("1", album: "Omega")])
+    try? await Task.sleep(for: .milliseconds(100))
+    exists.withLock { $0 = true }
+    saver.save()
+    await waitUntil { saver.conflictingPlaylist != nil }
+    #expect(saver.conflictingPlaylist?.id == "p")
+    #expect(saver.phase == .ready)
+    #expect(saver.isPresented)
+  }
+}

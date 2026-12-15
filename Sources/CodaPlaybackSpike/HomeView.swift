@@ -36,8 +36,7 @@ struct HomeView: View {
     let lists = lists ?? session.homeLists
     Group {
       if lists.isEmpty {
-        ContentUnavailableView(
-          "No Albums Yet", systemImage: "square.stack", description: Text("Add music to your server, then press ⌘R."))
+        EmptyLibraryView()
       } else if !hasRead, !lists.isComplete {
         // All at once, so no list pushes another down.
         LibraryLoadingView(label: "Loading Home…")

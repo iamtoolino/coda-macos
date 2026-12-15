@@ -71,6 +71,7 @@ struct UpNextRun {
 struct UpNext: View {
   /// Where the list's rows start and end.
   private static let rowInset: CGFloat = 16
+  private static let headingHeight: CGFloat = 45
   let run: UpNextRun
   let album: RemoteAlbum?
   let openAlbum: (String) -> Void
@@ -107,8 +108,7 @@ struct UpNext: View {
         let text = Text(title)
           .font(.system(size: 20, weight: .semibold))
           .foregroundStyle(CodaInk.primary)
-          .lineLimit(2)
-          .fixedSize(horizontal: false, vertical: true)
+          .lineLimit(1)
         if let albumID = run.albumID {
           Button { openAlbum(albumID) } label: { text }
             .buttonStyle(.plain)
@@ -118,10 +118,14 @@ struct UpNext: View {
         }
       }
     }
+    // Also without a title, so another run doesn't move the list (REQ-UI-7).
+    .frame(height: Self.headingHeight, alignment: .bottom)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel([label, run.title].compactMap { $0 }.joined(separator: ", "))
     .accessibilityAddTraits(.isHeader)
-    .accessibilityAction(named: "Show Album") { if let albumID = run.albumID { openAlbum(albumID) } }
+    .accessibilityActions {
+      if let albumID = run.albumID { Button("Show Album") { openAlbum(albumID) } }
+    }
   }
 }
 

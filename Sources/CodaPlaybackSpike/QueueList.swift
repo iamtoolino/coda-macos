@@ -76,7 +76,8 @@ struct QueueList: View {
       .onChange(of: player.currentEntry?.id) {
         guard upNext != nil else { return }
         selectedSongs.formIntersection(rows.order)
-        reveal(proxy)
+        // Selected songs are being worked with: the list stays.
+        if selectedSongs.isEmpty { reveal(proxy) }
       }
     }
   }
@@ -226,7 +227,8 @@ struct QueueList: View {
     }
   }
 
-  /// The current song to the middle: when the column appears, with another queue and on ⌘L, never on a song change.
+  /// The current song to the middle: when the list appears, with another queue and on ⌘L, and in Up Next with another
+  /// song.
   private func reveal(_ proxy: ScrollViewProxy, animated: Bool = false) {
     Task { @MainActor in
       // New rows lay out first, and a new queue says which song is current after its rows.

@@ -5,135 +5,88 @@ struct CodaStatusView: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
 
+  @State private var asksToSignOut = false
+
   private let build = BuildIdentity.current
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
-        header
-        connectionSection
-        replayGainSection
-        buildSection
-
+    Form {
+      Section("Connection") {
+        LabeledContent("Status") {
+          HStack(spacing: 6) {
+            Circle()
+              .fill(connectionColor)
+              .frame(width: 8, height: 8)
+              .accessibilityHidden(true)
+            Text(connectionTitle)
+          }
+        }
+        if case .failed(let message) = session.connectionState {
+          LabeledContent("Reason", value: message)
+        }
+        if let configuration = session.configuration {
+          LabeledContent("Server", value: configuration.serverURL.absoluteString)
+          LabeledContent("Account", value: configuration.username)
+        }
+        if let details = session.serverDetails {
+          LabeledContent(
+            "Server version", value: [details.software, details.version].compactMap { $0 }.joined(separator: " "))
+        }
+      }
+      playbackSection
+      Section {
+        LabeledContent("Version", value: "\(build.version) (\(build.bundleBuild))")
+        LabeledContent("Source", value: build.describe)
+        LabeledContent("Commit") { Text(build.commit).monospaced() }
+        LabeledContent("Configuration", value: build.configuration)
+        LabeledContent("Built", value: build.date)
+      } header: {
+        Text("Build")
+      } footer: {
         HStack {
           if session.hasEstablishedConnection {
-            Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-              Task {
-                player.clear()
-                await session.signOut()
-              }
-            }
-          }
-          Button("Copy Diagnostics", systemImage: "doc.on.doc") {
-            copyDiagnostics()
+            Button("Sign Out…") { asksToSignOut = true }
           }
           Spacer()
-          Button("Reconnect", systemImage: "arrow.clockwise") {
-            Task { await session.connect() }
-          }
-          .disabled(session.connectionState == .connecting || session.isSigningOut)
+          Button("Copy Diagnostics", action: copyDiagnostics)
+          Button("Reconnect") { Task { await session.connect() } }
+            .disabled(session.connectionState == .connecting || session.isSigningOut)
         }
-        .buttonStyle(.bordered)
+        .padding(.top, 8)
       }
-      .padding(26)
     }
-    .background(NativeScrollIndicators())
-    .frame(width: 540, height: 700)
-  }
-
-  private var header: some View {
-    HStack(spacing: 18) {
-      Image(nsImage: NSApp.applicationIconImage)
-        .resizable()
-        .interpolation(.high)
-        .frame(width: 82, height: 82)
-        .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
-
-      VStack(alignment: .leading, spacing: 5) {
-        Text("Coda")
-          .font(.system(size: 30, weight: .bold, design: .rounded))
-        Text("Version \(build.version) (\(build.bundleBuild))")
-          .foregroundStyle(.secondary)
-        Text(build.sourceBadge)
-          .font(.system(.caption, design: .monospaced, weight: .medium))
-          .foregroundStyle(.secondary)
-          .padding(.horizontal, 9)
-          .padding(.vertical, 4)
-          .background(.quaternary, in: Capsule())
-      }
-      Spacer()
-    }
-  }
-
-  private var connectionSection: some View {
-    StatusSection(title: "Connection", systemImage: "network") {
-      HStack(spacing: 10) {
-        Circle()
-          .fill(connectionColor)
-          .frame(width: 9, height: 9)
-          .shadow(color: connectionColor.opacity(0.45), radius: 4)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(connectionTitle)
-            .fontWeight(.semibold)
-          if let connectionDetail {
-            Text(connectionDetail)
-              .font(.caption)
-              .foregroundStyle(.secondary)
-              .lineLimit(2)
-          }
+    .formStyle(.grouped)
+    .textSelection(.enabled)
+    .frame(width: 480)
+    .frame(minHeight: 320, idealHeight: 640)
+    .confirmationDialog("Sign out of this server?", isPresented: $asksToSignOut) {
+      Button("Sign Out", role: .destructive) {
+        Task {
+          player.clear()
+          await session.signOut()
         }
-        Spacer()
       }
-
-      if let configuration = session.configuration {
-        StatusRow(label: "Server", value: configuration.serverURL.absoluteString)
-        StatusRow(label: "Account", value: configuration.username)
-        StatusRow(label: "Client", value: NavidromeConfiguration.clientName)
-      }
-      if let details = session.serverDetails {
-        StatusRow(label: "Software", value: details.software ?? "Unknown")
-        StatusRow(label: "Server version", value: details.version ?? "Unknown")
-        StatusRow(label: "API version", value: details.apiVersion ?? "Unknown")
-        StatusRow(
-          label: "OpenSubsonic",
-          value: details.supportsOpenSubsonic.map { $0 ? "Supported" : "Not advertised" }
-            ?? "Unknown"
-        )
-      }
-      StatusRow(label: "Playback engine", value: player.playbackEngineName)
-    }
-  }
-
-  private var buildSection: some View {
-    StatusSection(title: "Build", systemImage: "hammer") {
-      StatusRow(label: "Git commit", value: build.commit, monospaced: true)
-      if let tag = build.tag {
-        StatusRow(label: "Git tag", value: tag, monospaced: true)
-      }
-      StatusRow(label: "Source", value: build.describe, monospaced: true)
-      StatusRow(label: "Configuration", value: build.configuration)
-      StatusRow(label: "Built", value: build.date)
+    } message: {
+      Text("Playback stops, the queue is cleared, and Coda forgets the login.")
     }
   }
 
   // In-memory playback readout. No listening history is written or copied.
-  private var replayGainSection: some View {
+  private var playbackSection: some View {
     let decision = ReplayGainPolicy.decision(
       enabled: player.replayGainEnabled, context: player.currentAlbumSequence,
       metadata: player.currentEntry?.replayGain
     )
-    return StatusSection(title: "ReplayGain", systemImage: "waveform") {
-      if let entry = player.currentEntry {
-        Text(entry.title)
-          .font(.subheadline)
-          .lineLimit(1)
-          .help(entry.title)
-        StatusRow(label: "Source", value: decision.source.rawValue)
-        StatusRow(label: "Requested gain", value: gainLabel(decision.requestedGainDb), monospaced: true)
-        StatusRow(label: "Gain sent to engine", value: gainLabel(player.currentReplayGainDb), monospaced: true)
-        StatusRow(label: "Clipping prevention", value: clippingLabel(decision))
+    return Section("Playback") {
+      LabeledContent("Now", value: player.currentEntry?.title ?? "Nothing")
+      LabeledContent("Engine", value: player.playbackEngineName)
+      if player.currentEntry != nil, player.replayGainEnabled {
+        LabeledContent("ReplayGain", value: decision.source.rawValue)
+        LabeledContent("Requested gain", value: gainLabel(decision.requestedGainDb))
+        LabeledContent("Gain sent to engine", value: gainLabel(player.currentReplayGainDb))
+        LabeledContent("Clipping prevention", value: clippingLabel(decision))
       } else {
-        StatusRow(label: "ReplayGain", value: player.replayGainEnabled ? "Auto · Nothing queued" : "Off")
+        LabeledContent("ReplayGain", value: player.replayGainEnabled ? "Nothing queued" : "Off")
       }
     }
   }
@@ -156,16 +109,7 @@ struct CodaStatusView: View {
     case .disconnected: "Disconnected"
     case .connecting: "Connecting…"
     case .connected: "Connected"
-    case .failed: "Connection failed"
-    }
-  }
-
-  private var connectionDetail: String? {
-    switch session.connectionState {
-    case .disconnected: "Coda is not connected to a server."
-    case .connecting: "Checking the configured Navidrome server."
-    case .connected(let host): host
-    case .failed(let message): message
+    case .failed: "Can't connect"
     }
   }
 
@@ -197,50 +141,10 @@ struct CodaStatusView: View {
   }
 }
 
-private struct StatusSection<Content: View>: View {
-  let title: String
-  let systemImage: String
-  @ViewBuilder let content: Content
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Label(title, systemImage: systemImage)
-        .font(.headline)
-      content
-    }
-    .padding(16)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(.quinary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    .overlay {
-      RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .strokeBorder(.separator.opacity(0.45), lineWidth: 0.6)
-    }
-  }
-}
-
-private struct StatusRow: View {
-  let label: String
-  let value: String
-  var monospaced = false
-
-  var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 14) {
-      Text(label)
-        .foregroundStyle(.secondary)
-      Spacer(minLength: 20)
-      Text(value)
-        .font(monospaced ? .system(.body, design: .monospaced) : .body)
-        .multilineTextAlignment(.trailing)
-        .textSelection(.enabled)
-    }
-  }
-}
-
 private struct BuildIdentity {
   let version: String
   let bundleBuild: String
   let commit: String
-  let tag: String?
   let describe: String
   let configuration: String
   let date: String
@@ -251,17 +155,11 @@ private struct BuildIdentity {
     version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     bundleBuild = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
     commit = bundle.object(forInfoDictionaryKey: "CodaGitCommit") as? String ?? "Development"
-    let stampedTag = bundle.object(forInfoDictionaryKey: "CodaGitTag") as? String
-    tag = stampedTag?.isEmpty == false ? stampedTag : nil
     describe = bundle.object(forInfoDictionaryKey: "CodaGitDescribe") as? String ?? commit
     configuration =
       (bundle.object(forInfoDictionaryKey: "CodaBuildConfiguration") as? String)?.capitalized
       ?? "Development"
     date = bundle.object(forInfoDictionaryKey: "CodaBuildDate") as? String ?? "Unknown"
-  }
-
-  var sourceBadge: String {
-    tag ?? describe
   }
 }
 

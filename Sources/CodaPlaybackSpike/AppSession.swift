@@ -23,9 +23,11 @@ struct PreparedQueueSongs: Sendable {
 }
 
 /// A rating or favourite the server refused; the album shows its old one again.
-struct AlbumUpdateFailure: Equatable {
+/// What couldn't be done, with a way to try it again (BP-UI-14).
+struct ActionFailure {
   let title: String
   let message: String
+  let retry: @MainActor () -> Void
 }
 
 struct SessionRequestContext: Sendable {
@@ -47,7 +49,7 @@ final class AppSession: ObservableObject {
   private var favouriteUpdates: Set<String> = []
   /// Counts the starts and ends of rating and favourite updates: a page read across one may hold the old value.
   @Published private(set) var albumChanges = 0
-  @Published private(set) var albumUpdateFailure: AlbumUpdateFailure?
+  @Published private(set) var actionFailure: ActionFailure?
   @Published private(set) var isSigningOut = false
   /// Counts playlists saved from the queue, so Home reads its Playlists again after each (REQ-QUEUE-1).
   @Published private(set) var savedPlaylistCount = 0
@@ -78,6 +80,7 @@ final class AppSession: ObservableObject {
   private let firstRetryDelay: Duration
   private let longestRetryDelay: Duration
   private let urlSession: URLSession
+  private let loadLogin: @Sendable () throws -> StoredLogin?
   private let saveLogin: @Sendable (StoredLogin) throws -> Void
   private var connectionAttemptID: UUID?
   private var ratingUpdateSessionID: UUID?
@@ -86,30 +89,32 @@ final class AppSession: ObservableObject {
     client != nil && activeSessionID != nil
   }
 
-  var isRestoringConnection: Bool {
-    connectionState == .connecting
-      && configuration != nil
-      && client != nil
-      && activeSessionID == nil
-  }
+  /// The login comes from the Keychain, not from the fields.
+  private var usesSavedLogin = false
+
+  var isConnectingWithSavedLogin: Bool { usesSavedLogin && connectionState == .connecting }
+  var isRetryingSavedLogin: Bool { usesSavedLogin && isRetryingConnection }
 
   init(
     loadCredentials: Bool = true,
     urlSession: URLSession = CodaURLSessions.api,
     firstRetryDelay: Duration = .seconds(2),
     longestRetryDelay: Duration = .seconds(60),
+    loadLogin: @escaping @Sendable () throws -> StoredLogin? = { try CredentialStore.load() },
     saveLogin: @escaping @Sendable (StoredLogin) throws -> Void = { try CredentialStore.save($0) }
   ) {
     self.urlSession = urlSession
     self.firstRetryDelay = firstRetryDelay
     self.longestRetryDelay = longestRetryDelay
+    self.loadLogin = loadLogin
     self.saveLogin = saveLogin
     guard loadCredentials else { return }
     do {
-      guard let login = try CredentialStore.load() else { return }
+      guard let login = try loadLogin() else { return }
       let configuration = try login.configuration
       self.configuration = configuration
       client = NavidromeClient(configuration: configuration, session: urlSession)
+      usesSavedLogin = true
       connectionState = .connecting
     } catch {
       connectionState = .failed(error.localizedDescription)
@@ -118,7 +123,8 @@ final class AppSession: ObservableObject {
 
   /// Connects with the saved login at launch. A window opened again later leaves the connection as it is.
   func startAutomaticConnection() {
-    guard isRestoringConnection, automaticConnectionTask == nil, !isSigningOut, let configuration
+    guard isConnectingWithSavedLogin, activeSessionID == nil, client != nil, automaticConnectionTask == nil,
+      !isSigningOut, let configuration
     else { return }
     automaticConnectionTask = Task { @MainActor [weak self] in
       guard let self else { return }
@@ -152,10 +158,11 @@ final class AppSession: ObservableObject {
     stopRetryingConnection()
     let attemptID = UUID()
     connectionAttemptID = attemptID
+    usesSavedLogin = loginToStore == nil
     connectionState = .connecting
     do {
       var login = loginToStore
-      if login == nil { login = try await Self.loadStoredLogin() }
+      if login == nil { login = try await loadStoredLogin() }
       guard let login else {
         guard attemptID == connectionAttemptID else { return }
         resetConnectionState(to: .disconnected)
@@ -177,6 +184,7 @@ final class AppSession: ObservableObject {
     stopRetryingConnection()
     let attemptID = UUID()
     connectionAttemptID = attemptID
+    usesSavedLogin = false
     var loginToStore: StoredLogin?
     do {
       let configuration = try NavidromeConfiguration(
@@ -200,7 +208,7 @@ final class AppSession: ObservableObject {
   }
 
   func savedLogin() async -> StoredLogin? {
-    try? await Self.loadStoredLogin()
+    try? await loadStoredLogin()
   }
 
   func signOut() async {
@@ -219,9 +227,10 @@ final class AppSession: ObservableObject {
     }
   }
 
-  private static func loadStoredLogin() async throws -> StoredLogin? {
-    try await Task.detached(priority: .userInitiated) {
-      try CredentialStore.load()
+  private func loadStoredLogin() async throws -> StoredLogin? {
+    let loadLogin = loadLogin
+    return try await Task.detached(priority: .userInitiated) {
+      try loadLogin()
     }.value
   }
 
@@ -290,7 +299,7 @@ final class AppSession: ObservableObject {
     albumFavouriteOverrides.removeAll()
     favouriteUpdates.removeAll()
     isUpdatingAlbumRating = false
-    albumUpdateFailure = nil
+    actionFailure = nil
     ratingUpdateSessionID = nil
     if !preservingExistingClient {
       client = nil
@@ -312,7 +321,7 @@ final class AppSession: ObservableObject {
     forgetPages()
     self.configuration = configuration
     isUpdatingAlbumRating = false
-    albumUpdateFailure = nil
+    actionFailure = nil
     ratingUpdateSessionID = nil
     connectionState = .failed(error.localizedDescription)
     stopRetryingConnection()
@@ -387,7 +396,7 @@ final class AppSession: ObservableObject {
     albumRatingOverrides.removeAll()
     albumFavouriteOverrides.removeAll()
     isUpdatingAlbumRating = false
-    albumUpdateFailure = nil
+    actionFailure = nil
     ratingUpdateSessionID = nil
     artworkURLs.removeAll()
     forgetPages()
@@ -425,7 +434,7 @@ final class AppSession: ObservableObject {
     defer { finishAlbumRatingUpdate(for: request) }
 
     let previousRating = self.rating(forAlbumID: albumID, fallback: fallback)
-    albumUpdateFailure = nil
+    actionFailure = nil
     rememberRating(rating, forAlbumID: albumID)
 
     do {
@@ -434,8 +443,9 @@ final class AppSession: ObservableObject {
     } catch {
       guard isCurrent(request) else { return }
       rememberRating(previousRating, forAlbumID: albumID)
-      albumUpdateFailure = AlbumUpdateFailure(
-        title: "Could Not Update Rating", message: error.localizedDescription)
+      actionFailure = ActionFailure(title: "Couldn't Save Rating", message: error.localizedDescription) { [weak self] in
+        Task { await self?.updateAlbumRating(rating, forAlbumID: albumID, fallback: fallback) }
+      }
     }
   }
 
@@ -461,8 +471,9 @@ final class AppSession: ObservableObject {
     } catch {
       guard isCurrent(request) else { return }
       albumFavouriteOverrides[album.id] = previous
-      albumUpdateFailure = AlbumUpdateFailure(
-        title: "Could Not Update Favourite", message: error.localizedDescription)
+      actionFailure = ActionFailure(title: "Couldn't Save Favourite", message: error.localizedDescription) { [weak self] in
+        Task { await self?.setFavourite(isFavourite, album: album) }
+      }
     }
   }
 
@@ -471,8 +482,8 @@ final class AppSession: ObservableObject {
     savedPlaylistCount += 1
   }
 
-  func dismissAlbumUpdateFailure() {
-    albumUpdateFailure = nil
+  func dismissActionFailure() {
+    actionFailure = nil
   }
 
   func beginAlbumRatingUpdate() -> Bool {
