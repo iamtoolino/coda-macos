@@ -221,8 +221,7 @@ final class PlayerController: ObservableObject {
 
     // Only a finished queue goes on with the new songs; a failed song keeps its place (REQ-PLAY-6).
     if currentIndex == nil {
-      // The playlist has been played to its end.
-      playlistName = nil
+      forgetFinishedPlaylist()
       load(index: oldCount, position: 0, autoplay: startPlayingIfEmpty)
       return
     }
@@ -243,7 +242,13 @@ final class PlayerController: ObservableObject {
       updatedQueue.firstIndex(where: { $0.id == target })
     } ?? updatedQueue.endIndex
     updatedQueue.insert(contentsOf: entries, at: insertionIndex)
+    forgetFinishedPlaylist()
     applyReorderedQueue(updatedQueue)
+  }
+
+  /// Songs added after a playlist's end are no longer the playlist (BP-UI-13).
+  private func forgetFinishedPlaylist() {
+    if currentIndex == nil { playlistName = nil }
   }
 
   func replaceQueue(

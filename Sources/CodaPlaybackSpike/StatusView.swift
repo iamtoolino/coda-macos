@@ -44,13 +44,16 @@ struct CodaStatusView: View {
         Text("Build")
       } footer: {
         HStack {
-          if session.hasEstablishedConnection {
+          // Also while the server doesn't answer: else every launch would try its login again.
+          if session.configuration != nil {
             Button("Sign Out…") { asksToSignOut = true }
           }
           Spacer()
           Button("Copy Diagnostics", action: copyDiagnostics)
           Button("Reconnect") { Task { await session.connect() } }
-            .disabled(session.connectionState == .connecting || session.isSigningOut)
+            // A refused or changed login is the form's to send.
+            .disabled(
+              !(session.hasEstablishedConnection || session.isRetryingConnection) || session.isSigningOut)
         }
         .padding(.top, 8)
       }

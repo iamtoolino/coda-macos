@@ -22,7 +22,6 @@ struct PreparedQueueSongs: Sendable {
   let canonicalArtworkIDsBySongID: [String: String]
 }
 
-/// A rating or favourite the server refused; the album shows its old one again.
 /// What couldn't be done, with a way to try it again (BP-UI-14).
 struct ActionFailure {
   let title: String
@@ -90,7 +89,7 @@ final class AppSession: ObservableObject {
   }
 
   /// The login comes from the Keychain, not from the fields.
-  private var usesSavedLogin = false
+  @Published private var usesSavedLogin = false
 
   var isConnectingWithSavedLogin: Bool { usesSavedLogin && connectionState == .connecting }
   var isRetryingSavedLogin: Bool { usesSavedLogin && isRetryingConnection }
@@ -208,7 +207,8 @@ final class AppSession: ObservableObject {
   }
 
   func savedLogin() async -> StoredLogin? {
-    try? await loadStoredLogin()
+    // Signing out deletes it.
+    isSigningOut ? nil : try? await loadStoredLogin()
   }
 
   func signOut() async {
@@ -386,6 +386,7 @@ final class AppSession: ObservableObject {
 
   private func resetConnectionState(to state: ConnectionState) {
     stopRetryingConnection()
+    usesSavedLogin = false
     ArtworkImageCache.shared.resetMemory()
     client = nil
     configuration = nil

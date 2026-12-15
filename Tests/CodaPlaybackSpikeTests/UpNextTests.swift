@@ -78,7 +78,8 @@ struct UpNextTests {
   @MainActor
   @Test("BP-UI-13: the queue keeps its playlist's name until another queue, and Undo Clear Queue brings it back")
   func playlistName() {
-    let player = PlayerController(backend: TestPlaybackBackend())
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
     let songs = [entry("1", album: nil), entry("2", album: nil)]
     player.replaceQueue(songs, startsPlaying: false, playlistName: "Road Trip")
     player.playNext(entryIDs: [songs[1].id])
@@ -90,6 +91,14 @@ struct UpNextTests {
     #expect(player.playlistName == "Road Trip")
     player.enqueue([entry("3", album: nil)])
     #expect(player.playlistName == "Road Trip")
+    for add in [{ player.enqueue($0) }, { player.insert($0, before: songs[0].id) }] as [([QueueEntry]) -> Void] {
+      player.replaceQueue([songs[0]], startsPlaying: true, playlistName: "Road Trip")
+      backend.emit(.finished)
+      #expect(player.currentIndex == nil)
+      #expect(player.playlistName == "Road Trip")
+      add([entry("4", album: nil)])
+      #expect(player.playlistName == nil)
+    }
     player.replaceQueue(songs, startsPlaying: false)
     #expect(player.playlistName == nil)
   }

@@ -119,12 +119,14 @@ struct SectionHeader: View {
 }
 
 private struct ShowAllButton: View {
+  @Environment(ThemeModel.self) private var theme
   let title: String
   let action: () -> Void
 
   var body: some View {
     Button("Show All", action: action)
       .buttonStyle(.link)
+      .foregroundStyle(theme.page.text)
       .font(.system(size: 12))
       .focusEffectDisabled(false)
       .accessibilityLabel("Show All \(title)")

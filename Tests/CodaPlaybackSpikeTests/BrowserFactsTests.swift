@@ -140,4 +140,15 @@ struct BrowserFactsTests {
     await session.checkForLibraryChanges()
     #expect(session.libraryChanges == 1)
   }
+
+  @Test("BP-UI-11: a heading starts a new line of artists")
+  func lines() {
+    let sections = [
+      BrowserSection(id: 0, title: "A", items: ["1", "2", "3"].map { RemoteArtist(id: $0, name: "A") }),
+      BrowserSection(id: 1, title: "B", items: [RemoteArtist(id: "4", name: "B")]),
+    ]
+    let lines = BrowserFacts.lines(sections, columns: 2)
+    #expect(lines.map(\.title) == ["A", nil, nil, "B", nil])
+    #expect(lines.map { $0.items.map(\.id) } == [[], ["1", "2"], ["3"], [], ["4"]])
+  }
 }

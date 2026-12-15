@@ -77,6 +77,15 @@ struct ConnectionRetryTests {
     #expect(!session.isRetryingSavedLogin)
     #expect(!session.isConnectingWithSavedLogin)
     #expect(session.configuration?.username == "listener")
+
+    // Another login typed while one is saved stays in the form.
+    let attempt = Task { await logIn(session) }
+    await waitUntil { session.connectionState == .connecting }
+    #expect(!session.isConnectingWithSavedLogin)
+    await attempt.value
+    #expect(session.isRetryingConnection)
+    #expect(!session.isRetryingSavedLogin)
+    session.stopRetryingConnection()
   }
 
   @Test("REQ-SRV-3: a new connection starts the library over")

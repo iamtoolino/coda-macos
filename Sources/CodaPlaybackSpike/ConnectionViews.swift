@@ -71,6 +71,7 @@ private struct SignInView: View {
             .font(.title.weight(.semibold))
             .accessibilityAddTraits(.isHeader)
         }
+        // As high as its rows, so the icon, the form and the button stand together in the middle of the window.
         Form {
           Section {
             TextField("Server Address", text: edited($serverURL), prompt: Text("https://music.example.com"))
@@ -94,6 +95,7 @@ private struct SignInView: View {
             .foregroundStyle(theme.window.onFill)
             .frame(minWidth: 120)
         }
+        // The accent instead of the Mac's own, as everywhere in the window (REQ-UI-1).
         .buttonStyle(.borderedProminent)
         .tint(theme.window.fill)
         .controlSize(.large)
@@ -106,15 +108,25 @@ private struct SignInView: View {
     }
     .scrollBounceBehavior(.basedOnSize)
     .defaultScrollAnchor(.center, for: .alignment)
+    .onChange(of: session.connectionState) {
+      if case .failed(let message) = session.connectionState { fail(message) }
+    }
     .task {
       guard !loadedSavedLogin else { return }
       loadedSavedLogin = true
       // The login last tried, else the saved one.
       var login = session.configuration.map { StoredLogin(configuration: $0) }
       if login == nil { login = await session.savedLogin() }
-      if let login { (serverURL, username, password) = (login.serverURL, login.username, login.password) }
+      // What was typed meanwhile stays.
+      if let login, username.isEmpty, password.isEmpty { (serverURL, username, password) = (login.serverURL, login.username, login.password) }
       focusedField = firstEmptyField ?? .server
     }
+  }
+
+  private func fail(_ message: String) {
+    // Where the mistake can be: no answer is about the address, a refusal about the password.
+    focusedField = session.isRetryingConnection ? .server : .password
+    AccessibilityNotification.Announcement(message).post()
   }
 
   @ViewBuilder

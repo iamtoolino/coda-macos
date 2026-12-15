@@ -8,6 +8,7 @@ struct ArtistLists: Equatable, Sendable {
 }
 
 struct ArtistsView: View {
+  private static let gap: CGFloat = 24
   private static let recentAlbums = 100
 
   @EnvironmentObject private var session: AppSession
@@ -21,6 +22,7 @@ struct ArtistsView: View {
   @State private var errorMessage: String?
   @State private var reloads = 0
   @State private var typed = (text: "", at: Date.distantPast)
+  @State private var jump: Jump?
   @FocusState private var gridHasFocus: Bool
   @State private var hasTakenKeyboard = false
 
@@ -66,11 +68,22 @@ struct ArtistsView: View {
             .insteadOfList()
           } else {
             grid(shown, width: width)
-              .onKeyPress(phases: .down) { jump(to: $0, in: shown, proxy: proxy) }
+              .onKeyPress(phases: .down) { type($0, in: shown, width: width) }
+              .task(id: jump) {
+                // One jump for letters typed quickly.
+                try? await Task.sleep(for: .milliseconds(150))
+                if !Task.isCancelled, let jump { proxy.scrollTo(jump.lineID, anchor: .top) }
+              }
           }
         }
       }
     }
+  }
+
+  private struct Jump: Equatable {
+    let lineID: String
+    /// Counts the names typed, so the same one jumps again after a scroll.
+    let word: Int
   }
 
   private func recentlyPlayed(_ artists: [RemoteArtist], width: CGFloat) -> some View {
@@ -85,15 +98,19 @@ struct ArtistsView: View {
   }
 
   private func grid(_ sections: [BrowserSection<RemoteArtist>], width: CGFloat) -> some View {
-    let gap: CGFloat = 24
-    return LazyVGrid(
-      columns: ListColumns.columns(ListColumns.count(width: width, gap: gap), gap: gap), alignment: .leading, spacing: 4
-    ) {
-      ForEach(sections) { section in
-        Section {
-          ForEach(section.items) { ArtistRow(artist: $0, isPlaying: isPlaying($0)).id(Self.rowID($0)) }
-        } header: {
-          BrowserHeading(title: section.title)
+    let columns = ListColumns.count(width: width, gap: Self.gap)
+    // Lines of a stack, not a grid: a jump far down a lazy grid with sections ends on an empty page.
+    return LazyVStack(alignment: .leading, spacing: 4) {
+      ForEach(BrowserFacts.lines(sections, columns: columns)) { line in
+        if let title = line.title {
+          BrowserHeading(title: title)
+        } else {
+          HStack(spacing: Self.gap) {
+            ForEach(line.items) { ArtistRow(artist: $0, isPlaying: isPlaying($0)) }
+            ForEach(line.items.count..<columns, id: \.self) { _ in
+              Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            }
+          }
         }
       }
     }
@@ -111,9 +128,6 @@ struct ArtistsView: View {
   /// Clearing the toolbar's search brings this page back while the field still has the keyboard.
   private func takeKeyboard() { gridHasFocus = navigation.path.isEmpty && !search.fieldIsFocused }
 
-  /// Recently Played can show the same artist.
-  private static func rowID(_ artist: RemoteArtist) -> String { "row-\(artist.id)" }
-
   /// nil: not the artist playing.
   private func isPlaying(_ artist: RemoteArtist) -> Bool? {
     guard let entry = player.currentEntry,
@@ -124,9 +138,7 @@ struct ArtistsView: View {
   }
 
   /// Letters typed within a second of each other make one name; a space counts inside one.
-  private func jump(
-    to press: KeyPress, in sections: [BrowserSection<RemoteArtist>], proxy: ScrollViewProxy
-  ) -> KeyPress.Result {
+  private func type(_ press: KeyPress, in sections: [BrowserSection<RemoteArtist>], width: CGFloat) -> KeyPress.Result {
     let now = Date()
     let goesOn = !typed.text.isEmpty && now.timeIntervalSince(typed.at) < 1
     guard press.modifiers.isDisjoint(with: [.command, .control, .option]), !press.characters.isEmpty,
@@ -136,7 +148,13 @@ struct ArtistsView: View {
       })
     else { return .ignored }
     typed = (goesOn ? typed.text + press.characters : press.characters, now)
-    if let artist = BrowserFacts.typed(typed.text, in: sections) { proxy.scrollTo(Self.rowID(artist), anchor: .top) }
+    if let artist = BrowserFacts.typed(typed.text, in: sections) {
+      let word = (jump?.word ?? 0) + (goesOn ? 0 : 1)
+      let lines = BrowserFacts.lines(sections, columns: ListColumns.count(width: width, gap: Self.gap))
+      if let line = lines.first(where: { $0.items.contains { $0.id == artist.id } }) {
+        jump = Jump(lineID: line.id, word: word)
+      }
+    }
     return .handled
   }
 

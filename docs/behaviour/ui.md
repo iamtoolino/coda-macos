@@ -31,6 +31,7 @@ is listed here, with its reason also beside the code.
 | Passing Space from a list to the Playback menu | a list keeps the key for finding a row by typing |
 | Song rows in the search results | a system list can't stand in a page that scrolls as one with other sections |
 | Hidden button for Esc | SwiftUI gives a view without the keyboard no Esc |
+| Empty toolbar item without a connection | the title bar is lower without one, and the window's buttons would jump |
 | Now Playing measured for its cover | no system container makes one view as large as the room the others leave |
 | Playback capsule | the system has no transport bar; its buttons and volume slider are the system's |
 | Seek line | a `Slider` moves in steps with each time update and draws no line this thin, and a continuous fill in SwiftUI redraws every frame |
@@ -185,6 +186,8 @@ is listed here, with its reason also beside the code.
 - A page that can't load says so with Try Again. A page with content keeps it.
 - A rating, favourite or playlist that can't be saved gets one alert named after the action, with the
   reason, OK and Try Again.
-- Save Queue as Playlist suggests the albums' names and asks before it replaces a playlist of that
-  name, also one made elsewhere meanwhile.
-- Sign Out in Coda Status asks first, because the queue goes with it.
+- Save Queue as Playlist suggests the albums' names. Before it replaces a playlist of that name it
+  asks.
+- Coda Status shows the connection, what plays and the build. Reconnect asks the server again with the
+  login in use. Sign Out asks first, because the queue goes with it, and is there also while the
+  server doesn't answer. Copy Diagnostics leaves out addresses, names and songs.

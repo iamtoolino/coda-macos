@@ -9,7 +9,24 @@ struct BrowserSection<Item: Identifiable & Equatable & Sendable>: Identifiable, 
 }
 
 /// The headings of Artists and Albums. Letter rules follow Coda Android's `LibraryIndex.kt`.
+/// A heading, or as many items as stand side by side.
+struct BrowserLine<Item: Identifiable & Equatable & Sendable>: Identifiable where Item.ID == String {
+  let id: String
+  var title: String?
+  var items: [Item] = []
+}
+
 enum BrowserFacts {
+  static func lines<Item>(_ sections: [BrowserSection<Item>], columns: Int) -> [BrowserLine<Item>] {
+    sections.flatMap { section in
+      [BrowserLine(id: "section-\(section.id)", title: section.title)]
+        + stride(from: 0, to: section.items.count, by: columns).map { start in
+          let items = Array(section.items[start..<min(start + columns, section.items.count)])
+          return BrowserLine(id: "line-\(items[0].id)", items: items)
+        }
+    }
+  }
+
   // MARK: Artists
 
   /// All artists by name under their letters, "#" last.

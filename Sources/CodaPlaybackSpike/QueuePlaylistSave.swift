@@ -11,7 +11,8 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
   @Published var isPresented = false
   @Published var name = ""
   @Published private(set) var phase: Phase = .ready
-  @Published private(set) var playlists: [RemotePlaylist] = []
+  /// A playlist of that name exists; only the answer to the question replaces it.
+  @Published var playlistToReplace: RemotePlaylist?
 
   private let session: AppSession
   private var request: SessionRequestContext?
@@ -32,11 +33,6 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
     name.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  var conflictingPlaylist: RemotePlaylist? {
-    guard !trimmedName.isEmpty else { return nil }
-    return playlists.first { isReplaceableMatch($0, name: trimmedName) }
-  }
-
   var canSave: Bool {
     !trimmedName.isEmpty && phase != .saving
   }
@@ -49,31 +45,18 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
     songIDs = queue.map(\.sourceID)
     name = QueueSaveFacts.defaultName(queue)
     summary = QueueSaveFacts.summary(queue)
-    playlists = []
-    phase = .ready
     isPresented = true
-    loadPlaylists()
-  }
-
-  /// For the question whether to replace one. Without an answer, saving asks the server again.
-  private func loadPlaylists() {
-    guard let request else { return }
-    task = Task { @MainActor [weak self] in
-      let playlists = try? await request.client.playlists()
-      guard let self, let playlists, !Task.isCancelled, self.isCurrent(request) else { return }
-      self.playlists = playlists
-    }
   }
 
   func dismissFailure() {
     if failureMessage != nil { phase = .ready }
   }
 
-  func save() {
+  /// `replacing`: the playlist the user has agreed to replace.
+  func save(replacing replacedID: String? = nil) {
     guard let request, canSave, isCurrent(request) else { return }
     let requestedName = trimmedName
     let requestedSongIDs = songIDs
-    let replacedID = conflictingPlaylist?.id
     task?.cancel()
     phase = .saving
     task = Task { @MainActor [weak self] in
@@ -86,9 +69,8 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
 
         if let existing {
           guard existing.id == replacedID else {
-            // Not seen before: the sheet asks first.
-            self.playlists = currentPlaylists
             self.phase = .ready
+            self.playlistToReplace = existing
             return
           }
           let playlist = try await request.client.playlist(id: existing.id)
@@ -125,6 +107,8 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
     task?.cancel()
     task = nil
     request = nil
+    playlistToReplace = nil
+    phase = .ready
     isPresented = false
   }
 
@@ -164,12 +148,6 @@ struct QueuePlaylistSaveSheet: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
-      } footer: {
-        // Keeps its place, so typing a name doesn't move the sheet.
-        Text(replaceQuestion ?? " ")
-          .font(.callout)
-          .foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
     .formStyle(.grouped)
@@ -181,7 +159,7 @@ struct QueuePlaylistSaveSheet: View {
         Button("Cancel", action: saver.dismiss).disabled(isSaving)
       }
       ToolbarItem(placement: .confirmationAction) {
-        Button(saver.conflictingPlaylist == nil ? "Save" : "Replace", action: saver.save)
+        Button("Save") { saver.save() }
           .disabled(!saver.canSave)
       }
     }
@@ -195,15 +173,22 @@ struct QueuePlaylistSaveSheet: View {
       presenting: saver.failureMessage
     ) { _ in
       Button("OK", role: .cancel) {}
-      Button("Try Again", action: saver.save)
+      Button("Try Again") { saver.save() }
     } message: {
       Text($0)
     }
-  }
-
-  private var replaceQuestion: String? {
-    saver.conflictingPlaylist.map {
-      "“\($0.name)” already exists. Replace its \(countLabel($0.songCount ?? 0, "song"))?"
+    .alert(
+      "Replace “\(saver.playlistToReplace?.name ?? "")”?",
+      isPresented: Binding(
+        get: { saver.playlistToReplace != nil }, set: { if !$0 { saver.playlistToReplace = nil } }),
+      presenting: saver.playlistToReplace
+    ) { playlist in
+      Button("Cancel", role: .cancel) {}
+      Button("Replace", role: .destructive) { saver.save(replacing: playlist.id) }
+    } message: { playlist in
+      Text(
+        "A playlist with this name already exists. The queue takes the place of its "
+          + (playlist.songCount.map { countLabel($0, "song") } ?? "songs") + ".")
     }
   }
 }

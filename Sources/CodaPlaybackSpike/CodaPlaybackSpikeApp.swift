@@ -111,7 +111,7 @@ let codaStatusWindowTitle = "Coda Status"
 
 // Menu contents live in Commands types that observe only what they show, so the App body
 // does not depend on every state object.
-/// The Save sheet or the rating alert covers the window: its commands wait until it is gone (REQ-PLAT-2).
+/// The Save sheet or an alert covers the window: its commands wait until it is gone (REQ-PLAT-2).
 @MainActor
 private func windowIsBlocked(_ session: AppSession, _ playlistSaver: QueuePlaylistSaveCoordinator) -> Bool {
   playlistSaver.isPresented || session.actionFailure != nil

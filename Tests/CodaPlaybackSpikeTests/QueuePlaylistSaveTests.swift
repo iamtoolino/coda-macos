@@ -43,22 +43,39 @@ struct QueuePlaylistSaveTests {
     #expect(saver.canSave)
   }
 
-  @Test("REQ-QUEUE-1: a playlist made elsewhere meanwhile is asked about, never replaced at once")
-  func unknownConflictAsks() async {
-    let exists = Mutex(false)
+  @Test("REQ-QUEUE-1: a playlist of that name is replaced only after the question")
+  func replacingAsks() async {
+    let writes = Mutex<[String]>([])
+    let playlist = #""id":"p","name":"omega","songCount":4"#
     let session = await StubServer.connectedSession([
-      "getPlaylists": .reply { _ in
-        exists.withLock { $0 } ? #""playlists":{"playlist":[{"id":"p","name":"omega","songCount":4}]}"# : #""playlists":{}"#
-      }
+      "getPlaylists": .reply { _ in #""playlists":{"playlist":[{\#(playlist)}]}"# },
+      "getPlaylist": .reply { _ in #""playlist":{\#(playlist),"entry":[]}"# },
+      "createPlaylist": .reply { _ in writes.withLock { $0.append("create") }; return #""playlist":{\#(playlist)}"# },
+      "updatePlaylist": .reply { _ in writes.withLock { $0.append("update") }; return #""x":0"# },
     ])
     let saver = QueuePlaylistSaveCoordinator(session: session)
     saver.present(queue: [entry("1", album: "Omega")])
-    try? await Task.sleep(for: .milliseconds(100))
-    exists.withLock { $0 = true }
     saver.save()
-    await waitUntil { saver.conflictingPlaylist != nil }
-    #expect(saver.conflictingPlaylist?.id == "p")
+    await waitUntil { saver.playlistToReplace != nil }
+    #expect(saver.playlistToReplace?.id == "p")
     #expect(saver.phase == .ready)
-    #expect(saver.isPresented)
+    #expect(writes.withLock { $0 } == [])
+
+    saver.save(replacing: "p")
+    await waitUntil { !saver.isPresented }
+    #expect(!saver.isPresented)
+    #expect(writes.withLock { $0 } == ["update"])
+  }
+
+  @Test("REQ-QUEUE-1: the sheet closes with its session, and the next one starts afresh")
+  func sessionEnds() async {
+    let session = await StubServer.connectedSession(["getPlaylists": .refused])
+    let saver = QueuePlaylistSaveCoordinator(session: session)
+    saver.present(queue: [entry("1", album: "Omega")])
+    saver.save()
+    await waitUntil { saver.failureMessage != nil }
+    saver.sessionDidChange(to: nil)
+    #expect(!saver.isPresented)
+    #expect(saver.failureMessage == nil)
   }
 }
