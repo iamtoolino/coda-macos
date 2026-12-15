@@ -66,7 +66,8 @@ gapless fixes in `scripts/patches/ffmpeg/`.
 - `docs/requirements.md` owns what Coda does (`REQ-<AREA>-<n>`).
 - `docs/behaviour/` owns detailed product rules (`BP-<AREA>-<n>`), one file per subsystem.
 - `docs/adr/` owns architecture decisions (`ADR-<nnnn>`), one file per decision.
-- `docs/install.md`, `docs/development.md`, `docs/releasing.md` and `docs/website.md` are the guides.
+- `docs/install.md`, `docs/artwork-performance.md`, `docs/development.md`, `docs/releasing.md` and
+  `docs/website.md` are the guides.
 - `docs/release-notes.md` holds the notes of every published release, newest first.
 
 Each fact has one owning document; others link to it. Documents describe the current state and are
@@ -75,3 +76,5 @@ document in the same commit. Code comments and test names cite the `REQ`, `BP` o
 implement. Ids are never reused; a retired rule's id is left out rather than renumbered.
 
 `docs/` is also the website root, so everything in it is public.
+
+Released apps link to `docs/artwork-performance.md` on `main`; keep that path.

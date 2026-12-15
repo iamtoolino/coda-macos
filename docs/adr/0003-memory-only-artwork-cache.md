@@ -4,7 +4,7 @@
 
 Coda caches artwork in bounded memory caches that are discarded when it quits. It does not persist
 artwork responses to disk. Navidrome's own transformed-image cache provides persistence across
-launches ([Installing Coda](../install.md) explains how to size it).
+launches ([Optional Navidrome artwork cache tuning](../artwork-performance.md) explains how to size it).
 
 ## Context
 

@@ -46,7 +46,7 @@ quarantine from a downloaded build with:
 xattr -dr com.apple.quarantine /Applications/Coda.app
 ```
 
-[Installing Coda](docs/install.md) covers checksums, first launch and optional server tuning.
+[Installing Coda](docs/install.md) covers checksums and first launch.
 To build from source, see [Developing Coda](docs/development.md).
 
 ## Documentation
@@ -57,8 +57,8 @@ To build from source, see [Developing Coda](docs/development.md).
   [album resume](docs/behaviour/album-resume.md) and the
   [Album Resume Bookmark protocol](docs/behaviour/album-resume-bookmarks.md).
 - [Architecture decisions](docs/adr/), with `ADR` ids.
-- Guides: [installing](docs/install.md), [developing](docs/development.md),
-  [releasing](docs/releasing.md) and [the website](docs/website.md).
+- Guides: [installing](docs/install.md), [artwork cache tuning](docs/artwork-performance.md),
+  [developing](docs/development.md), [releasing](docs/releasing.md) and [the website](docs/website.md).
 - [Release notes](docs/release-notes.md).
 
 ## Privacy
