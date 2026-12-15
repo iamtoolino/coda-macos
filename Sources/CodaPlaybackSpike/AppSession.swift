@@ -88,6 +88,15 @@ final class AppSession: ObservableObject {
   private var albumMetadataRequests: [String: (token: UUID, task: Task<RemoteAlbum?, Never>)] =
     [:]
   private var automaticConnectionTask: Task<Void, Never>?
+  /// Whether Coda keeps asking an unreachable server until it answers (REQ-SRV-5).
+  @Published private(set) var isRetryingConnection = false
+  private var retryTask: Task<Void, Never>?
+  /// The login being retried when it is not saved yet.
+  private var retriedLogin: StoredLogin?
+  private let firstRetryDelay: Duration
+  private let longestRetryDelay: Duration
+  private let urlSession: URLSession
+  private let saveLogin: @Sendable (StoredLogin) throws -> Void
   private var connectionAttemptID: UUID?
   private var ratingUpdateSessionID: UUID?
 
@@ -102,26 +111,33 @@ final class AppSession: ObservableObject {
       && activeSessionID == nil
   }
 
-  init(loadCredentials: Bool = true) {
+  init(
+    loadCredentials: Bool = true,
+    urlSession: URLSession = CodaURLSessions.api,
+    firstRetryDelay: Duration = .seconds(2),
+    longestRetryDelay: Duration = .seconds(60),
+    saveLogin: @escaping @Sendable (StoredLogin) throws -> Void = { try CredentialStore.save($0) }
+  ) {
+    self.urlSession = urlSession
+    self.firstRetryDelay = firstRetryDelay
+    self.longestRetryDelay = longestRetryDelay
+    self.saveLogin = saveLogin
     guard loadCredentials else { return }
     do {
       guard let login = try CredentialStore.load() else { return }
       let configuration = try login.configuration
       self.configuration = configuration
-      client = NavidromeClient(configuration: configuration)
+      client = NavidromeClient(configuration: configuration, session: urlSession)
       connectionState = .connecting
     } catch {
       connectionState = .failed(error.localizedDescription)
     }
   }
 
+  /// Connects with the saved login at launch. A window opened again later leaves the connection as it is.
   func startAutomaticConnection() {
-    guard activeSessionID == nil, automaticConnectionTask == nil, !isSigningOut else { return }
-    guard let configuration else {
-      connectionState = .disconnected
-      return
-    }
-    connectionState = .connecting
+    guard isRestoringConnection, automaticConnectionTask == nil, !isSigningOut, let configuration
+    else { return }
     automaticConnectionTask = Task { @MainActor [weak self] in
       guard let self else { return }
       var lastError: Error?
@@ -136,6 +152,7 @@ final class AppSession: ObservableObject {
           break
         } catch {
           lastError = error
+          guard Self.serverIsUnreachable(error) else { break }
         }
         guard attempt < 2 else { break }
         try? await Task.sleep(for: .milliseconds(500 * (attempt + 1)))
@@ -149,29 +166,36 @@ final class AppSession: ObservableObject {
 
   func connect() async {
     guard connectionState != .connecting, !isSigningOut else { return }
+    let loginToStore = retriedLogin
+    stopRetryingConnection()
     let attemptID = UUID()
     connectionAttemptID = attemptID
     connectionState = .connecting
     do {
-      guard let login = try await Self.loadStoredLogin() else {
+      var login = loginToStore
+      if login == nil { login = try await Self.loadStoredLogin() }
+      guard let login else {
         guard attemptID == connectionAttemptID else { return }
         resetConnectionState(to: .disconnected)
         return
       }
       guard attemptID == connectionAttemptID else { return }
-      try await establishConnection(configuration: login.configuration, attemptID: attemptID)
+      try await establishConnection(
+        configuration: login.configuration, loginToStore: loginToStore, attemptID: attemptID)
     } catch is CancellationError {
       return
     } catch {
       guard attemptID == connectionAttemptID else { return }
-      handleConnectionFailure(error, configuration: configuration)
+      handleConnectionFailure(error, configuration: configuration, loginToStore: loginToStore)
     }
   }
 
   func logIn(server: String, username: String, password: String) async {
     guard connectionState != .connecting, !isSigningOut else { return }
+    stopRetryingConnection()
     let attemptID = UUID()
     connectionAttemptID = attemptID
+    var loginToStore: StoredLogin?
     do {
       let configuration = try NavidromeConfiguration(
         server: server,
@@ -179,6 +203,7 @@ final class AppSession: ObservableObject {
         password: password
       )
       let login = StoredLogin(configuration: configuration)
+      loginToStore = login
       try await establishConnection(
         configuration: configuration,
         loginToStore: login,
@@ -188,7 +213,7 @@ final class AppSession: ObservableObject {
       return
     } catch {
       guard attemptID == connectionAttemptID else { return }
-      handleConnectionFailure(error, configuration: configuration)
+      handleConnectionFailure(error, configuration: configuration, loginToStore: loginToStore)
     }
   }
 
@@ -233,14 +258,28 @@ final class AppSession: ObservableObject {
       preservingExistingClient: preservingExistingClient,
       attemptID: attemptID
     )
-    let client = NavidromeClient(configuration: configuration)
+    let client = NavidromeClient(configuration: configuration, session: urlSession)
     let serverDetails = try await client.ping()
+    try await finishConnection(
+      client: client, serverDetails: serverDetails, loginToStore: loginToStore, attemptID: attemptID)
+  }
+
+  /// The server accepted the login: saves it if it is new, and starts the session.
+  private func finishConnection(
+    client: NavidromeClient,
+    serverDetails: ServerDetails,
+    loginToStore: StoredLogin?,
+    attemptID: UUID
+  ) async throws {
     try Task.checkCancellation()
     guard attemptID == connectionAttemptID else { throw CancellationError() }
     if let loginToStore {
-      // Do not publish a connected session while Sign Out could race an older save.
+      // Do not publish a connected session while Sign Out could race an older save. A retry ends its quiet part
+      // here: while connecting, no other login can be entered or saved.
+      connectionState = .connecting
+      let saveLogin = saveLogin
       try await Task.detached(priority: .userInitiated) {
-        try CredentialStore.save(loginToStore)
+        try saveLogin(loginToStore)
       }.value
       try Task.checkCancellation()
       guard attemptID == connectionAttemptID else { throw CancellationError() }
@@ -249,9 +288,10 @@ final class AppSession: ObservableObject {
     self.serverDetails = serverDetails
     activeSessionID = UUID()
     connectionAttemptID = nil
+    stopRetryingConnection()
     artworkURLs.removeAll()
-    connectionState = .connected(
-      configuration.serverURL.host ?? configuration.serverURL.absoluteString)
+    let serverURL = client.configuration.serverURL
+    connectionState = .connected(serverURL.host ?? serverURL.absoluteString)
     path.removeAll()
     rootToken = UUID()
   }
@@ -280,7 +320,8 @@ final class AppSession: ObservableObject {
 
   private func handleConnectionFailure(
     _ error: Error,
-    configuration: NavidromeConfiguration? = nil
+    configuration: NavidromeConfiguration? = nil,
+    loginToStore: StoredLogin? = nil
   ) {
     client = nil
     activeSessionID = nil
@@ -293,9 +334,68 @@ final class AppSession: ObservableObject {
     ratingUpdateSessionID = nil
     connectionState = .failed(error.localizedDescription)
     path.removeAll()
+    stopRetryingConnection()
+    if let configuration, Self.serverIsUnreachable(error) {
+      scheduleConnectionRetry(configuration: configuration, loginToStore: loginToStore)
+    }
+  }
+
+  /// No answer from the server itself, so a later try can work. A refusal, such as a wrong password, stays one.
+  private static func serverIsUnreachable(_ error: Error) -> Bool {
+    if case .httpStatus(let status)? = error as? NavidromeError {
+      // A proxy answers for a server that is down.
+      return (502...504).contains(status)
+    }
+    switch (error as? URLError)?.code {
+    case .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .networkConnectionLost,
+      .notConnectedToInternet:
+      return true
+    default:
+      return false
+    }
+  }
+
+  /// Asks the server quietly, with growing waits, and connects once it answers (REQ-SRV-5).
+  private func scheduleConnectionRetry(
+    configuration: NavidromeConfiguration,
+    loginToStore: StoredLogin?
+  ) {
+    let client = NavidromeClient(configuration: configuration, session: urlSession)
+    let attemptID = UUID()
+    connectionAttemptID = attemptID
+    isRetryingConnection = true
+    retriedLogin = loginToStore
+    retryTask = Task { @MainActor [weak self, firstRetryDelay, longestRetryDelay] in
+      var delay = firstRetryDelay
+      while true {
+        try? await Task.sleep(for: delay)
+        delay = min(delay * 2, longestRetryDelay)
+        guard !Task.isCancelled, self != nil else { return }
+        do {
+          let serverDetails = try await client.ping()
+          try await self?.finishConnection(
+            client: client, serverDetails: serverDetails, loginToStore: loginToStore,
+            attemptID: attemptID)
+          return
+        } catch {
+          guard !Task.isCancelled, let self, attemptID == self.connectionAttemptID else { return }
+          if Self.serverIsUnreachable(error) { continue }
+          self.handleConnectionFailure(error, configuration: configuration)
+          return
+        }
+      }
+    }
+  }
+
+  func stopRetryingConnection() {
+    retryTask?.cancel()
+    retryTask = nil
+    retriedLogin = nil
+    isRetryingConnection = false
   }
 
   private func resetConnectionState(to state: ConnectionState) {
+    stopRetryingConnection()
     ArtworkImageCache.shared.resetMemory()
     client = nil
     configuration = nil

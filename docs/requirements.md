@@ -25,6 +25,9 @@ linked from each area.
   without exposing its address in logs.
 - **REQ-SRV-4** When macOS blocks plain http to the typed address, Coda says so and names the
   addresses that work ([Installing Coda](install.md#requirements)).
+- **REQ-SRV-5** While the server cannot be reached, Coda keeps trying and connects once it answers.
+  It waits 2 seconds before the first try and up to 60 seconds between later ones. It does not
+  retry a refused login, and it stops when the user edits the login.
 
 ## Library and browsing (LIB)
 

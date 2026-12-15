@@ -1099,7 +1099,7 @@ private struct NavidromeLoginView: View {
           title: "Server",
           systemImage: "network",
           prompt: "https://music.example.com",
-          text: $serverURL,
+          text: edited($serverURL),
           field: .server
         )
 
@@ -1107,7 +1107,7 @@ private struct NavidromeLoginView: View {
           title: "Username",
           systemImage: "person",
           prompt: "Username",
-          text: $username,
+          text: edited($username),
           field: .username
         )
 
@@ -1115,11 +1115,12 @@ private struct NavidromeLoginView: View {
           Image(systemName: "lock")
             .frame(width: 18)
             .foregroundStyle(.secondary)
-          SecureField("Password", text: $password)
+          SecureField("Password", text: edited($password))
             .textFieldStyle(.plain)
             .focused($focusedField, equals: .password)
             .onSubmit(connect)
         }
+        .disabled(session.connectionState == .connecting)
         .padding(.horizontal, 14)
         .frame(height: 44)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
@@ -1130,6 +1131,13 @@ private struct NavidromeLoginView: View {
             .foregroundStyle(.red)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
+          // Keeps its place when an edit ends the retries, so the field typed in does not move.
+          Text("Coda keeps trying and connects once the server answers.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(session.isRetryingConnection ? 1 : 0)
+            .accessibilityHidden(!session.isRetryingConnection)
         }
 
         Button(action: connect) {
@@ -1186,7 +1194,10 @@ private struct NavidromeLoginView: View {
     .task {
       guard !loadedSavedLogin else { return }
       loadedSavedLogin = true
-      guard let login = await session.savedLogin() else {
+      // The login last tried, else the saved one.
+      var login = session.configuration.map { StoredLogin(configuration: $0) }
+      if login == nil { login = await session.savedLogin() }
+      guard let login else {
         focusedField = .server
         return
       }
@@ -1203,6 +1214,16 @@ private struct NavidromeLoginView: View {
     case server
     case username
     case password
+  }
+
+  /// A change the user makes in a field ends the retries with the failed login (REQ-SRV-5).
+  private func edited(_ text: Binding<String>) -> Binding<String> {
+    Binding {
+      text.wrappedValue
+    } set: { newValue in
+      if newValue != text.wrappedValue { session.stopRetryingConnection() }
+      text.wrappedValue = newValue
+    }
   }
 
   private var canConnect: Bool {
@@ -1233,6 +1254,7 @@ private struct NavidromeLoginView: View {
           }
         }
     }
+    .disabled(session.connectionState == .connecting)
     .accessibilityLabel(title)
     .padding(.horizontal, 14)
     .frame(height: 44)
