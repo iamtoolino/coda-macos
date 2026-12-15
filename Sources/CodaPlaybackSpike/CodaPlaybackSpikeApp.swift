@@ -15,6 +15,7 @@ struct CodaPlaybackSpikeApp: App {
   @State private var navigation: LibraryNavigation
   @State private var theme: ThemeModel
   @State private var queueColumn = QueueColumn()
+  @State private var search = LibrarySearch()
 
   init() {
     let isPlaybackTest = CommandLine.arguments.contains("--mpv-local-transition-test")
@@ -58,6 +59,7 @@ struct CodaPlaybackSpikeApp: App {
         .environmentObject(nowPlayingPresentation)
         .environment(navigation)
         .environment(theme)
+        .environment(search)
         .environment(queueColumn)
     }
     .defaultSize(width: 1_280, height: 820)
@@ -85,6 +87,7 @@ struct CodaPlaybackSpikeApp: App {
         session: session,
         player: player,
         navigation: navigation,
+        search: search,
         nowPlayingPresentation: nowPlayingPresentation,
         playlistSaver: playlistSaver
       )
@@ -181,6 +184,7 @@ private struct CodaLibraryCommands: Commands {
   @ObservedObject var session: AppSession
   @ObservedObject var player: PlayerController
   let navigation: LibraryNavigation
+  let search: LibrarySearch
   @ObservedObject var nowPlayingPresentation: NowPlayingPresentationController
   @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
   @FocusedValue(\.albumPage) private var albumPage
@@ -219,7 +223,7 @@ private struct CodaLibraryCommands: Commands {
 
       Divider()
 
-      ForEach(Array(LibrarySection.switchable.enumerated()), id: \.element) { index, section in
+      ForEach(Array(LibrarySection.allCases.enumerated()), id: \.element) { index, section in
         Button(section.title) { navigation.select(section) }
           .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.command])
           .disabled(sectionsAreOff)
@@ -227,18 +231,18 @@ private struct CodaLibraryCommands: Commands {
 
       Divider()
 
-      // Now Playing's album. Plain digits, so only while Now Playing is shown, which has no text field.
+      // Now Playing's album. Plain digits, so only while Now Playing is shown and the search field hasn't the keyboard.
       Menu("Rating") {
         ForEach((0...5).reversed(), id: \.self) { stars in
           Button(stars == 0 ? "None" : String(repeating: "★", count: stars)) { rateNowPlaying(stars) }
             .keyboardShortcut(KeyEquivalent(Character(String(stars))), modifiers: [])
         }
       }
-      .disabled(!nowPlayingPresentation.isPresented || player.currentEntry?.albumID == nil || isBlocked)
+      .disabled(!nowPlayingPresentation.isPresented || player.currentEntry?.albumID == nil || search.fieldIsFocused || isBlocked)
 
       Divider()
 
-      Button("Search") { navigation.select(.search) }
+      Button("Search") { search.requestFocus() }
         .keyboardShortcut("f", modifiers: [.command])
         .disabled(sectionsAreOff)
     }

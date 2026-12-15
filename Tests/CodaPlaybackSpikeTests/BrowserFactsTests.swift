@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import CodaPlaybackSpike
@@ -80,8 +81,8 @@ struct BrowserFactsTests {
       RemoteAlbum(id: "album-3", name: "Other", artist: "Other"),
       RemoteAlbum(id: "album-5", name: "Again", artist: "Other", artistId: "artist-3"),
     ]
-    #expect(BrowserFacts.artists(of: albums, in: artists, limit: 9).map(\.id) == ["artist-1", "artist-2", "artist-3"])
-    #expect(BrowserFacts.artists(of: albums, in: artists, limit: 1).map(\.id) == ["artist-1"])
+    #expect(BrowserFacts.recentArtists(of: albums, in: artists).map(\.id) == ["artist-1", "artist-2", "artist-3"])
+    #expect(BrowserFacts.recentArtists(of: albums, in: artists, limit: 1).map(\.id) == ["artist-1"])
   }
 
   @Test("album covers of 128 and more fill the width")
@@ -105,11 +106,38 @@ struct BrowserFactsTests {
     #expect(first == 125)
   }
 
+  @Test("REQ-LIB-5: the whole list is read in pages, and an album that moves to a later one counts once")
+  func albumPages() async throws {
+    let session = await StubServer.connectedSession([
+      "getAlbumList2": .reply { query in
+        let offset = Int(query["offset"] ?? "") ?? 0, size = Int(query["size"] ?? "") ?? 0
+        // Each page starts with the last album of the one before.
+        let albums = (offset..<min(offset + size, 700)).map { #"{"id":"\#($0 == offset ? max(0, $0 - 1) : $0)","name":"A"}"# }
+        return #""albumList2":{"album":[\#(albums.joined(separator: ","))]}"#
+      }
+    ])
+    let request = try #require(session.sessionRequestContext())
+    var first: [Int] = []
+    let albums = try await request.client.allAlbums(.alphabetical, firstPage: { albums, _ in first.append(albums.count) })
+    #expect(first == [120])
+    #expect(albums.count == 698)
+    #expect(Set(albums.map(\.id)).count == 698)
+    #expect(albums.last?.id == "699")
+  }
+
   @Test("REQ-LIB-7: only a newer scan counts as a change")
   func libraryChanges() async {
-    let session = await StubServer.connectedSession(["getScanStatus": .fields(#""scanStatus":{"scanning":false,"lastScan":"2026-11-12T10:00:00Z"}"#)])
+    let scans = Mutex(["10:00", "10:00", "11:00"])
+    let session = await StubServer.connectedSession([
+      "getScanStatus": .reply { _ in
+        let time = scans.withLock { $0.removeFirst() }
+        return #""scanStatus":{"scanning":false,"lastScan":"2026-11-12T\#(time):00Z"}"#
+      }
+    ])
     await session.checkForLibraryChanges()
     await session.checkForLibraryChanges()
     #expect(session.libraryChanges == 0)
+    await session.checkForLibraryChanges()
+    #expect(session.libraryChanges == 1)
   }
 }

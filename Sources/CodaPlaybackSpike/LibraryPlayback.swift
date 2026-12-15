@@ -56,6 +56,25 @@ extension AppSession {
     }
   }
 
+  /// The album's page, with what is known of it already.
+  func open(_ album: RemoteAlbum, in navigation: LibraryNavigation) {
+    noteOpenedAlbum(album)
+    navigation.open(.album(album.id))
+  }
+
+  /// The song's album from that song on, or the song alone when it has no album.
+  func playAlbum(from song: RemoteSong, in player: PlayerController) {
+    guard let albumID = song.albumId?.nonEmpty else { return perform(.play, songs: [song], in: player) }
+    readThenPlay(startsPlaying: true, in: player) { session in
+      guard let page = try await session.readAlbumPage(id: albumID) else { return {} }
+      return {
+        session.play(
+          songs: page.songs, startAt: page.songs.firstIndex { $0.id == song.id } ?? 0,
+          canonicalAlbumArtworkID: page.album.artworkID, with: player)
+      }
+    }
+  }
+
   /// ▶ on a cover: goes on where the user left the album, else plays it from its start (BP-UI-7).
   func play(_ album: RemoteAlbum, unfinished: AlbumResumeItem?, in player: PlayerController) {
     if let unfinished {

@@ -25,27 +25,14 @@ final class QueueColumn {
   }
 }
 
-/// The inspector's content: the list on a darker surface up to the window's top, and the queue's part of the toolbar.
+/// The inspector's content: the list on a darker surface up to the window's top.
 struct QueueColumnContent: View {
-  @EnvironmentObject private var session: AppSession
-  @EnvironmentObject private var queueHandoff: QueueHandoffCoordinator
-
   var body: some View {
     QueueList()
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .background {
         QueueColumnSurface()
           .ignoresSafeArea()
-      }
-      .toolbar {
-        // The items stay while the column is hidden. Before the first connection there is no queue.
-        if session.hasEstablishedConnection {
-          ToolbarSpacer(.flexible)
-          if let queue = queueHandoff.continueQueue {
-            ToolbarItem { ContinueFromButton(queue: queue) }
-          }
-          ToolbarItem { QueueColumnToggle() }
-        }
       }
   }
 }
@@ -64,7 +51,7 @@ private struct QueueColumnSurface: View {
 }
 
 /// Never lit: the column shows the state. Also View ▸ ⌥⌘I.
-private struct QueueColumnToggle: View {
+struct QueueColumnToggle: View {
   @Environment(QueueColumn.self) private var queueColumn
 
   var body: some View {
@@ -75,7 +62,7 @@ private struct QueueColumnToggle: View {
 }
 
 /// Another client saved a newer queue (REQ-QUEUE-4). Only here while there is an offer.
-private struct ContinueFromButton: View {
+struct ContinueFromButton: View {
   @State private var isOpen = false
   let queue: RemotePlayQueue
 

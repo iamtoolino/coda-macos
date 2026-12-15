@@ -510,6 +510,8 @@ struct NavidromeClient: Sendable {
     artistCount: Int = 16,
     albumCount: Int = 24,
     songCount: Int = 40,
+    artistOffset: Int = 0,
+    albumOffset: Int = 0,
     songOffset: Int = 0
   ) async throws -> LibrarySearchResults {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -522,7 +524,9 @@ struct NavidromeClient: Sendable {
         URLQueryItem(name: "artistCount", value: String(max(0, min(artistCount, 100)))),
         URLQueryItem(name: "albumCount", value: String(max(0, min(albumCount, 100)))),
         URLQueryItem(name: "songCount", value: String(max(0, min(songCount, 100)))),
-        URLQueryItem(name: "songOffset", value: String(max(0, songOffset))),
+        URLQueryItem(name: "artistOffset", value: String(artistOffset)),
+        URLQueryItem(name: "albumOffset", value: String(albumOffset)),
+        URLQueryItem(name: "songOffset", value: String(songOffset)),
       ]
     )
     let result = response.searchResult3

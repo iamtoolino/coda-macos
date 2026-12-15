@@ -60,17 +60,46 @@ struct LibraryNavigationTests {
     #expect(navigation.forwardPath == [album])
   }
 
-  @Test("BP-UI-2: another section, or Search again, starts its root over")
-  func rootTokens() {
+  @Test("REQ-LIB-8: the results come over the page shown, and their end brings it back")
+  func searchOverPages() {
     let navigation = LibraryNavigation()
-    let home = navigation.rootToken
-    navigation.select(.search)
-    let search = navigation.rootToken
-    #expect(search != home)
+    navigation.select(.albums)
     navigation.open(artist)
-    navigation.select(.search)
-    #expect(navigation.path.isEmpty)
-    #expect(navigation.rootToken != search)
+    navigation.showSearch()
+    navigation.showSearch()
+    #expect(navigation.path == [artist, .search])
+    #expect(navigation.isSearching)
+    navigation.endSearch()
+    #expect(navigation.path == [artist])
+    #expect(navigation.root == .albums)
+    #expect(!navigation.canGoForward)
+  }
+
+  @Test("REQ-LIB-8: typing on a page opened from the results goes back to them; clearing the field keeps the page")
+  func searchFromResults() {
+    let navigation = LibraryNavigation()
+    navigation.showSearch()
+    navigation.open(artist)
+    navigation.open(album)
+    navigation.back()
+    navigation.showSearch()
+    #expect(navigation.path == [.search])
+    #expect(!navigation.canGoForward)
+
+    navigation.open(album)
+    let step = navigation.lastStep
+    navigation.endSearch()
+    #expect(navigation.path == [album])
+    #expect(navigation.lastStep == step)
+  }
+
+  @Test("REQ-PLAT-2: Forward skips the results Back has left")
+  func forwardWithoutSearch() {
+    let navigation = LibraryNavigation()
+    navigation.showSearch()
+    navigation.open(album)
+    navigation.select(.home)
+    #expect(navigation.forwardPath == [album])
   }
 
   @Test("BP-UI-6: the artist's next album takes this one's place and arrives from its side")

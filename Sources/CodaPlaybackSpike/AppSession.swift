@@ -439,6 +439,9 @@ final class AppSession: ObservableObject {
     }
   }
 
+  /// A rating or favourite is on its way to the server.
+  var isUpdatingAlbums: Bool { isUpdatingAlbumRating || !favouriteUpdates.isEmpty }
+
   func isFavourite(_ album: RemoteAlbum) -> Bool {
     albumFavouriteOverrides[album.id] ?? (album.starred?.nonEmpty != nil)
   }
@@ -543,7 +546,7 @@ final class AppSession: ObservableObject {
 
   /// Another app may have changed a rating or favourite since it was changed here.
   func takeMarks(of albums: [RemoteAlbum], since changes: Int) {
-    guard changes == albumChanges, !isUpdatingAlbumRating, favouriteUpdates.isEmpty else { return }
+    guard changes == albumChanges, !isUpdatingAlbums else { return }
     for album in albums {
       let rating = album.userRating ?? 0, isFavourite = album.starred?.nonEmpty != nil
       if (self.rating(for: album) ?? 0) != rating { rememberRating(rating, forAlbumID: album.id) }

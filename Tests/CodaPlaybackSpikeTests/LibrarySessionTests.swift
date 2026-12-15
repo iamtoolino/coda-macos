@@ -131,6 +131,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
   enum Answer: Sendable {
     case fields(String)
     case refused
+    /// From the request's query.
+    case reply(@Sendable ([String: String]) -> String)
   }
 
   private static let answers = Mutex<[String: [String: Answer]]>([:])
@@ -157,6 +159,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
     let content =
       switch Self.answers.withLock({ $0[host]?[endpoint] }) {
       case .fields(let fields): #""status":"ok",\#(fields)"#
+      case .reply(let fields):
+        #""status":"ok",\#(fields(Self.query(of: url)))"#
       case .refused: #""status":"failed","error":{"code":50,"message":"Refused"}"#
       case nil: #""status":"ok""#
       }
@@ -167,4 +171,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
     client?.urlProtocolDidFinishLoading(self)
   }
   override func stopLoading() {}
+
+  private static func query(of url: URL) -> [String: String] {
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    return Dictionary(items.map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
+  }
 }

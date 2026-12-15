@@ -126,10 +126,25 @@ is listed here, with its reason also beside the code.
 - Artists starts with the artists of the albums played last, without compilations. All artists
   follow by name under their letters. Articles such as "The" don't count, and names that don't start
   with A to Z come last.
-- Letters typed in Artists go to the first name that starts with them. The filter finds them
+- Letters typed in Artists go to the first name that starts with them. Within a second of a letter,
+  Space belongs to the name and doesn't pause. The filter finds them
   anywhere in a name, without regard to accents.
 - Albums remembers its sort. The server orders the albums, and the headings name the month, year,
   rating or letter of that order. Favourites has no headings.
 - Top Rated lists rated albums only.
 - Home, Artists and Albums read again after ⌘R, after a play that changes them, and when Coda comes
   to the front after the server has scanned its music.
+
+## BP-UI-12 Search
+
+- The results come over the current page while text is in the field, from the first letter. Clearing
+  the field brings that page back; a page opened from the results stays.
+- Typing on a page opened from the results goes back to them. Leaving them with Back or for another
+  section empties the field.
+- Esc ends the search once Now Playing is closed.
+- A single letter finds artists only, because the server searches from two letters on.
+- Return opens an artist or album with exactly that name, else the first artist, album or song's
+  album. Case and accents don't count.
+- Exact matches are in the accent.
+- A double-click or ▶ on a song plays its album from that song.
+- Show All lists every match of one kind.

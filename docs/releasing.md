@@ -63,10 +63,9 @@ judge reliably:
   Playing stays open and no page scrolls. Continue plays on from the saved place, Not Now drops the
   offer until another client saves again.
 - Exercise selection, reordering, removal, and saving the queue as a playlist.
-- Browse Home, Search, Artists, Albums, Playlists, album detail, and Now Playing.
-- Enter Search with a mouse click and Command-F, including from Now Playing and
-  while already in Search. Type without clicking the field; it should receive input.
-  Returning from a search result should refocus the retained query.
+- Browse Home, Artists, Albums, search, album, artist and playlist pages, and Now Playing.
+- Start a search with a mouse click and Command-F, including from Now Playing. Type without clicking
+  the field; it should receive input. Clearing the field should bring back the page beneath.
 - In Now Playing, switch between albums with different colors and ratings without moving the
   pointer over the background. The background should update with the cover; only changed star
   fills should fade. If rating metadata takes more than 500 ms, stars hide until it arrives while

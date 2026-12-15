@@ -64,3 +64,110 @@ extension View {
     .onEmptyAreaClick(clear)
   }
 }
+
+struct DiscSectionHeading: View {
+  let number: Int
+  let subtitle: String?
+  let durationSeconds: Int
+  var compact = false
+  var ink = AnyShapeStyle(.secondary)
+
+  var body: some View {
+    HStack(spacing: compact ? 6 : 8) {
+      Text("Disc \(number)")
+        .font(compact ? .caption2.weight(.semibold) : .caption.weight(.semibold))
+        .textCase(.uppercase)
+
+      if let subtitle, !subtitle.isEmpty {
+        Text(subtitle)
+          .font(compact ? .caption2 : .caption)
+          .lineLimit(1)
+      }
+
+      Spacer(minLength: 8)
+
+      if durationSeconds > 0 {
+        Text(formatCollectionDuration(durationSeconds))
+          .font((compact ? Font.caption2 : Font.caption).monospacedDigit())
+      }
+    }
+    .foregroundStyle(ink)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// The speaker before the name of what is playing.
+struct PlayingTitle: View {
+  @Environment(ThemeModel.self) private var theme
+  let title: String
+  /// Nil when it isn't the one playing.
+  let isPlaying: Bool?
+  let size: CGFloat
+  var weight: Font.Weight = .regular
+  var ink = CodaInk.primary
+  var isSelected = false
+
+  var body: some View {
+    let rowInk = RowInk(isSelected: isSelected)
+    HStack(spacing: 5) {
+      if let isPlaying {
+        CurrentTrackGlyph(isPlaying: isPlaying)
+          .font(.system(size: 11))
+          .foregroundStyle(rowInk(theme.page.fill))
+      }
+      Text(title)
+        .font(.system(size: size, weight: weight))
+        .foregroundStyle(rowInk(ink))
+        .lineLimit(1)
+    }
+  }
+}
+
+/// A song with its cover, artist and album.
+struct SongRow: View {
+  @Environment(ThemeModel.self) private var theme
+  let song: RemoteSong
+  let coverURL: URL?
+  let height: CGFloat
+  let coverSize: CGFloat
+  var isSelected = false
+  /// The song is what was searched for.
+  var isMatch = false
+  /// Nil when another song is the current one.
+  let isPlaying: Bool?
+  let play: () -> Void
+  @State private var isHovered = false
+
+  var body: some View {
+    let ink = RowInk(isSelected: isSelected)
+    HStack(spacing: 12) {
+      ArtworkImage(url: coverURL)
+        .frame(width: coverSize, height: coverSize)
+        .overlay {
+          if isHovered { SmallCoverPlayButton(coverSize: coverSize, help: "Play from \(song.title)", action: play) }
+        }
+      VStack(alignment: .leading, spacing: 2) {
+        PlayingTitle(
+          title: song.title, isPlaying: isPlaying, size: 15,
+          ink: isPlaying != nil || isMatch ? theme.page.text : CodaInk.primary, isSelected: isSelected)
+        Text([song.artistName, song.albumName].compactMap(\.nonEmpty).joined(separator: " · "))
+          .font(.system(size: 12))
+          .foregroundStyle(ink(CodaInk.secondary))
+      }
+      .lineLimit(1)
+      Spacer(minLength: 8)
+      Text(formatDuration(song.duration ?? 0))
+        .font(.system(size: 12).monospacedDigit())
+        .foregroundStyle(ink(CodaInk.secondary))
+    }
+    .fadesWithTheme(theme.page)
+    .frame(height: height)
+    .contentShape(Rectangle())
+    .onHover { isHovered = $0 }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(
+      [song.title, song.artistName, song.albumName, spokenDuration(song.duration ?? 0)].compactMap(\.nonEmpty)
+        .joined(separator: ", "))
+    .accessibilityValue(isPlaying.map { CoverChip.playing($0).accessibilityValue } ?? "")
+  }
+}

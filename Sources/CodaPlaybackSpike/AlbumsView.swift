@@ -47,7 +47,9 @@ struct AlbumsView: View {
     .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction { reloads += 1 })
     .task(id: PageRead(resetToken: resetToken, reloads: reloads + session.libraryChanges, kind: kind)) { await load() }
     .afterPlays { if kind == .recentlyPlayed { reloads += 1 } }
-    .onChange(of: session.albumChanges) { if kind == .topRated || kind == .favourites { reloads += 1 } }
+    .onChange(of: session.albumChanges) {
+      if !session.isUpdatingAlbums, kind == .topRated || kind == .favourites { reloads += 1 }
+    }
   }
 
   private func controls(count: Int?) -> some View {
@@ -90,7 +92,7 @@ struct AlbumsView: View {
           }
         } header: {
           if !section.title.isEmpty {
-            BrowserHeading(title: section.title, spoken: list.kind == .topRated ? "\(section.title.count) stars" : nil)
+            BrowserHeading(title: section.title, spoken: list.kind == .topRated ? countLabel(section.title.count, "star") : nil)
           }
         }
       }
@@ -130,6 +132,8 @@ struct AlbumsView: View {
       if shown != list { shown = list }
     } catch {
       guard !Task.isCancelled, session.isCurrent(request) else { return }
+      // The first albums alone would pass for the whole list.
+      if session.albumList?.kind != kind { shown = nil }
       errorMessage = error.localizedDescription
     }
   }

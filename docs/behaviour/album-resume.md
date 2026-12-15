@@ -114,9 +114,10 @@ client and are replaced by the next authoritative refresh.
 ## BP-AR-5 macOS reference behavior
 
 `AlbumResumeCoordinator` owns session refresh, completion mutation serialization, opportunistic
-updates of the unfinished albums, and fresh-snapshot housekeeping. A bookmark names only a song, so it
-also reads each unfinished album once per session to know how far it got. Home and artist pages show
-that place, and Home's refresh reads the bookmarks again. Album detail owns the Resume button and the saved song's mark, and
+updates of the unfinished albums, and fresh-snapshot housekeeping. A bookmark names only a song, so
+it also reads each unfinished album to know how far it got, and an album it couldn't read again with
+the next refresh. Home and artist pages show that place, and Home's refresh reads the bookmarks
+again. Album detail owns the Resume button and the saved song's mark, and
 hides both for the current album. The player publishes natural completion events; views do not
 infer completion from progress. The event includes the frozen `AlbumSequenceResolver` context;
 the coordinator owns the decision about whether that context permits bookmark mutation.

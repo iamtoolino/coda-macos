@@ -45,7 +45,7 @@ enum BrowserFacts {
   }
 
   /// The artists of `albums`, each once, without compilations.
-  static func artists(of albums: [RemoteAlbum], in artists: [RemoteArtist], limit: Int) -> [RemoteArtist] {
+  static func recentArtists(of albums: [RemoteAlbum], in artists: [RemoteArtist], limit: Int = 24) -> [RemoteArtist] {
     // Distinct artists can share a name (or differ only by case); keep the first match.
     let byID = Dictionary(artists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let byName = Dictionary(artists.map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
@@ -119,7 +119,7 @@ enum BrowserFacts {
 
   // MARK: Letters
 
-  /// Navidrome's default ignored articles; album lists carry no server list.
+  /// Navidrome's default ignored articles, as Coda Android has them; album lists carry no server list.
   private static let ignoredArticles = ["The", "El", "La", "Los", "Las", "Le", "Les", "Os", "As", "O", "A"]
 
   /// The server's `sortName` when present, else the title without a leading ignored article.

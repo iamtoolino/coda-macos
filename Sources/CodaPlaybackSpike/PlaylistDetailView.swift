@@ -116,6 +116,7 @@ private struct PlaylistHeader: View {
 
 /// Rows go by their place: a playlist may hold a song twice.
 private struct PlaylistSongList: View {
+  private static let rowHeight: CGFloat = 48
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
   let songs: [RemoteSong]
@@ -126,8 +127,9 @@ private struct PlaylistSongList: View {
     let current = playlistPlayingIndex(songs, queue: player.queue, currentIndex: player.currentIndex)
     List(songs.indices, id: \.self, selection: $selection) { index in
       let song = songs[index]
-      PlaylistSongRow(
-        song: song, coverURL: session.artworkURL(id: song.albumArtworkID, purpose: .small),
+      SongRow(
+        song: song, coverURL: session.artworkURL(id: song.albumArtworkID, purpose: .small), height: Self.rowHeight,
+        coverSize: 40,
         isSelected: selection.contains(index), isPlaying: index == current ? player.isPlaying : nil
       ) {
         selection = [index]
@@ -140,7 +142,7 @@ private struct PlaylistSongList: View {
       .dragConfiguration(.codaInternal())
       .listRowInsets(EdgeInsets())
     }
-    .detailPageList(rowHeight: PlaylistSongRow.height)
+    .detailPageList(rowHeight: Self.rowHeight)
     .contextMenu(forSelectionType: Int.self) { indices in
       let chosen = indices.sorted().compactMap { songs[safe: $0] }
       SongMenuItems(songs: chosen, showsAlbum: true) {
@@ -175,56 +177,4 @@ private struct PlaylistSongList: View {
 func playlistPlayingIndex(_ songs: [RemoteSong], queue: [QueueEntry], currentIndex: Int?) -> Int? {
   guard let currentIndex, let songID = queue[safe: currentIndex]?.sourceID else { return nil }
   return songs[safe: currentIndex]?.id == songID ? currentIndex : songs.firstIndex { $0.id == songID }
-}
-
-private struct PlaylistSongRow: View {
-  static let height: CGFloat = 48
-  @Environment(ThemeModel.self) private var theme
-  let song: RemoteSong
-  let coverURL: URL?
-  let isSelected: Bool
-  /// Nil when another song is the current one.
-  let isPlaying: Bool?
-  let play: () -> Void
-  @State private var isHovered = false
-
-  var body: some View {
-    let ink = RowInk(isSelected: isSelected)
-    HStack(spacing: 12) {
-      ArtworkImage(url: coverURL)
-        .frame(width: 40, height: 40)
-        .overlay {
-          if isHovered { SmallCoverPlayButton(coverSize: 40, help: "Play from \(song.title)", action: play) }
-        }
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 5) {
-          if let isPlaying {
-            CurrentTrackGlyph(isPlaying: isPlaying)
-              .font(.system(size: 11))
-              .foregroundStyle(ink(theme.page.fill))
-          }
-          Text(song.title)
-            .font(.system(size: 15))
-            .foregroundStyle(ink(isPlaying != nil ? theme.page.text : CodaInk.primary))
-        }
-        Text([song.artistName, song.albumName].compactMap(\.nonEmpty).joined(separator: " · "))
-          .font(.system(size: 12))
-          .foregroundStyle(ink(CodaInk.secondary))
-      }
-      .lineLimit(1)
-      Spacer(minLength: 8)
-      Text(formatDuration(song.duration ?? 0))
-        .font(.system(size: 12).monospacedDigit())
-        .foregroundStyle(ink(CodaInk.secondary))
-    }
-    .fadesWithTheme(theme.page)
-    .frame(height: Self.height)
-    .contentShape(Rectangle())
-    .onHover { isHovered = $0 }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(
-      [song.title, song.artistName, song.albumName, spokenDuration(song.duration ?? 0)].compactMap(\.nonEmpty)
-        .joined(separator: ", "))
-    .accessibilityValue(isPlaying.map { $0 ? "Playing" : "Paused" } ?? "")
-  }
 }

@@ -267,8 +267,7 @@ private struct ArtistAlbumRow: View {
   }
 
   private func open() {
-    session.noteOpenedAlbum(album)
-    navigation.open(.album(album.id))
+    session.open(album, in: navigation)
   }
 
   private func play() { session.play(album, unfinished: unfinished, in: player) }

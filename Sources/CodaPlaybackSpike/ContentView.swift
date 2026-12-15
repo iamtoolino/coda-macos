@@ -17,7 +17,9 @@ struct ContentView: View {
   @EnvironmentObject private var playlistSaver: QueuePlaylistSaveCoordinator
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   @Environment(LibraryNavigation.self) private var navigation
+  @EnvironmentObject private var queueHandoff: QueueHandoffCoordinator
   @Environment(QueueColumn.self) private var queueColumn
+  @Environment(LibrarySearch.self) private var search
   /// Measured: a toolbar item can't tell how much room it has.
   @State private var pageWidth: CGFloat = 1_280
 
@@ -32,23 +34,7 @@ struct ContentView: View {
       PageColumn()
         .frame(minWidth: CodaWindowMetrics.minimumWidth, minHeight: CodaWindowMetrics.minimumHeight)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
-        .toolbar {
-          if session.hasEstablishedConnection {
-            ToolbarItemGroup(placement: .navigation) {
-              HistoryButtons()
-            }
-            ToolbarItem(placement: .principal) {
-              SectionSwitch(
-                isCompact: !queueColumn.isShown && pageWidth < CodaWindowMetrics.sectionWordsMinimumWidth)
-            }
-            ToolbarItem {
-              Button(LibrarySection.search.title, systemImage: LibrarySection.search.systemImage) {
-                navigation.select(.search)
-              }
-              .help(LibrarySection.search.title)
-            }
-          }
-        }
+        .toolbar { pageToolbar }
         .inspector(isPresented: queueIsPresented) {
           QueueColumnContent()
             .inspectorColumnWidth(
@@ -58,13 +44,17 @@ struct ContentView: View {
         }
     }
     .background {
-      // Esc closes Now Playing wherever the keyboard is; a menu item has one shortcut, and Show Now Playing's is ⌘E.
-      Button("Close Now Playing") { nowPlayingPresentation.dismiss() }
+      // Esc closes Now Playing, then the search, wherever the keyboard is; a menu item has one shortcut, and Show Now
+      // Playing's is ⌘E.
+      Button("Close") {
+        if nowPlayingPresentation.isPresented { nowPlayingPresentation.dismiss() } else { search.end() }
+      }
         .keyboardShortcut(.cancelAction)
-        .disabled(!nowPlayingPresentation.isPresented)
+        .disabled(!nowPlayingPresentation.isPresented && !navigation.isSearching)
         .opacity(0)
         .accessibilityHidden(true)
     }
+    .modifier(ToolbarSearch())
     .task(id: session.activeSessionID) { await session.checkForLibraryChanges() }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       Task { await session.checkForLibraryChanges() }
@@ -101,11 +91,65 @@ struct ContentView: View {
     }
   }
 
+  @ToolbarContentBuilder
+  private var pageToolbar: some ToolbarContent {
+    if session.hasEstablishedConnection {
+      ToolbarItemGroup(placement: .navigation) {
+        HistoryButtons()
+      }
+      ToolbarItem(placement: .principal) {
+        SectionSwitch(
+          isCompact: !queueColumn.isShown && pageWidth < CodaWindowMetrics.sectionWordsMinimumWidth)
+      }
+      // Not in the column's part of the toolbar: the open search field fills that and would push them into ».
+      ToolbarSpacer(.flexible)
+      if let queue = queueHandoff.continueQueue {
+        ToolbarItem { ContinueFromButton(queue: queue) }
+      }
+      ToolbarItem { QueueColumnToggle() }
+    }
+  }
+
   /// Only once connected: before that there is no queue.
   private var queueIsPresented: Binding<Bool> {
     Binding(
       get: { session.hasEstablishedConnection && queueColumn.isShown },
       set: { if session.hasEstablishedConnection { queueColumn.isShown = $0 } })
+  }
+}
+
+/// The toolbar's search field and its results over the page (BP-UI-12).
+private struct ToolbarSearch: ViewModifier {
+  @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
+  @Environment(LibrarySearch.self) private var search
+  @FocusState private var fieldIsFocused: Bool
+
+  func body(content: Content) -> some View {
+    @Bindable var search = search
+    content
+      .searchable(text: $search.query, placement: .toolbar, prompt: "Search")
+      .searchFocused($fieldIsFocused)
+      .onSubmit(of: .search) { search.submit() }
+      .onChange(of: fieldIsFocused) { search.fieldIsFocused = fieldIsFocused }
+      .onChange(of: search.focusRequests) { fieldIsFocused = true }
+      .onChange(of: search.ends) { fieldIsFocused = false }
+      .onChange(of: search.query) {
+        if !session.hasEstablishedConnection {
+          // There is no library to search yet.
+          search.query = ""
+        } else if search.text.isEmpty {
+          navigation.endSearch()
+        } else {
+          navigation.showSearch()
+        }
+      }
+      .onChange(of: navigation.path) {
+        // Back, or a section, has left the results.
+        if !navigation.path.contains(.search), !search.text.isEmpty {
+          search.end()
+        }
+      }
   }
 }
 
@@ -279,7 +323,7 @@ private struct SectionSwitch: View {
     // keeps its symbols beside the words, and a new one as the item's own view leaves the toolbar with the old layout.
     ZStack {
       Picker("Section", selection: selection) {
-        ForEach(LibrarySection.switchable) { section in
+        ForEach(LibrarySection.allCases) { section in
           Group {
             if isCompact {
               Image(systemName: section.systemImage)
@@ -301,7 +345,7 @@ private struct SectionSwitch: View {
   private var selection: Binding<LibrarySection?> {
     Binding(
       get: {
-        nowPlayingPresentation.isPresented || navigation.root == .search ? nil : navigation.root
+        nowPlayingPresentation.isPresented || navigation.isSearching ? nil : navigation.root
       },
       set: { section in
         if let section { navigation.select(section) }
@@ -323,8 +367,6 @@ private struct RootContentView: View {
         switch navigation.root {
         case .home:
           HomeView(resetToken: navigation.rootToken)
-        case .search:
-          SearchView(resetToken: navigation.rootToken)
         case .artists:
           ArtistsView(resetToken: navigation.rootToken)
         case .albums:
@@ -360,6 +402,10 @@ private struct RouteContentView: View {
         AlbumDetailView(albumID: id)
       case .playlist(let id):
         PlaylistDetailView(playlistID: id)
+      case .search:
+        SearchView()
+      case .searchResults(let kind, let query):
+        SearchResultsView(kind: kind, query: query)
       }
     }
     // Another page in the same place, as with Next Album, starts with state of its own.

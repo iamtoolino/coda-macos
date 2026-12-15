@@ -3,33 +3,17 @@ import Combine
 import Observation
 import SwiftUI
 
-/// The page column's roots: the toolbar's Home, Artists and Albums, and Search.
-enum LibrarySection: Identifiable, Sendable {
+/// The page column's roots, in the toolbar's order; Library ▸ Home, Artists, Albums are ⌘1–3 in the same order.
+enum LibrarySection: Int, CaseIterable, Identifiable, Sendable {
   case home
-  case search
   case artists
   case albums
 
   var id: Self { self }
 
-  /// The toolbar's section switch, in its order; Library ▸ Home, Artists, Albums are ⌘1–3 in the same order.
-  static let switchable: [LibrarySection] = [.home, .artists, .albums]
-
-  /// Place in the toolbar's order (Home, Artists, Albums, then the search field): a switch to the right arrives
-  /// from the right (BP-UI-2).
-  var order: Int {
-    switch self {
-    case .home: 0
-    case .artists: 1
-    case .albums: 2
-    case .search: 3
-    }
-  }
-
   var title: String {
     switch self {
     case .home: "Home"
-    case .search: "Search"
     case .artists: "Artists"
     case .albums: "Albums"
     }
@@ -38,7 +22,6 @@ enum LibrarySection: Identifiable, Sendable {
   var systemImage: String {
     switch self {
     case .home: "house"
-    case .search: "magnifyingglass"
     case .artists: "person.2"
     case .albums: "square.stack"
     }
@@ -50,6 +33,10 @@ enum LibraryRoute: Hashable, Sendable {
   case artist(String)
   case album(String)
   case playlist(String)
+  /// The results for the toolbar's search field, over the page the search began on (REQ-LIB-8).
+  case search
+  /// Search's Show All.
+  case searchResults(SearchKind, String)
 
   var displayedAlbumID: String? {
     if case .album(let id) = self { id } else { nil }
@@ -63,7 +50,7 @@ struct PageStep: Equatable {
     case back
     case forward
     /// Another root, from the right (1, later in the toolbar's order) or the left (−1); 0 for the shown root starting
-    /// over (Search again), which only fades.
+    /// over, which only fades.
     case section(direction: Int)
     /// The artist's next album (1) or the one before (−1), in this page's place.
     case neighbour(direction: Int)
@@ -103,7 +90,7 @@ struct PageArrivalMotion: Equatable {
 
 /// Where the page column is, and the way back and forward (REQ-PLAT-2, REQ-UI-3).
 ///
-/// - One root (a section or Search) and the `NavigationStack` path of pages over it.
+/// - One root (a section) and the `NavigationStack` path of pages over it.
 /// - ‹ (toolbar, ⌘[, mouse button 4, swipe right): Now Playing, which sits over the page like a step forward, closes
 ///   first; else the top page goes, and › can bring it back.
 /// - › (toolbar, ⌘], mouse button 5, swipe left): the page ‹ last left.
@@ -125,7 +112,7 @@ final class LibraryNavigation {
   @ObservationIgnored var pathChanged: (([LibraryRoute]) -> Void)?
   /// The pages ‹ left, for › (the next one last).
   private(set) var forwardPath: [LibraryRoute] = []
-  /// Changes when the root view starts over (another root, Search again, a new connection).
+  /// Changes when the root view starts over (another root, a new connection).
   private(set) var rootToken = UUID()
   /// The last step that changed the page shown; nil before the first.
   private(set) var lastStep: PageStep?
@@ -170,18 +157,17 @@ final class LibraryNavigation {
 
   // MARK: Steps
 
-  /// A section, or Search. The section already shown goes back to its root, as ‹ pressed through all its pages; Search
-  /// starts over as well. Another root arrives from its side of the toolbar's order.
+  /// The section already shown goes back to its root, as ‹ pressed through all its pages. Another one arrives from its
+  /// side of the toolbar's order.
   func select(_ destination: LibrarySection) {
     let kind: PageStep.Kind =
       destination != root
-      ? .section(direction: destination.order > root.order ? 1 : -1)
+      ? .section(direction: destination.rawValue > root.rawValue ? 1 : -1)
       : path.isEmpty ? .section(direction: 0) : .back
     step(kind) {
       if destination == root {
-        forwardPath.append(contentsOf: path.reversed())
+        leave(path)
         path = []
-        if destination == .search { rootToken = UUID() }
       } else {
         forwardPath.removeAll()
         root = destination
@@ -210,6 +196,35 @@ final class LibraryNavigation {
     }
   }
 
+  /// The results come over the page shown, or back from what was opened out of them.
+  func showSearch() {
+    guard path.last != .search else {
+      presentation?.closeAfterLibraryStep()
+      return
+    }
+    if let index = path.lastIndex(of: .search) {
+      step(.back) {
+        // › would lead to pages from other results.
+        forwardPath.removeAll()
+        path.removeSubrange((index + 1)...)
+      }
+    } else {
+      open(.search)
+    }
+  }
+
+  /// The results go, and the page they were over comes back. A page opened out of them stays.
+  func endSearch() {
+    guard path.contains(.search) else { return }
+    if path.last == .search {
+      step(.back) { path.removeLast() }
+    } else {
+      path.removeAll { $0 == .search }
+    }
+  }
+
+  var isSearching: Bool { path.last == .search }
+
   var canGoBack: Bool { presentation?.isPresented == true || !path.isEmpty }
 
   @discardableResult
@@ -220,7 +235,7 @@ final class LibraryNavigation {
     }
     guard let top = path.last else { return false }
     step(.back) {
-      forwardPath.append(top)
+      leave([top])
       path.removeLast()
     }
     return true
@@ -245,7 +260,7 @@ final class LibraryNavigation {
       guard newValue != path else { return }
       let isPop = newValue.count < path.count && Array(path.prefix(newValue.count)) == newValue
       if isPop {
-        forwardPath.append(contentsOf: path.suffix(from: newValue.count).reversed())
+        leave(path.suffix(from: newValue.count))
       } else {
         forwardPath.removeAll()
       }
@@ -255,6 +270,11 @@ final class LibraryNavigation {
   }
 
   // MARK: -
+
+  /// Pages for ›. Not the search results: the field is empty once they are left.
+  private func leave(_ pages: some BidirectionalCollection<LibraryRoute>) {
+    forwardPath.append(contentsOf: pages.reversed().filter { $0 != .search })
+  }
 
   /// Takes a step with animations off, beneath Now Playing when it is shown, and notes it when the page changed.
   private func step(_ kind: PageStep.Kind, _ change: () -> Void) {

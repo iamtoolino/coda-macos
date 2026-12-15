@@ -31,7 +31,8 @@ linked from each area.
 
 ## Library and browsing (LIB)
 
-- **REQ-LIB-1** Coda offers Home, Search, Artists, Albums, Playlists, album detail and Now Playing.
+- **REQ-LIB-1** Coda offers Home, Artists, Albums, search from every page, album, artist and playlist
+  pages, and Now Playing.
 - **REQ-LIB-2** Artist pages separate albums, EPs and singles, live albums, compilations and
   appearances, oldest or newest first. Album detail shows multidisc releases by disc.
 - **REQ-LIB-3** Compilations show each track's artist, and playlists and plain songs always do.
@@ -41,6 +42,8 @@ linked from each area.
 - **REQ-LIB-6** Home's Recently Played marks unfinished albums and resumes them
   ([album resume](behaviour/album-resume.md)).
 - **REQ-LIB-7** Pages come back as they were left and refresh in the background without flashing.
+- **REQ-LIB-8** Search shows results from the first letter. Return opens the best match and never
+  plays.
 - **REQ-LIB-9** Home shows Best New: albums rated 4 or 5, newest release first.
 - **REQ-LIB-10** Albums can be marked as favourites and found in Albums. Songs and artists have no
   favourites.

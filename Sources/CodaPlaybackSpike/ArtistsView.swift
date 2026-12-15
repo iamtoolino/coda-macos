@@ -13,6 +13,7 @@ struct ArtistsView: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
   @Environment(LibraryNavigation.self) private var navigation
+  @Environment(LibrarySearch.self) private var search
   let resetToken: UUID?
 
   @State private var lists: ArtistLists?
@@ -21,6 +22,7 @@ struct ArtistsView: View {
   @State private var reloads = 0
   @State private var typed = (text: "", at: Date.distantPast)
   @FocusState private var gridHasFocus: Bool
+  @State private var hasTakenKeyboard = false
 
   var body: some View {
     // Coming back, the lists are there at once (REQ-LIB-7).
@@ -37,7 +39,7 @@ struct ArtistsView: View {
     .navigationTitle("Artists")
     .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction { reloads += 1 })
     .task(id: PageRead(resetToken: resetToken, reloads: reloads + session.libraryChanges)) { await load() }
-    .afterPlays { reloads += 1 }
+    .afterPlays { await loadRecent() }
   }
 
   private func page(recent: [RemoteArtist], all: [BrowserSection<RemoteArtist>]) -> some View {
@@ -84,10 +86,8 @@ struct ArtistsView: View {
 
   private func grid(_ sections: [BrowserSection<RemoteArtist>], width: CGFloat) -> some View {
     let gap: CGFloat = 24
-    let columns = max(1, min(3, Int((width + gap) / (250 + gap))))
     return LazyVGrid(
-      columns: Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .leading), count: columns),
-      alignment: .leading, spacing: 4
+      columns: ListColumns.columns(ListColumns.count(width: width, gap: gap), gap: gap), alignment: .leading, spacing: 4
     ) {
       ForEach(sections) { section in
         Section {
@@ -100,9 +100,16 @@ struct ArtistsView: View {
     // The grid takes the letters typed while no artist is open and no field has the keyboard.
     .focusable()
     .focused($gridHasFocus)
-    .onAppear { gridHasFocus = navigation.path.isEmpty }
-    .onChange(of: navigation.path.isEmpty) { gridHasFocus = navigation.path.isEmpty }
+    .onAppear {
+      // Only once: it also comes back while a filter is typed.
+      if !hasTakenKeyboard { takeKeyboard() }
+      hasTakenKeyboard = true
+    }
+    .onChange(of: navigation.path.isEmpty) { takeKeyboard() }
   }
+
+  /// Clearing the toolbar's search brings this page back while the field still has the keyboard.
+  private func takeKeyboard() { gridHasFocus = navigation.path.isEmpty && !search.fieldIsFocused }
 
   /// Recently Played can show the same artist.
   private static func rowID(_ artist: RemoteArtist) -> String { "row-\(artist.id)" }
@@ -122,7 +129,7 @@ struct ArtistsView: View {
   ) -> KeyPress.Result {
     let now = Date()
     let goesOn = !typed.text.isEmpty && now.timeIntervalSince(typed.at) < 1
-    guard press.modifiers.isDisjoint(with: [.command, .control, .option]),
+    guard press.modifiers.isDisjoint(with: [.command, .control, .option]), !press.characters.isEmpty,
       press.characters.unicodeScalars.allSatisfy({
         CharacterSet.alphanumerics.contains($0)
           || (goesOn && CharacterSet.whitespaces.union(.punctuationCharacters).contains($0))
@@ -143,19 +150,32 @@ struct ArtistsView: View {
       let recent = try? await albums
       let read = await Self.lists(artists: artists, recentAlbums: recent ?? [])
       guard !Task.isCancelled, session.isCurrent(request) else { return }
-      if read != session.artistLists { session.artistLists = read }
-      if read != lists { lists = read }
+      show(read)
     } catch {
       guard !Task.isCancelled, session.isCurrent(request) else { return }
       errorMessage = error.localizedDescription
     }
   }
 
+  /// A play changes only the artists played last.
+  private func loadRecent() async {
+    guard let all = (lists ?? session.artistLists).all, let request = session.sessionRequestContext(),
+      let albums = try? await request.client.albums(.recentlyPlayed, size: Self.recentAlbums),
+      !Task.isCancelled, session.isCurrent(request)
+    else { return }
+    show(ArtistLists(recent: BrowserFacts.recentArtists(of: albums, in: all.flatMap(\.items)), all: all))
+  }
+
+  private func show(_ read: ArtistLists) {
+    if read != session.artistLists { session.artistLists = read }
+    if read != lists { lists = read }
+  }
+
   /// Off the main thread: a library can have thousands of artists.
   @concurrent
   private static func lists(artists: [RemoteArtist], recentAlbums: [RemoteAlbum]) async -> ArtistLists {
     ArtistLists(
-      recent: BrowserFacts.artists(of: recentAlbums, in: artists, limit: 24),
+      recent: BrowserFacts.recentArtists(of: recentAlbums, in: artists),
       all: BrowserFacts.artistSections(artists))
   }
 }
@@ -193,42 +213,25 @@ private struct FilterField: NSViewRepresentable {
   }
 }
 
-/// The speaker before the name of the artist playing.
-private struct ArtistName: View {
-  let artist: RemoteArtist
-  let isPlaying: Bool?
-  let size: CGFloat
-  var weight: Font.Weight = .regular
-  @Environment(ThemeModel.self) private var theme
-
-  var body: some View {
-    HStack(spacing: 5) {
-      if let isPlaying {
-        CurrentTrackGlyph(isPlaying: isPlaying)
-          .font(.system(size: 11))
-          .foregroundStyle(theme.page.text)
-      }
-      Text(artist.name)
-        .font(.system(size: size, weight: weight))
-        .foregroundStyle(CodaInk.primary)
-        .lineLimit(1)
-    }
-  }
-}
-
 /// An artist's picture and the name under it.
 struct ArtistCircle: View {
   @EnvironmentObject private var session: AppSession
   let artist: RemoteArtist
   let size: CGFloat
   var isPlaying: Bool?
+  /// The artist is who was searched for.
+  var isMatch = false
+  @Environment(ThemeModel.self) private var theme
 
   var body: some View {
     ArtistButton(artist: artist, isPlaying: isPlaying) {
       VStack(spacing: 8) {
         ArtworkImage(url: session.artworkURL(id: artist.coverArt, purpose: .small), missingSymbol: "person.fill", isCircle: true)
           .frame(width: size, height: size)
-        ArtistName(artist: artist, isPlaying: isPlaying, size: 13, weight: .medium)
+        PlayingTitle(
+          title: artist.name, isPlaying: isPlaying, size: 13, weight: .medium,
+          ink: isMatch ? theme.page.text : CodaInk.primary
+        )
           .frame(width: size + 16)
           .padding(.horizontal, -8)
       }
@@ -236,7 +239,7 @@ struct ArtistCircle: View {
   }
 }
 
-private struct ArtistRow: View {
+struct ArtistRow: View {
   @EnvironmentObject private var session: AppSession
   let artist: RemoteArtist
   let isPlaying: Bool?
@@ -248,7 +251,7 @@ private struct ArtistRow: View {
         ArtworkImage(url: session.artworkURL(id: artist.coverArt, purpose: .small), missingSymbol: "person.fill", isCircle: true)
           .frame(width: 44, height: 44)
         VStack(alignment: .leading, spacing: 2) {
-          ArtistName(artist: artist, isPlaying: isPlaying, size: 15)
+          PlayingTitle(title: artist.name, isPlaying: isPlaying, size: 15)
           Text(artist.albumCount.map { countLabel($0, "album") } ?? " ")
             .font(.system(size: 12))
             .foregroundStyle(CodaInk.secondary)

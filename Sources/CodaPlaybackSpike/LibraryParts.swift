@@ -3,6 +3,9 @@ import SwiftUI
 
 // What Home, Artists, Albums and Search are made of.
 
+/// Between a page's end and the playback capsule.
+let pageFootMargin: CGFloat = 16
+
 /// A scrolling page of sections laid out from its width. Measured: how many covers fit, and how large they are, follows from it.
 struct LibraryPage<Content: View>: View {
   /// Between its sections, less in a narrow page.
@@ -65,6 +68,8 @@ private struct AfterPlays: ViewModifier {
         try? await Task.sleep(for: .seconds(2))
         guard !Task.isCancelled else { return }
         await read()
+        // A play in the meantime waits for its own read.
+        guard !Task.isCancelled else { return }
         // The task runs again when its page comes back.
         plays = 0
       }
@@ -86,6 +91,43 @@ struct BrowserHeading: View {
       .padding(.bottom, 4)
       .accessibilityLabel(spoken ?? title)
       .accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// Up to three columns of rows.
+enum ListColumns {
+  static func count(width: CGFloat, gap: CGFloat) -> Int { max(1, min(3, Int((width + gap) / (250 + gap)))) }
+
+  static func columns(_ count: Int, gap: CGFloat) -> [GridItem] {
+    Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .leading), count: count)
+  }
+}
+
+/// A section's heading, with "Show All" when there is more.
+struct SectionHeader: View {
+  let title: String
+  let showAll: (() -> Void)?
+
+  var body: some View {
+    HStack {
+      CountedHeading(title: title)
+      Spacer(minLength: 8)
+      if let showAll { ShowAllButton(title: title, action: showAll) }
+    }
+    .frame(height: 24)
+  }
+}
+
+private struct ShowAllButton: View {
+  let title: String
+  let action: () -> Void
+
+  var body: some View {
+    Button("Show All", action: action)
+      .buttonStyle(.link)
+      .font(.system(size: 12))
+      .focusEffectDisabled(false)
+      .accessibilityLabel("Show All \(title)")
   }
 }
 
@@ -120,6 +162,7 @@ struct PagedSection<Content: View>: View {
   let pageSize: Int
   /// How far the content draws past its frame, as a shadow does.
   var bleed: CGFloat = 8
+  var showAll: (() -> Void)?
   @ViewBuilder let content: (Range<Int>) -> Content
   @State private var page = 0
   @State private var isForward = true
@@ -140,6 +183,7 @@ struct PagedSection<Content: View>: View {
             .accessibilityHidden(true)
         }
         Spacer(minLength: 8)
+        if let showAll { ShowAllButton(title: title, action: showAll) }
         if pages > 1 {
           HStack(spacing: 6) {
             turnButton("chevron.left", "Previous Page", to: page - 1, isEnabled: page > 0)
@@ -260,8 +304,7 @@ struct AlbumCoverButton: View {
   }
 
   private func open() {
-    session.noteOpenedAlbum(album)
-    navigation.open(.album(album.id))
+    session.open(album, in: navigation)
   }
 
 }
@@ -288,14 +331,79 @@ struct AlbumTile: View {
       .lineLimit(1)
       .frame(width: size, alignment: .leading)
       .contentShape(Rectangle())
-      .onTapGesture {
-        session.noteOpenedAlbum(album)
-        navigation.open(.album(album.id))
-      }
+      .onTapGesture { session.open(album, in: navigation) }
       .contextMenu { AlbumContextMenu(album: album) }
       .albumDragSource(album.id)
       // The cover is the album's button.
       .accessibilityHidden(true)
     }
+  }
+}
+
+// MARK: Loading, errors and drags
+
+struct LibraryLoadingView: View {
+  let label: String
+  @State private var showsIndicator = false
+
+  var body: some View {
+    VStack(spacing: 12) {
+      ProgressView()
+      Text(label)
+        .foregroundStyle(.secondary)
+    }
+    .opacity(showsIndicator ? 1 : 0)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .accessibilityHidden(!showsIndicator)
+    .task {
+      do {
+        try await Task.sleep(for: .milliseconds(150))
+      } catch {
+        return
+      }
+      guard !Task.isCancelled else { return }
+      withAnimation(.easeOut(duration: 0.08)) {
+        showsIndicator = true
+      }
+    }
+  }
+}
+
+struct LibraryErrorView: View {
+  let title: String
+  let message: String
+  let retry: () -> Void
+
+  var body: some View {
+    ContentUnavailableView {
+      Label(title, systemImage: "exclamationmark.triangle")
+    } description: {
+      Text(message)
+    } actions: {
+      Button("Try Again", action: retry)
+    }
+  }
+}
+
+extension Collection {
+  subscript(safe index: Index) -> Element? {
+    indices.contains(index) ? self[index] : nil
+  }
+}
+
+extension View {
+  func artistDragSource(_ artistID: String) -> some View {
+    draggable(QueueDropItem.library(.artist(artistID)))
+      .dragConfiguration(.codaInternal())
+  }
+
+  func playlistDragSource(_ playlistID: String) -> some View {
+    draggable(QueueDropItem.library(.playlist(playlistID)))
+      .dragConfiguration(.codaInternal())
+  }
+
+  func albumDragSource(_ albumID: String) -> some View {
+    draggable(QueueDropItem.library(.album(albumID)))
+      .dragConfiguration(.codaInternal())
   }
 }
