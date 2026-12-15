@@ -12,6 +12,12 @@ enum CodaWindowMetrics {
   static let base = Color(red: 9 / 255, green: 11 / 255, blue: 13 / 255)
 }
 
+extension View {
+  fileprivate func windowMinimum() -> some View {
+    frame(minWidth: CodaWindowMetrics.minimumWidth, minHeight: CodaWindowMetrics.minimumHeight)
+  }
+}
+
 struct ContentView: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var playlistSaver: QueuePlaylistSaveCoordinator
@@ -37,9 +43,9 @@ struct ContentView: View {
           NowPlayingLayer()
         } else {
           ConnectionView()
+            .windowMinimum()
         }
       }
-      .frame(minWidth: CodaWindowMetrics.minimumWidth, minHeight: CodaWindowMetrics.minimumHeight)
     }
     .background {
       // Esc closes the volume, then Now Playing, then the search, wherever the keyboard is. A menu item has one
@@ -99,6 +105,8 @@ struct ContentView: View {
 
   private var library: some View {
     PageColumn(showsVolume: $showsVolume)
+      // Inside the inspector, so the open queue column adds its width to the window's minimum.
+      .windowMinimum()
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
       .toolbar { pageToolbar }
       .inspector(isPresented: queueIsPresented) {
