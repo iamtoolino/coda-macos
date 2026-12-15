@@ -122,8 +122,6 @@ private struct SignInView: View {
       // What was typed meanwhile stays.
       if let login, serverURL == Self.emptyAddress, username.isEmpty, password.isEmpty { (serverURL, username, password) = (login.serverURL, login.username, login.password) }
       focusedField = firstEmptyField ?? .server
-      // A saved login refused at launch.
-      if case .failed(let message) = session.connectionState { fail(message) }
     }
   }
 
