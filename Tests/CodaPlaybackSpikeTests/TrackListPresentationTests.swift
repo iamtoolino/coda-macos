@@ -6,25 +6,17 @@ import Testing
 @Suite("Track list presentation")
 @MainActor
 struct TrackListPresentationTests {
-  @Test("Queue and playlist share boundaries without sorting or collapsing duplicate songs")
+  @Test("BP-QG-1: a queue keeps its order and its duplicate songs, and gapless play sees the same groups")
   func sharedBoundaries() {
     let albumIDs: [String?] = ["A", "A", "B", "A", "A", nil, " ", "C"]
     let entries = albumIDs.enumerated().map { entry("song-\($0.offset % 2)", albumID: $0.element) }
-    let songs = albumIDs.enumerated().map {
-      RemoteSong(id: "song-\($0.offset % 2)", title: "Track", albumId: $0.element)
-    }
     let expected = [0..<2, 2..<3, 3..<5, 5..<6, 6..<7, 7..<8]
     let groups = AlbumSequenceResolver.groups(albumIDs: albumIDs)
     #expect(groups.map(\.range) == expected)
     #expect(groups.map(\.isAlbumSequence) == [true, false, true, false, false, false])
     let queue = queueGroups(entries)
-    let playlist = playlistGroups(songs)
     #expect(queue.map(\.entryIDs) == expected.map { Array(entries[$0]).map(\.id) })
-    #expect(playlist.map { $0.songs.map(\.index) } == expected.map(Array.init))
-    #expect(playlist.map(\.isStandalone) == [false, true, false, true, true, true])
     #expect(queue.flatMap(\.entryIDs) == entries.map(\.id))
-    #expect(playlist.flatMap(\.songs).map(\.song.id) == songs.map(\.id))
-    #expect(Set(playlist.flatMap(\.songs).map(\.id)).count == songs.count)
     for index in entries.indices {
       let group = groups.first { $0.range.contains(index) }!
       #expect(group.isAlbumSequence
@@ -35,7 +27,6 @@ struct TrackListPresentationTests {
   @Test("BP-QG-3: an album header shows the album's own year, and none before it is known")
   func albumHeaderYear() throws {
     let song = RemoteSong(id: "one", title: "One", albumId: "A", duration: 60, year: 2003)
-    let playlist = try #require(playlistGroups([song, song]).first)
     let url = try #require(URL(string: "https://example.test/stream"))
     let queue = try #require(queueGroups((0..<2).map { _ in
       QueueEntry.remoteSong(song, streamURL: url, cover: nil)
@@ -43,7 +34,6 @@ struct TrackListPresentationTests {
     let album = RemoteAlbum(id: "A", name: "Album", year: 2004)
     #expect(!queue.detail(album: nil).contains("2003"))
     #expect(queue.detail(album: album) == "2004 · " + queue.detail(album: nil))
-    #expect(playlist.detail(album: album) == queue.detail(album: album))
   }
 
   @Test("Separately appended copies merge and header actions cover the visible group")
@@ -103,7 +93,6 @@ struct TrackListPresentationTests {
   func boundaries() {
     #expect(AlbumSequenceResolver.groups(albumIDs: []).isEmpty)
     #expect(queueGroups([]).isEmpty)
-    #expect(playlistGroups([]).isEmpty)
     let singleton = entry("one", albumID: "A")
     #expect(queueGroups([singleton]).first?.id == singleton.id)
     #expect(AlbumSequenceResolver.groups(albumIDs: ["A"]).first?.isAlbumSequence == false)

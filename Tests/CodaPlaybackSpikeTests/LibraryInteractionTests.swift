@@ -25,22 +25,6 @@ struct LibraryInteractionTests {
     #expect(result.map(\.id) == ["artist-1", "artist-2", "artist-3"])
   }
 
-  @Test("pages read before are there at once, each until it is forgotten")
-  func rememberedAlbumPages() async {
-    let session = AppSession(loadCredentials: false)
-    let first = RemoteAlbum(id: "album-1", name: "First")
-    let second = RemoteAlbum(id: "album-2", name: "Second")
-    session.rememberAlbumPage(AlbumPage(album: first, songs: []))
-    session.rememberAlbumPage(AlbumPage(album: second, songs: []))
-
-    #expect(await session.albumMetadata(id: "album-1") == first)
-    session.forgetAlbumPage(id: "album-1")
-    #expect(session.cachedAlbumMetadata(id: "album-1") == nil)
-    #expect(session.cachedAlbumMetadata(id: "album-2") == second)
-    // Without a connected session an uncached album cannot be fetched.
-    #expect(await session.albumMetadata(id: "album-1") == nil)
-  }
-
   @Test("readers of one page share its request, and one forgotten while loading is not remembered")
   func sharedPageRequests() async {
     let pages = SessionPages<Int>()
@@ -206,78 +190,6 @@ struct LibraryInteractionTests {
     ]
     let data = try JSONEncoder().encode(items)
     #expect(try JSONDecoder().decode([QueueDropItem].self, from: data) == items)
-  }
-
-  @Test("track selection follows macOS modifier semantics")
-  func trackSelectionFollowsMacosModifierSemantics() {
-    let ids = ["one", "two", "three", "four", "five"]
-    let plain = updatedQueueSelection(
-      current: [], anchorIDs: [], clickedIDs: ["two"], ordered: ids, modifiers: [])
-    let shifted = updatedQueueSelection(
-      current: plain.ids,
-      anchorIDs: plain.anchorIDs,
-      clickedIDs: ["four"],
-      ordered: ids,
-      modifiers: [.shift]
-    )
-    let extended = updatedQueueSelection(
-      current: shifted.ids,
-      anchorIDs: shifted.anchorIDs,
-      clickedIDs: ["five"],
-      ordered: ids,
-      modifiers: [.command, .shift]
-    )
-    let toggled = updatedQueueSelection(
-      current: extended.ids,
-      anchorIDs: extended.anchorIDs,
-      clickedIDs: ["three"],
-      ordered: ids,
-      modifiers: [.command]
-    )
-    let shiftedWithoutAnchor = updatedQueueSelection(
-      current: [], anchorIDs: [], clickedIDs: ["four"], ordered: ids, modifiers: [.shift])
-
-    #expect(plain.ids == ["two"])
-    #expect(shifted.ids == ["two", "three", "four"])
-    #expect(shifted.anchorIDs == ["two"])
-    #expect(extended.ids == ["two", "three", "four", "five"])
-    #expect(toggled.ids == ["two", "four", "five"])
-    #expect(toggled.anchorIDs == ["three"])
-    #expect(shiftedWithoutAnchor.ids == ["four"])
-    #expect(shiftedWithoutAnchor.anchorIDs == ["four"])
-  }
-
-  @Test("collection selection follows macOS modifier semantics")
-  func queueCollectionSelectionFollowsMacosModifierSemantics() {
-    let ordered = ["a1", "a2", "b1", "b2", "c1", "c2"]
-    let albumA = ["a1", "a2"]
-    let albumB = ["b1", "b2"]
-    let albumC = ["c1", "c2"]
-
-    let plain = updatedQueueSelection(
-      current: [], anchorIDs: [], clickedIDs: albumB, ordered: ordered, modifiers: [])
-    let extended = updatedQueueSelection(
-      current: plain.ids, anchorIDs: plain.anchorIDs, clickedIDs: albumC,
-      ordered: ordered, modifiers: [.command])
-    let toggled = updatedQueueSelection(
-      current: extended.ids, anchorIDs: extended.anchorIDs, clickedIDs: albumB,
-      ordered: ordered, modifiers: [.command])
-    let ranged = updatedQueueSelection(
-      current: albumC, anchorIDs: albumC, clickedIDs: albumA,
-      ordered: ordered, modifiers: [.shift])
-    let additiveRange = updatedQueueSelection(
-      current: albumA, anchorIDs: albumB, clickedIDs: albumC,
-      ordered: ordered, modifiers: [.command, .shift])
-
-    #expect(plain.ids == albumB)
-    #expect(plain.anchorIDs == albumB)
-    #expect(extended.ids == albumB + albumC)
-    #expect(toggled.ids == albumC)
-    #expect(ranged.ids == ordered)
-    #expect(additiveRange.ids == ordered)
-    #expect(queueSelectionContainsAll(ordered, collection: albumA))
-    #expect(queueSelectionContainsAll(ordered, collection: albumB))
-    #expect(!queueSelectionContainsAll(albumA, collection: albumB))
   }
 
   @Test("queue reorder keeps one authoritative insertion result")

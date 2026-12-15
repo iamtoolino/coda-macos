@@ -43,6 +43,62 @@ struct LibrarySessionTests {
     #expect(!session.isFavourite(album))
     #expect(session.rating(for: album) == 2)
   }
+
+  @Test("a page read before is there at once until it is forgotten")
+  func rememberedAlbumPages() async throws {
+    let session = await StubServer.connectedSession(["getAlbum": .fields(#""album":{"id":"a","name":"A"}"#)])
+    #expect(session.cachedAlbumPage(id: "a") == nil)
+    _ = try await session.readAlbumPage(id: "a")
+    #expect(session.cachedAlbumMetadata(id: "a")?.name == "A")
+    session.forgetAlbumPage(id: "a")
+    #expect(session.cachedAlbumPage(id: "a") == nil)
+  }
+}
+
+/// Songs of albums that are read first.
+@MainActor
+@Suite("Playing albums by name")
+struct LibraryPlaybackTests {
+  private let album = RemoteAlbum(id: "a", name: "A")
+  private let answer = StubServer.Answer.fields(
+    #""album":{"id":"a","name":"A","song":[{"id":"1","title":"1"},{"id":"2","title":"2"},{"id":"3","title":"3"}]}"#)
+
+  private func waitUntil(_ condition: () -> Bool) async {
+    for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  @Test("BP-AR-1: an unfinished album goes on from its saved song")
+  func resumes() async {
+    let session = await StubServer.connectedSession(["getAlbum": answer])
+    let player = PlayerController(backend: TestPlaybackBackend())
+    session.resume(AlbumResumeItem(album: album, anchorSongID: "2", resumeSongID: "3", changed: ""), with: player)
+    await waitUntil { !player.queue.isEmpty }
+    #expect(player.queue.map(\.sourceID) == ["1", "2", "3"])
+    #expect(player.currentIndex == 2)
+  }
+
+  @Test("something played while an album is read wins over it")
+  func latestPlayWins() async {
+    let session = await StubServer.connectedSession(["getAlbum": answer])
+    let player = PlayerController(backend: TestPlaybackBackend())
+    session.perform(.play, albums: [album], in: player)
+    session.play(songs: [RemoteSong(id: "now", title: "Now")], with: player)
+    session.perform(.addToQueue, albums: [album], in: player)
+    await waitUntil { player.queue.count > 1 }
+    try? await Task.sleep(for: .milliseconds(50))
+    #expect(player.queue.map(\.sourceID) == ["now", "1", "2", "3"])
+  }
+
+  @Test("REQ-LIB-2: albums of others with a song by the artist are found, and only those")
+  func appearances() async {
+    let session = await StubServer.connectedSession([
+      "search3": .fields(
+        #""searchResult3":{"album":[{"id":"sampler","name":"Sampler"}],"song":[{"id":"1","title":"One","artist":"Me","artistId":"me","albumId":"sampler"},{"id":"2","title":"Me","artist":"Other","artistId":"other","albumId":"others"},{"id":"3","title":"Own","artist":"Me","artistId":"me","albumId":"own"}]}"#)
+    ])
+    let page = ArtistPage(artist: RemoteArtist(id: "me", name: "Me"), albums: [RemoteAlbum(id: "own", name: "Own")])
+    #expect(await session.appearances(of: page).map(\.id) == ["sampler"])
+    #expect(session.cachedAppearances(artistID: "me").map(\.id) == ["sampler"])
+  }
 }
 
 /// A server that answers each endpoint with a fixed body. Each session has its own host, so tests can run together.

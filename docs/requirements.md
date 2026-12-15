@@ -32,10 +32,10 @@ linked from each area.
 ## Library and browsing (LIB)
 
 - **REQ-LIB-1** Coda offers Home, Search, Artists, Albums, Playlists, album detail and Now Playing.
-- **REQ-LIB-2** Artist pages list albums chronologically, and album detail shows multidisc releases
-  by disc.
-- **REQ-LIB-3** Compilations show each track's artist, and Various Artists opens as a compilation
-  collection.
+- **REQ-LIB-2** Artist pages separate albums, EPs and singles, live albums, compilations and
+  appearances, oldest or newest first. Album detail shows multidisc releases by disc.
+- **REQ-LIB-3** Compilations show each track's artist, and playlists and plain songs always do.
+  Various Artists opens as a compilation collection.
 - **REQ-LIB-4** Users can rate albums and see their ratings while browsing and in Now Playing.
 - **REQ-LIB-5** While Albums or Artists scrolls, the toolbar names the visible range, such as
   "Added in September" or "A – C".
@@ -46,8 +46,9 @@ linked from each area.
 
 - **REQ-QUEUE-1** The queue is visible and editable: selection, drag-and-drop reordering, removal,
   undoable Clear Queue and saving as a playlist. Home lists a saved playlist at once.
-- **REQ-QUEUE-2** The queue shows three or more songs of one album in a row as an album. Playlists
-  group contiguous tracks of one album ([queue grouping](behaviour/queue-grouping.md)).
+- **REQ-QUEUE-2** The queue shows three or more songs of one album in a row as an album
+  ([queue grouping](behaviour/queue-grouping.md)). Playlists
+  list every song on its own.
 - **REQ-QUEUE-3** The queue is a column beside the page. Only the user shows or hides it, and Coda
   remembers that.
 - **REQ-QUEUE-4** Coda restores the saved queue on launch and supports OpenSubsonic queue handoff

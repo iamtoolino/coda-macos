@@ -11,7 +11,7 @@ struct AlbumDetailView: View {
 
   @State private var page: AlbumPage?
   @State private var errorMessage: String?
-  /// The artist's albums, for the one before and the one after this.
+  /// The artist's albums in the artist page's order, for the one before and the one after this.
   @State private var artistAlbums: [RemoteAlbum] = []
 
   var body: some View {
@@ -20,7 +20,7 @@ struct AlbumDetailView: View {
     let album = page?.album ?? session.openedAlbum(id: albumID)
     Group {
       if let album {
-        DetailPageFrame {
+        DetailPageFrame(kind: .album) {
           AlbumCover(album: album, play: { play(page, from: 0) }, playNext: { playNext(page) }, addToQueue: { append(page) })
           FactsAndTags(tags: album.genreNames, facts: page.map { AlbumFacts.facts($0) } ?? [])
         } header: {
@@ -71,7 +71,7 @@ struct AlbumDetailView: View {
   private func primaryControls(_ page: AlbumPage?) -> some View {
     let action = AlbumPrimaryAction(
       isCurrent: isCurrent, isPlaying: player.isPlaying, resumePoint: page.flatMap(resumePoint(in:)))
-    PlayMenuButton(title: action.title, symbol: action == .pause ? "pause.fill" : "play.fill", help: help(for: action)) {
+    PlayMenuButton(title: action.title, symbol: action.symbol, help: help(for: action)) {
       switch action {
       case .play: play(page, from: 0)
       case .resume(let point): play(page, from: point.index, continues: true)
@@ -167,8 +167,8 @@ struct AlbumDetailView: View {
     errorMessage = nil
     if let known = session.cachedAlbumPage(id: albumID) {
       page = known
-      if let artist = known.album.artistCredit.artists.first {
-        artistAlbums = session.cachedArtistPage(id: artist.id)?.albums ?? artistAlbums
+      if let artist = known.album.artistCredit.artists.first, let page = session.cachedArtistPage(id: artist.id) {
+        artistAlbums = Discography(page).own
       }
     }
     if let album = session.openedAlbum(id: albumID) { await showTheme(of: album) }
@@ -189,9 +189,9 @@ struct AlbumDetailView: View {
   /// The albums around this one are read ahead, so stepping through them shows each at once.
   private func loadNeighbours(of album: RemoteAlbum) async {
     guard let artist = album.artistCredit.artists.first,
-      let albums = await session.artistPage(id: artist.id)?.albums, !Task.isCancelled
+      let page = await session.artistPage(id: artist.id), !Task.isCancelled
     else { return }
-    artistAlbums = albums
+    artistAlbums = Discography(page).own
     for album in [neighbour(1), neighbour(-1)].compactMap({ $0 }) {
       _ = await session.albumPage(id: album.id)
       guard !Task.isCancelled else { return }
@@ -219,7 +219,7 @@ private struct AlbumCover: View {
       .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
       .albumDragSource(album.id)
       .contextMenu {
-        AlbumMenuItems(album: album, play: play, playNext: playNext, addToQueue: addToQueue)
+        AlbumMenuItems(album: album, showsRating: false, play: play, playNext: playNext, addToQueue: addToQueue)
       }
       .accessibilityElement()
       .accessibilityLabel(album.name)
@@ -266,7 +266,6 @@ private struct AlbumHeader<PrimaryControls: View>: View {
 
 private struct AlbumSongList: View {
   @EnvironmentObject private var player: PlayerController
-  @Environment(LibraryNavigation.self) private var navigation
   let page: AlbumPage
   let resumePoint: AlbumResumePoint?
   let play: (Int) -> Void
@@ -282,15 +281,16 @@ private struct AlbumSongList: View {
         ForEach(disc.songs) { song in row(song) }
       }
     }
-    .listStyle(.sidebar)
-    .scrollContentBackground(.hidden)
-    .environment(\.defaultMinListRowHeight, AlbumSongRow.height)
-    .contentMargins(.bottom, pageFootMargin, for: .scrollContent)
-    // The sidebar style has the system's rounded selection and no separators, and insets its rows: the numbers start
-    // under the title.
-    .padding(.leading, -14)
+    .detailPageList(rowHeight: AlbumSongRow.height)
     .contextMenu(forSelectionType: String.self) { ids in
-      menu(for: songs(ids))
+      let chosen = songs(ids)
+      SongMenuItems(songs: chosen, showsAlbum: false) {
+        if let first = chosen.first { play(first.id) }
+      } playNext: {
+        playNext(chosen)
+      } addToQueue: {
+        addToQueue(chosen)
+      }
     } primaryAction: { ids in
       primaryAction(ids)
     }
@@ -330,18 +330,6 @@ private struct AlbumSongList: View {
     .dragConfiguration(.codaInternal())
     .listRowInsets(EdgeInsets())
     .tag(song.id)
-  }
-
-  @ViewBuilder
-  private func menu(for songs: [RemoteSong]) -> some View {
-    if let first = songs.first {
-      Button("Play", systemImage: "play") { play(first.id) }
-      QueueAddItems(playNext: { playNext(songs) }, addToQueue: { addToQueue(songs) })
-      if let artist = first.artistCredit.artists.first {
-        Divider()
-        Button("Show Artist", systemImage: "person") { navigation.open(.artist(artist.id)) }
-      }
-    }
   }
 
   /// Return plays the first selected song, a double-click the song it hit.

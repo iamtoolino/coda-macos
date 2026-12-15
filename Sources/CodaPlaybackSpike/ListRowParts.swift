@@ -10,6 +10,15 @@ struct RowInk {
   }
 }
 
+/// Marks the current track in every track list: sound waves while playing, none while paused (BP-QG-3).
+struct CurrentTrackGlyph: View {
+  let isPlaying: Bool
+
+  var body: some View {
+    Image(systemName: isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
+  }
+}
+
 /// The list row under the pointer. A list hands a double-click or a context menu the whole selection, not the row it
 /// hit. Not observed, so hovering redraws nothing.
 @MainActor

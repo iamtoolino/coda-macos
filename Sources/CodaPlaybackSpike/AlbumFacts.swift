@@ -58,11 +58,15 @@ enum AlbumFacts {
 
   static func facts(_ page: AlbumPage, now: Date = .now, calendar: Calendar = .current) -> [Fact] {
     let album = page.album
-    let played = LibraryRangeLabel.parseDate(album.played).map { sentenceCased(relative($0, now: now, calendar: calendar)) }
+    let played = LibraryRangeLabel.parseDate(album.played).map { lastPlayed($0, now: now, calendar: calendar) }
     let added = LibraryRangeLabel.parseDate(album.created).map { monthAndYear($0, style: "MMM yyyy", calendar: calendar) }
     let labels = (album.recordLabels ?? []).compactMap { $0.name?.nonEmpty }.joined(separator: ", ")
     return [("Last Played", played), ("Added", added), ("Label", labels.nonEmpty), ("Format", format(page.songs))]
       .compactMap { label, value in value.map { Fact(label: label, value: $0) } }
+  }
+
+  static func lastPlayed(_ date: Date, now: Date, calendar: Calendar) -> String {
+    sentenceCased(relative(date, now: now, calendar: calendar))
   }
 
   /// "FLAC 16/44.1", or only "MP3" for a lossy or unclear one; nil when the songs differ.
@@ -100,7 +104,7 @@ enum AlbumFacts {
   }
 
   /// Coda's words are English, so its months are too.
-  private static let english = Locale(identifier: "en_US_POSIX")
+  static let english = Locale(identifier: "en_US_POSIX")
 
   private static func monthAndYear(_ date: Date, style: String, calendar: Calendar) -> String {
     let formatter = DateFormatter()
@@ -111,7 +115,7 @@ enum AlbumFacts {
     return formatter.string(from: date)
   }
 
-  private static func sentenceCased(_ text: String) -> String {
+  static func sentenceCased(_ text: String) -> String {
     text.prefix(1).uppercased() + text.dropFirst()
   }
 }
@@ -159,4 +163,6 @@ enum AlbumPrimaryAction: Equatable {
     case .pause: "Pause"
     }
   }
+
+  var symbol: String { self == .pause ? "pause.fill" : "play.fill" }
 }

@@ -1,6 +1,7 @@
-# Queue and playlist presentation
+# Queue presentation
 
-The queue and playlists use the same grouping rules. Each view draws and edits its own rows.
+How the queue groups its songs into albums and draws them. Playlists and other lists of songs don't
+group.
 
 ## BP-QG-1 Grouping rules
 
@@ -12,10 +13,10 @@ The queue and playlists use the same grouping rules. Each view draws and edits i
 - Intervening music splits groups. Moving or removing it may reunite neighbouring groups.
 - Missing or blank album IDs always produce separate singleton groups. Do not guess from titles,
   artists, artwork, or insertion history.
-- Never join the end of the list to its beginning for repeat playback.
+- Never join the end of the queue to its beginning for repeat playback.
 
-Which groups show as an album differs by list: in the queue three songs or more, on playlists two.
-ReplayGain and album resume count from two songs, whatever the list shows.
+The queue shows groups of three songs or more as an album. ReplayGain and album resume count from
+two songs.
 
 ## BP-QG-2 The queue's list
 
@@ -33,10 +34,9 @@ The queue is a system list; the system draws selection, the insertion line and t
   with Go to Current Song, never on a song change.
 
 `AlbumSequenceResolver` owns album identity, neighbouring-track context and contiguous group ranges.
-It accepts metadata directly; a playlist does not need stream URLs or synthetic queue entries to use
-it. The queue also supplies explicit continuation intent for album resume, which changes neither
-grouping nor ReplayGain's adjacency rule. `TrackListPresentation` adapts the ranges to queue entries
-and playlist songs, and `QueueRows` turns the queue's groups into rows and maps selected rows to
+The queue also supplies explicit continuation intent for album resume, which changes neither
+grouping nor ReplayGain's adjacency rule. `TrackListPresentation` adapts the ranges to queue entries,
+and `QueueRows` turns the queue's groups into rows and maps selected rows to
 songs. Order and edits belong to `PlayerController`; presentation never writes back a regrouped or
 sorted queue.
 
@@ -53,9 +53,6 @@ In the queue:
 - Other songs show a 30-point cover, title, "artist · album" and length.
 - The current song's title takes the accent, and the indicator stands in the number's place, or
   before the title where there is no number. A selected row uses the selection's own text colour.
-
-On playlists, standalone rows show a 44-point cover with the indicator over it, title, track artist
-and length, without an album header, disc heading or original track number.
 
 An album header shows the album's own release year once the album's data is known, and no year before
 that; a track's year is never used. Moving or removing tracks updates the layout immediately as groups

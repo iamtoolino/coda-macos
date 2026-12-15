@@ -1,0 +1,144 @@
+import SwiftUI
+
+/// What the corner at the lower left of an album's cover says (BP-UI-7).
+enum CoverChip: Equatable {
+  case playing(Bool)
+  /// How far the user got, from 0 to 1.
+  case unfinished(Double)
+
+  var accessibilityValue: String {
+    switch self {
+    case .playing(let isPlaying): isPlaying ? "Playing" : "Paused"
+    case .unfinished(let progress): "Unfinished, \(Int((progress * 100).rounded())) percent"
+    }
+  }
+}
+
+/// The measures of the marks on a cover of 64 and more.
+private struct CoverMarkMetrics {
+  let chip: CGFloat
+  let inset: CGFloat
+
+  init(coverSize: CGFloat) {
+    chip = coverSize < 160 ? 16 : 20
+    inset = coverSize < 160 ? 5 : 7
+  }
+}
+
+extension View {
+  /// The rating and the chip on an album's cover. Smaller covers than 64 carry none.
+  func coverMarks(size: CGFloat, rating: Int?, chip: CoverChip?) -> some View {
+    overlay(alignment: .topTrailing) {
+      if let rating { RatingBadge(rating: rating, coverSize: size) }
+    }
+    .overlay(alignment: .bottomLeading) {
+      if let chip { CoverChipView(chip: chip, coverSize: size) }
+    }
+  }
+
+  fileprivate func darkGlass(in shape: some InsettableShape) -> some View {
+    background(shape.fill(.black.opacity(0.78)))
+      .overlay(shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+  }
+}
+
+/// View ▸ Show Album Rating Badges.
+let showsAlbumRatingBadgesKey = "shows-album-rating-labels"
+
+struct RatingBadge: View {
+  @AppStorage(showsAlbumRatingBadgesKey) private var showsBadges = true
+  let rating: Int
+  let coverSize: CGFloat
+
+  var body: some View {
+    let metrics = CoverMarkMetrics(coverSize: coverSize)
+    if showsBadges {
+      Text("\(rating)")
+        .font(.system(size: metrics.chip < 20 ? 10 : 12, weight: .semibold).monospacedDigit())
+        .foregroundStyle(.white.opacity(0.94))
+        .frame(width: metrics.chip, height: metrics.chip)
+        .darkGlass(in: RoundedRectangle(cornerRadius: metrics.chip * 0.28, style: .continuous))
+        .padding(metrics.inset)
+        .accessibilityLabel("Rated \(rating)")
+    }
+  }
+}
+
+private struct CoverChipView: View {
+  let chip: CoverChip
+  let coverSize: CGFloat
+
+  var body: some View {
+    let metrics = CoverMarkMetrics(coverSize: coverSize)
+    Group {
+      switch chip {
+      case .playing(let isPlaying):
+        CurrentTrackGlyph(isPlaying: isPlaying)
+          .font(.system(size: metrics.chip * 0.5, weight: .semibold))
+      case .unfinished(let progress):
+        ProgressPie(progress: progress, size: (metrics.chip * 0.625).rounded())
+      }
+    }
+    .foregroundStyle(.white.opacity(0.94))
+    .frame(width: metrics.chip, height: metrics.chip)
+    .darkGlass(in: .circle)
+    .padding(metrics.inset)
+    .accessibilityElement()
+    .accessibilityLabel(chip.accessibilityValue)
+  }
+}
+
+/// ▶ on a cover under the pointer, in the chip's corner.
+struct CoverPlayButton: View {
+  let coverSize: CGFloat
+  let help: String
+  let action: () -> Void
+
+  var body: some View {
+    let size: CGFloat = coverSize < 180 ? 28 : 36
+    Button(action: action) {
+      Image(systemName: "play.fill")
+        .font(.system(size: size * 0.4, weight: .semibold))
+        .frame(width: size - 12, height: size - 12)
+    }
+    .buttonStyle(.glass)
+    .buttonBorderShape(.circle)
+    .help(help)
+    .accessibilityLabel(help)
+    .padding(coverSize < 96 ? 4 : 8)
+  }
+}
+
+/// ▶ on a cover too small for a corner: the whole cover dims and plays.
+struct SmallCoverPlayButton: View {
+  let coverSize: CGFloat
+  let help: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: "play.fill")
+        .font(.system(size: max(11, (coverSize * 0.28).rounded()), weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(width: coverSize, height: coverSize)
+        .background(.black.opacity(0.45), in: CodaCover.shape(for: coverSize))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(help)
+    .accessibilityLabel(help)
+  }
+}
+
+extension View {
+  /// The plate behind a row under the pointer.
+  func hoverPlate(_ isShown: Bool) -> some View {
+    background {
+      if isShown {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+          .fill(.white.opacity(0.06))
+          .padding(.horizontal, -6)
+      }
+    }
+  }
+}

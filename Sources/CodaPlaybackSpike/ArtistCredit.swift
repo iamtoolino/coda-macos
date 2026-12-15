@@ -117,29 +117,3 @@ struct ArtistCreditView: View {
     }
   }
 }
-
-struct TrackRowLabel: View {
-  let title: String
-  let artist: String
-  let isCompilation: Bool
-  let titleColor: Color
-  var titleFont: Font = .body
-  var artistFont: Font = .caption
-  var alwaysShowsArtist = false
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(title)
-        .font(titleFont)
-        .foregroundStyle(titleColor)
-        .lineLimit(1)
-      if isCompilation || alwaysShowsArtist, !artist.isEmpty {
-        Text(artist)
-          .font(artistFont)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      }
-    }
-    .accessibilityElement(children: .combine)
-  }
-}

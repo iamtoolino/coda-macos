@@ -333,16 +333,7 @@ struct NavidromeClient: Sendable {
     guard let detail = response.artist else {
       throw NavidromeError.server("The server did not return the artist.")
     }
-    let albums = (detail.album ?? []).sorted {
-      let left = $0.chronologicalReleaseKey
-      let right = $1.chronologicalReleaseKey
-      if left != right { return left < right }
-      return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-    }
-    return ArtistPage(
-      artist: detail.summary,
-      albums: albums
-    )
+    return ArtistPage(artist: detail.summary, albums: (detail.album ?? []).byReleaseDate())
   }
 
   func album(id: String) async throws -> AlbumPage {
@@ -499,7 +490,8 @@ struct NavidromeClient: Sendable {
     _ query: String,
     artistCount: Int = 16,
     albumCount: Int = 24,
-    songCount: Int = 40
+    songCount: Int = 40,
+    songOffset: Int = 0
   ) async throws -> LibrarySearchResults {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return .empty }
@@ -511,6 +503,7 @@ struct NavidromeClient: Sendable {
         URLQueryItem(name: "artistCount", value: String(max(0, min(artistCount, 100)))),
         URLQueryItem(name: "albumCount", value: String(max(0, min(albumCount, 100)))),
         URLQueryItem(name: "songCount", value: String(max(0, min(songCount, 100)))),
+        URLQueryItem(name: "songOffset", value: String(max(0, songOffset))),
       ]
     )
     let result = response.searchResult3
@@ -520,6 +513,29 @@ struct NavidromeClient: Sendable {
       albums: result?.album ?? [],
       songs: result?.song ?? []
     )
+  }
+
+  /// Albums with a song by the artist. The server lists none, so a search by name finds the songs.
+  func albums(featuring artist: RemoteArtist, besides known: Set<String>) async throws -> [RemoteAlbum] {
+    let pageSize = 100
+    var albums: [String: RemoteAlbum] = [:]
+    var albumIDs: Set<String> = []
+    // A common word as a name matches half the library: ten pages are enough.
+    for page in 0..<10 {
+      let result = try await search(
+        artist.name, artistCount: 0, albumCount: page == 0 ? 100 : 0, songCount: pageSize, songOffset: page * pageSize)
+      for album in result.albums { albums[album.id] = album }
+      albumIDs.formUnion(result.songs.filter { $0.isBy(artist) }.compactMap(\.albumId?.nonEmpty))
+      if result.songs.count < pageSize { break }
+    }
+    albumIDs.subtract(known)
+    return try await withThrowingTaskGroup(of: RemoteAlbum.self) { group in
+      for id in albumIDs {
+        let found = albums[id]
+        group.addTask { if let found { found } else { try await album(id: id).album } }
+      }
+      return try await group.reduce(into: []) { $0.append($1) }
+    }
   }
 
   private func checkedResponse(

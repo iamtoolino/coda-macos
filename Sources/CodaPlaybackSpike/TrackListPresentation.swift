@@ -52,36 +52,9 @@ struct QueueGroup: Identifiable {
   }
 }
 
-struct IndexedSong: Identifiable {
-  let index: Int
-  let song: RemoteSong
-  var id: String { "\(index):\(song.id)" }
-}
-
-struct PlaylistGroup: Identifiable {
-  let id: Int
-  let songs: [IndexedSong]
-  var isStandalone: Bool { songs.count == 1 }
-  var albumID: String? { AlbumSequenceResolver.normalizedAlbumID(songs.first?.song.albumId) }
-
-  var albumTitle: String { songs.first?.song.albumName.nonEmpty ?? "Unknown Album" }
-  var artist: String { songs.first?.song.albumArtistName.nonEmpty ?? "Unknown Artist" }
-  func detail(album: RemoteAlbum?) -> String {
-    albumGroupDetail(album: album,
-                     durationSeconds: songs.compactMap { $0.song.duration }.reduce(0, +))
-  }
-}
-
 func queueGroups(_ entries: [QueueEntry]) -> [QueueGroup] {
   AlbumSequenceResolver.groups(albumIDs: entries.map(\.albumID)).map { group in
     QueueGroup(id: entries[group.range.lowerBound].id, entries: Array(entries[group.range]))
-  }
-}
-
-func playlistGroups(_ songs: [RemoteSong]) -> [PlaylistGroup] {
-  AlbumSequenceResolver.groups(albumIDs: songs.map(\.albumId)).map { group in
-    PlaylistGroup(id: group.range.lowerBound,
-                  songs: group.range.map { IndexedSong(index: $0, song: songs[$0]) })
   }
 }
 

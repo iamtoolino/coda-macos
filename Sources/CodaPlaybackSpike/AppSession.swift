@@ -51,10 +51,14 @@ final class AppSession: ObservableObject {
   @Published private(set) var isSigningOut = false
   /// Counts playlists saved from the queue, so Home reads its Playlists again after each (REQ-QUEUE-1).
   @Published private(set) var savedPlaylistCount = 0
+  /// Counts what was asked to play (`LibraryPlayback`).
+  var playRequests = 0
 
   private var artworkURLs: [String: URL] = [:]
   private let albumPages = SessionPages<AlbumPage>()
   private let artistPages = SessionPages<ArtistPage>()
+  private let playlistPages = SessionPages<RemotePlaylist>()
+  private let appearances = SessionPages<[RemoteAlbum]>()
   /// Albums as a list showed them when they were opened, for a page's first frame.
   private var openedAlbums: [String: RemoteAlbum] = [:]
   private var automaticConnectionTask: Task<Void, Never>?
@@ -400,8 +404,8 @@ final class AppSession: ObservableObject {
   }
 
   func rating(forAlbumID albumID: String, fallback: Int? = nil) -> Int? {
-    guard let override = albumRatingOverrides[albumID] else { return fallback }
-    return override == 0 ? nil : override
+    let rating = albumRatingOverrides[albumID] ?? fallback
+    return rating == 0 ? nil : rating
   }
 
   func rememberRating(_ rating: Int?, forAlbumID albumID: String) {
@@ -452,6 +456,7 @@ final class AppSession: ObservableObject {
   }
 
   func playlistSaved() {
+    playlistPages.forgetAll()
     savedPlaylistCount += 1
   }
 
@@ -507,19 +512,38 @@ final class AppSession: ObservableObject {
   func cachedAlbumMetadata(id albumID: String) -> RemoteAlbum? { albumPages[albumID]?.album }
   func openedAlbum(id albumID: String) -> RemoteAlbum? { cachedAlbumMetadata(id: albumID) ?? openedAlbums[albumID] }
 
-  /// The server's page, read even when one is remembered; nil once nobody waits for it.
+  func cachedPlaylist(id playlistID: String) -> RemotePlaylist? { playlistPages[playlistID] }
+  func cachedAppearances(artistID: String) -> [RemoteAlbum] { appearances[artistID] ?? [] }
+
   func readAlbumPage(id: String) async throws -> AlbumPage? {
     let changes = albumChanges
     guard let page = try await read(id, into: albumPages, { try await $0.album(id: id) }) else { return nil }
-    if changes == albumChanges, !isUpdatingAlbumRating, favouriteUpdates.isEmpty {
-      // Another app may have changed them since. Lists read earlier still hold the old ones, so these stay on top.
-      let rating = page.album.userRating ?? 0, isFavourite = page.album.starred?.nonEmpty != nil
-      if (self.rating(for: page.album) ?? 0) != rating { rememberRating(rating, forAlbumID: id) }
-      if self.isFavourite(page.album) != isFavourite { albumFavouriteOverrides[id] = isFavourite }
-    }
+    takeMarks(of: [page.album], since: changes)
     return page
   }
 
+  func readArtistPage(id: String) async throws -> ArtistPage? {
+    let changes = albumChanges
+    guard let page = try await read(id, into: artistPages, { try await $0.artist(id: id) }) else { return nil }
+    takeMarks(of: page.albums, since: changes)
+    return page
+  }
+
+  func readPlaylist(id: String) async throws -> RemotePlaylist? {
+    try await read(id, into: playlistPages) { try await $0.playlist(id: id) }
+  }
+
+  /// Another app may have changed a rating or favourite since it was changed here.
+  private func takeMarks(of albums: [RemoteAlbum], since changes: Int) {
+    guard changes == albumChanges, !isUpdatingAlbumRating, favouriteUpdates.isEmpty else { return }
+    for album in albums {
+      let rating = album.userRating ?? 0, isFavourite = album.starred?.nonEmpty != nil
+      if (self.rating(for: album) ?? 0) != rating { rememberRating(rating, forAlbumID: album.id) }
+      if self.isFavourite(album) != isFavourite { albumFavouriteOverrides[album.id] = isFavourite }
+    }
+  }
+
+  /// The server's page, read even when one is remembered; nil once nobody waits for it.
   private func read<Page>(
     _ id: String, into pages: SessionPages<Page>, _ read: (NavidromeClient) async throws -> Page
   ) async throws -> Page? {
@@ -535,14 +559,28 @@ final class AppSession: ObservableObject {
     }
   }
 
-  func rememberAlbumPage(_ page: AlbumPage) { albumPages.remember(page, id: page.album.id) }
+  /// Albums of others with a song by the artist. None when they can't be read: the page works without them.
+  func appearances(of page: ArtistPage) async -> [RemoteAlbum] {
+    guard let request = sessionRequestContext(), !page.artist.isVariousArtists else { return [] }
+    let known = Set(page.albums.map(\.id))
+    let albums = await appearances.page(page.artist.id) {
+      try await request.client.albums(featuring: page.artist, besides: known)
+    }
+    return isCurrent(request) ? albums ?? [] : []
+  }
+
   func noteOpenedAlbum(_ album: RemoteAlbum) { openedAlbums[album.id] = album }
   func forgetAlbumPage(id albumID: String) { albumPages.forget(albumID) }
-  func forgetArtistPage(id artistID: String) { artistPages.forget(artistID) }
+  func forgetArtistPage(id artistID: String) {
+    artistPages.forget(artistID)
+    appearances.forget(artistID)
+  }
 
   private func forgetPages() {
     albumPages.forgetAll()
     artistPages.forgetAll()
+    playlistPages.forgetAll()
+    appearances.forgetAll()
     openedAlbums.removeAll()
   }
 
@@ -616,6 +654,7 @@ final class AppSession: ObservableObject {
     albumContinuationID: String? = nil,
     with player: PlayerController
   ) {
+    playRequests += 1
     do {
       let entries = try queueEntries(
         for: songs,
@@ -674,9 +713,14 @@ final class AppSession: ObservableObject {
   }
 
   /// After the current song; with none, or with none after it, at the end.
-  func playNext(songs: [RemoteSong], canonicalAlbumArtworkID: String? = nil, in player: PlayerController) {
+  func playNext(
+    songs: [RemoteSong], canonicalAlbumArtworkID: String? = nil,
+    canonicalAlbumArtworkIDsBySongID: [String: String] = [:], in player: PlayerController
+  ) {
     do {
-      let entries = try queueEntries(for: songs, canonicalAlbumArtworkID: canonicalAlbumArtworkID)
+      let entries = try queueEntries(
+        for: songs, canonicalAlbumArtworkID: canonicalAlbumArtworkID,
+        canonicalAlbumArtworkIDsBySongID: canonicalAlbumArtworkIDsBySongID)
       if let next = player.nextEntry {
         player.insert(entries, before: next.id)
       } else {
@@ -818,7 +862,7 @@ final class AppSession: ObservableObject {
     // Dragged from a page, they are in memory.
     let wanted = Set(ids)
     let known = Dictionary(
-      albumPages.all.lazy.flatMap(\.songs).filter { wanted.contains($0.id) }.map { ($0.id, $0) },
+      (albumPages.all.flatMap(\.songs) + playlistPages.all.flatMap(\.songs)).filter { wanted.contains($0.id) }.map { ($0.id, $0) },
       uniquingKeysWith: { first, _ in first })
     return try await withThrowingTaskGroup(of: (Int, RemoteSong).self) { group in
       for (index, id) in ids.enumerated() {

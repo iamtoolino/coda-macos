@@ -1,0 +1,109 @@
+import SwiftUI
+
+/// Play Next and Add to Queue, the same in every menu.
+struct QueueAddItems: View {
+  let playNext: () -> Void
+  let addToQueue: () -> Void
+
+  var body: some View {
+    Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward", action: playNext)
+    Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward", action: addToQueue)
+  }
+}
+
+/// The album menu's items (BP-UI-5).
+struct AlbumMenuItems: View {
+  @EnvironmentObject private var session: AppSession
+  @Environment(LibraryNavigation.self) private var navigation
+  let album: RemoteAlbum
+  /// The album page has the stars in sight.
+  var showsRating = true
+  /// The artist whose page this is on: the menu doesn't lead there.
+  var pageArtistID: String?
+  let play: () -> Void
+  let playNext: () -> Void
+  let addToQueue: () -> Void
+
+  var body: some View {
+    Button("Play", systemImage: "play", action: play)
+    QueueAddItems(playNext: playNext, addToQueue: addToQueue)
+    Divider()
+    if showsRating { ratingMenu }
+    Toggle(
+      "Favourite",
+      isOn: Binding(
+        get: { session.isFavourite(album) },
+        set: { isFavourite in Task { await session.setFavourite(isFavourite, album: album) } }))
+    if let artist = album.artistCredit.artists.first, artist.id != pageArtistID {
+      Divider()
+      Button("Show Artist", systemImage: "person") { navigation.open(.artist(artist.id)) }
+    }
+  }
+
+  private var ratingMenu: some View {
+    Picker(
+      "Rating",
+      selection: Binding(
+        get: { session.rating(for: album) ?? 0 },
+        set: { rating in
+          Task { await session.updateAlbumRating(rating, forAlbumID: album.id, fallback: album.userRating) }
+        })
+    ) {
+      ForEach((1...5).reversed(), id: \.self) { stars in
+        Text(String(repeating: "★", count: stars)).tag(stars).accessibilityLabel("\(stars) of 5 stars")
+      }
+      Divider()
+      Text("None").tag(0)
+    }
+    .pickerStyle(.menu)
+    .disabled(session.isUpdatingAlbumRating)
+  }
+}
+
+/// The menu of an album in a list, whose songs are read when they are needed.
+struct AlbumContextMenu: View {
+  @EnvironmentObject private var session: AppSession
+  @EnvironmentObject private var player: PlayerController
+  let album: RemoteAlbum
+  var pageArtistID: String?
+
+  var body: some View {
+    AlbumMenuItems(
+      album: album, pageArtistID: pageArtistID,
+      play: { perform(.play) }, playNext: { perform(.playNext) }, addToQueue: { perform(.addToQueue) })
+  }
+
+  private func perform(_ action: QueueAction) { session.perform(action, albums: [album], in: player) }
+}
+
+/// The menu of one or more songs (BP-UI-5).
+struct SongMenuItems: View {
+  @Environment(LibraryNavigation.self) private var navigation
+  let songs: [RemoteSong]
+  let showsAlbum: Bool
+  let play: () -> Void
+  let playNext: () -> Void
+  let addToQueue: () -> Void
+
+  var body: some View {
+    if !songs.isEmpty {
+      Button("Play", systemImage: "play", action: play)
+      QueueAddItems(playNext: playNext, addToQueue: addToQueue)
+      let albumID = showsAlbum ? shared { $0.albumId?.nonEmpty } : nil
+      let artistID = shared { $0.artistCredit.artists.first?.id }
+      if albumID != nil || artistID != nil { Divider() }
+      if let albumID {
+        Button("Show Album", systemImage: "square.stack") { navigation.open(.album(albumID)) }
+      }
+      if let artistID {
+        Button("Show Artist", systemImage: "person") { navigation.open(.artist(artistID)) }
+      }
+    }
+  }
+
+  /// What all the songs have in common.
+  private func shared(_ value: (RemoteSong) -> String?) -> String? {
+    guard let first = songs.first.flatMap(value), songs.allSatisfy({ value($0) == first }) else { return nil }
+    return first
+  }
+}

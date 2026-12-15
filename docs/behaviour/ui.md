@@ -53,11 +53,17 @@ is listed here, with its reason also beside the code.
 - A song that can't be played is named above the controls until it is tried again. Another failure
   shows its message for a few seconds. Neither moves the page.
 
-## BP-UI-5 Menus of albums and songs
+## BP-UI-5 Menus
 
-- Album: Play, Play Next, Add to Queue, Favourite, Show Artist. Favourite is a switch.
-- Song: Play, Play Next, Add to Queue, Show Artist. With several songs selected the menu acts on
-  all of them; Play starts with the first.
+- Album: Play, Play Next, Add to Queue, Rating, Favourite, Show Artist. Favourite is a switch.
+- Artist: Play, Play Newest, Play Best Rated, Shuffle, Play Next, Add to Queue. An artist plays the
+  albums of their own in the page's order, without appearances.
+- Playlist: Play, Play Next, Add to Queue.
+- Song: Play, Play Next, Add to Queue, Show Album, Show Artist. With several songs selected the menu
+  acts on all of them; Play starts with the first. Show Album and Show Artist need songs that share
+  one.
+- A menu leaves out what its page already shows: the album page has no Rating and no Show Album, an
+  artist's page no Show Artist for that artist.
 - Play Next puts songs after the current one. Without a current song they go to the queue's end.
 
 ## BP-UI-6 Album page
@@ -73,3 +79,31 @@ is listed here, with its reason also beside the code.
   format shows only when all songs share it.
 - Previous Album and Next Album step through the artist's albums in this page's place. Back still
   leads to where the album was opened from.
+
+## BP-UI-7 Marks on album covers
+
+- In lists, covers of 64 points and more carry the rating at the top right, when there is one and View ▸ Show
+  Album Rating Badges is on.
+- At the bottom left the playing album shows the playing indicator. An unfinished album shows a pie
+  of how far it got.
+- Under the pointer ▶ takes that corner. It resumes an unfinished album (BP-AR-1) and plays any
+  other.
+- Smaller covers carry no marks. Where they can be played, the whole cover dims under the pointer
+  and shows ▶.
+
+## BP-UI-8 Artist page
+
+- Releases stand in sections, each from the server's release type. Albums without a year come last
+  in either order.
+- Appearances are albums by others with a song by the artist. They appear once found, below the
+  artist's own.
+- The order button turns all sections, and Coda remembers it.
+- The button plays the artist's own albums in the order shown. It pauses and resumes while a song of
+  one of them is the current one.
+- Various Artists shows its compilations only.
+
+## BP-UI-9 Playlist page
+
+- Every song is a row with its cover, title, artist, album and length.
+- A double-click, Return or ▶ plays the playlist from that song.
+- A song that is on the playlist twice shows the indicator on the row that plays.

@@ -2,20 +2,27 @@ import SwiftUI
 
 /// The measures of a page with its cover at the left and a list beside it.
 struct DetailPageLayout: Equatable {
+  enum Kind { case album, artist, playlist }
+
   let margin: CGFloat
   let coverSize: CGFloat
 
   /// `size`: the page's, under the toolbar and above the playback capsule.
-  init(size: CGSize) {
+  init(_ kind: Kind, size: CGSize) {
     margin = size.width < 640 ? 24 : 40
-    let share = 0.42 * (size.width - 2 * margin)
+    let (largest, limit): (CGFloat, CGFloat) =
+      switch kind {
+      case .album, .playlist: (min(0.42 * (size.width - 2 * margin), size.height - 290), 400)
+      case .artist: (min(0.36 * size.width, size.height - 300), 360)
+      }
     // Steps of 8, so most of a resize lays out only the text column.
-    coverSize = (min(max(min(share, size.height - 290), 210), 400) / 8).rounded(.down) * 8
+    coverSize = (min(max(largest, 210), limit) / 8).rounded(.down) * 8
   }
 }
 
 /// The cover and its facts at the left; the header above the list beside them.
 struct DetailPageFrame<Cover: View, Header: View, Content: View>: View {
+  let kind: DetailPageLayout.Kind
   @ViewBuilder let cover: Cover
   @ViewBuilder let header: Header
   @ViewBuilder let content: Content
@@ -23,7 +30,7 @@ struct DetailPageFrame<Cover: View, Header: View, Content: View>: View {
   var body: some View {
     // Measured: the cover's size follows the page's width and height, which no stack or grid can express.
     GeometryReader { geometry in
-      let layout = DetailPageLayout(size: geometry.size)
+      let layout = DetailPageLayout(kind, size: geometry.size)
       HStack(alignment: .top, spacing: layout.margin) {
         VStack(alignment: .leading, spacing: 24) { cover }
           .frame(width: layout.coverSize)
@@ -42,13 +49,44 @@ struct DetailPageFrame<Cover: View, Header: View, Content: View>: View {
   }
 }
 
-/// One line as large as it fits, from 40 down to 28, then two lines at 28.
+extension View {
+  /// The list at the right. The sidebar style has the system's rounded selection and no separators, and insets its
+  /// rows: they start under the title.
+  func detailPageList(rowHeight: CGFloat) -> some View {
+    listStyle(.sidebar)
+      .scrollContentBackground(.hidden)
+      .environment(\.defaultMinListRowHeight, rowHeight)
+      .contentMargins(.bottom, pageFootMargin, for: .scrollContent)
+      .padding(.leading, -14)
+  }
+}
+
+/// A small heading in capitals. Its colour is the caller's.
+struct CapsHeading: View {
+  let text: String
+
+  init(_ text: String) { self.text = text }
+
+  var body: some View {
+    Text(text)
+      .font(.system(size: 11, weight: .semibold))
+      .tracking(1.1)
+      .textCase(.uppercase)
+      .lineLimit(1)
+      .accessibilityLabel(text)
+  }
+}
+
+/// One line as large as it fits, down to 28, then two lines at 28.
 struct DetailPageTitle: View {
   let text: String
+  var largest = 40
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      ForEach([40, 36, 32, 28], id: \.self) { size in title(size: size).lineLimit(1) }
+      ForEach(Array(stride(from: largest, through: 28, by: -4)), id: \.self) { size in
+        title(size: CGFloat(size)).lineLimit(1)
+      }
       title(size: 28).lineLimit(2)
     }
     .accessibilityAddTraits(.isHeader)
@@ -121,17 +159,6 @@ struct PlayMenuButton<MenuItems: View>: View {
     .frame(height: 28)
     .glassEffect(.regular.interactive(), in: .capsule)
     .fixedSize()
-  }
-}
-
-/// Play Next and Add to Queue, the same in every menu.
-struct QueueAddItems: View {
-  let playNext: () -> Void
-  let addToQueue: () -> Void
-
-  var body: some View {
-    Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward", action: playNext)
-    Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward", action: addToQueue)
   }
 }
 
@@ -277,30 +304,5 @@ struct ProgressPie: View {
         .rotationEffect(.degrees(-90))
     }
     .frame(width: size, height: size)
-  }
-}
-
-/// The album menu's items (BP-UI-5).
-struct AlbumMenuItems: View {
-  @EnvironmentObject private var session: AppSession
-  @Environment(LibraryNavigation.self) private var navigation
-  let album: RemoteAlbum
-  let play: () -> Void
-  let playNext: () -> Void
-  let addToQueue: () -> Void
-
-  var body: some View {
-    Button("Play", systemImage: "play", action: play)
-    QueueAddItems(playNext: playNext, addToQueue: addToQueue)
-    Divider()
-    Toggle(
-      "Favourite",
-      isOn: Binding(
-        get: { session.isFavourite(album) },
-        set: { isFavourite in Task { await session.setFavourite(isFavourite, album: album) } }))
-    if let artist = album.artistCredit.artists.first {
-      Divider()
-      Button("Show Artist", systemImage: "person") { navigation.open(.artist(artist.id)) }
-    }
   }
 }

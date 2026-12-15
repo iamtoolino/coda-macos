@@ -21,6 +21,7 @@ enum CodaCover {
 struct CoverPicture: View {
   let image: NSImage?
   var isMissing = false
+  var missingSymbol = "music.note"
   /// For artists' pictures, which are rounder.
   var cornerRadius: CGFloat?
 
@@ -38,7 +39,7 @@ struct CoverPicture: View {
         } else {
           Rectangle().fill(.quaternary)
           if isMissing {
-            Image(systemName: "music.note")
+            Image(systemName: missingSymbol)
               .font(.system(size: size * 0.4))
               .foregroundStyle(.tertiary)
           }
@@ -57,6 +58,7 @@ struct ArtworkImage: View {
   let url: URL?
   /// The same cover in another size, shown while `url` loads if it is in memory.
   var interimURL: URL?
+  var missingSymbol = "music.note"
   var cornerRadius: CGFloat?
   @ObservedObject private var cache = ArtworkImageCache.shared
   @State private var shown: Shown?
@@ -78,6 +80,7 @@ struct ArtworkImage: View {
     CoverPicture(
       image: isMissing ? nil : url.flatMap(cache.cachedImage(for:)) ?? shown?.image ?? interimURL.flatMap(cache.cachedImage(for:)),
       isMissing: isMissing,
+      missingSymbol: missingSymbol,
       cornerRadius: cornerRadius
     )
     .task(id: request) {
