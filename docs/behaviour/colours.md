@@ -41,6 +41,9 @@ and chroma (C) are OKLCH values and the hue is kept. A colour outside sRGB loses
 | Tinted neutral | 0.22 | 0.60 | 0.7 |
 | Neutral | 0.04 | 0.60 | 0.5 |
 
+- **Glass of the playback controls:** the fill's hue in HSB, saturation at most 0.14, brightness
+  0.12.
+
 The tests hold a table of exact results. Change the numbers and the table together.
 
 ## BP-COL-3 Backdrop

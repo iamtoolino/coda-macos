@@ -567,7 +567,7 @@ struct NowPlayingPresentationView: View {
     // Matches ArtworkPurpose.nowPlaying (1440 px) on Retina.
     let maximumCoverSize: CGFloat = 720
     let topClearance: CGFloat = 18
-    let bottomClearance: CGFloat = 82
+    let bottomClearance: CGFloat = 20
     let reservedVerticalSpace: CGFloat = 190
     let verticalGrowthFactor: CGFloat = 0.78
     let widthLimitedMaximum = min(maximumCoverSize, max(minimumCoverSize, size.width * 0.80))

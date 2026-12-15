@@ -151,6 +151,24 @@ struct PlaybackTests {
     #expect(backend.loadCalls.count == 1)
   }
 
+  @Test("BP-UI-4: a failure beside the song leaves it playing and goes away; a failed song's message stays")
+  func reportsAndFailures() {
+    let backend = TestPlaybackBackend()
+    let player = PlayerController(backend: backend)
+    player.replaceQueue(failingQueue(), startsPlaying: true)
+    #expect(player.isBuffering)
+    backend.emit(.snapshot(PlaybackBackendSnapshot(position: 1, duration: 235, isPlaying: true)))
+    #expect(!player.isBuffering)
+    player.report(error: CredentialStoreError.notConnected)
+    #expect(player.failure?.stopsSong == false)
+    #expect(player.status == "Playing")
+    player.dismissReport()
+    #expect(player.failure == nil)
+    backend.emit(.failed("libmpv could not play the stream."))
+    player.dismissReport()
+    #expect(player.failure?.stopsSong == true)
+  }
+
   @Test("REQ-PLAY-2: a next song replaced as the engine moved on is loaded instead of the old one")
   func lateQueueEditLoadsTheNewNextSong() {
     let backend = TestPlaybackBackend()
@@ -366,6 +384,7 @@ struct PlaybackTests {
       sourceID: "clock-test", url: URL(string: "https://example.test/clock-test")!,
       title: "Clock Test")
     player.replaceQueue([entry], startsPlaying: true)
+    backend.emit(.snapshot(PlaybackBackendSnapshot(position: 0, duration: 0, isPlaying: true)))
 
     var playerUpdates = 0
     var timelineUpdates = 0

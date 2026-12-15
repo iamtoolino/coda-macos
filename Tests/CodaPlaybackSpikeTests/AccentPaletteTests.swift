@@ -62,6 +62,13 @@ struct AccentPaletteTests {
     #expect(palette.backdropStrength == row.strength)
   }
 
+  @Test("BP-COL-2: the controls' glass is nearly black in the fill's hue")
+  func glass() {
+    #expect(Self.hex(AccentPalette.brand.glass) == "1A1E1F")
+    let grey = AccentPalette(ArtworkAccentSelection(color: Self.color("5D5D5D"), kind: .neutral))
+    #expect(Self.hex(grey.glass) == "1F1F1F")
+  }
+
   @Test("BP-COL-2: text is at least 7 : 1 on the window's base, and grey stays grey, in steps of 5")
   func sweep() {
     func luminance(_ color: ArtworkColor) -> Double {

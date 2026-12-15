@@ -25,6 +25,8 @@ struct AccentPalette: Hashable, Sendable {
   /// The backdrop's glows, and the factor their opacities are multiplied by.
   let backdrop: ArtworkColor
   let backdropStrength: Double
+  /// The tint of the playback capsule's glass.
+  let glass: ArtworkColor
 
   static let brand = AccentPalette(ArtworkAccentSelector.brandSelection)
 
@@ -56,6 +58,8 @@ struct AccentPalette: Hashable, Sendable {
     let glow = Self.glow(color, kind: accent.kind)
     backdrop = Self.rounded(glow.color)
     backdropStrength = glow.strength
+    let (glassHue, glassSaturation, _) = Self.hsb((self.raw.red, self.raw.green, self.raw.blue))
+    glass = Self.rounded(Self.rgb(glassHue, min(glassSaturation, 0.14), 0.12))
   }
 
   // MARK: Formula

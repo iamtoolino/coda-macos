@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-private let floatingPlaybackDockScrollClearance: CGFloat = 78
+/// Between a page's end and the playback capsule.
+private let pageFootMargin: CGFloat = 16
 private let trackHighlightHorizontalInset: CGFloat = 12
 
 private struct HomeData {
@@ -76,7 +77,7 @@ struct HomeView: View {
         }
       }
       .padding(.vertical, 20)
-      .padding(.bottom, floatingPlaybackDockScrollClearance)
+      .padding(.bottom, pageFootMargin)
       .background(NativeScrollIndicators())
     }
     .navigationTitle("Home")
@@ -189,7 +190,7 @@ struct SearchView: View {
         }
       }
       .padding(.vertical, 20)
-      .padding(.bottom, floatingPlaybackDockScrollClearance)
+      .padding(.bottom, pageFootMargin)
       .background(NativeScrollIndicators())
     }
     .navigationTitle("Search")
@@ -425,7 +426,7 @@ struct ArtistsView: View {
           .padding(.horizontal, 22)
           .padding(.top, 18)
           .padding(.bottom, 22)
-          .padding(.bottom, floatingPlaybackDockScrollClearance)
+          .padding(.bottom, pageFootMargin)
           .background(NativeScrollIndicators())
         }
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.2) { ids in
@@ -569,7 +570,7 @@ struct AlbumsView: View {
           .padding(.horizontal, 22)
           .padding(.top, 18)
           .padding(.bottom, 22)
-          .padding(.bottom, floatingPlaybackDockScrollClearance)
+          .padding(.bottom, pageFootMargin)
           .background(NativeScrollIndicators())
         }
         .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.2) { indices in
@@ -843,7 +844,7 @@ struct ArtistDetailView: View {
         GeometryReader { geometry in
           ScrollView {
             artistPage(page, availableWidth: geometry.size.width)
-              .padding(.bottom, floatingPlaybackDockScrollClearance)
+              .padding(.bottom, pageFootMargin)
               .background(NativeScrollIndicators())
           }
         }
@@ -1235,7 +1236,7 @@ struct AlbumDetailView: View {
                 }
               }
               .padding(.bottom, 22)
-              .padding(.bottom, floatingPlaybackDockScrollClearance)
+              .padding(.bottom, pageFootMargin)
             }
             .background(NativeScrollIndicators())
           }
@@ -1564,7 +1565,7 @@ struct PlaylistDetailView: View {
                 }
               }
               .padding(.bottom, 22)
-              .padding(.bottom, floatingPlaybackDockScrollClearance)
+              .padding(.bottom, pageFootMargin)
             }
             .background(NativeScrollIndicators())
           }

@@ -29,8 +29,22 @@ is listed here, with its reason also beside the code.
 | Event monitor for a click below a list's rows | SwiftUI gives a list no such click, and it clears the selection as in the Finder |
 | Tracking the list row under the pointer | a list hands a double-click its whole selection, not the row it hit |
 | Passing Space from a list to the Playback menu | a list keeps the key for finding a row by typing |
-| Seek bar and volume panel | they share one floating row of playback controls |
+| Playback capsule | the system has no transport bar; its buttons and volume slider are the system's |
+| Seek line | a `Slider` moves in steps with each time update and draws no line this thin, and a continuous fill in SwiftUI redraws every frame |
 | Backdrop drawn with Core Animation | the system has no background made from a cover, and SwiftUI would blur it again on every step of a resize |
 | Event monitor for the mouse's side buttons and the trackpad swipe | SwiftUI has no Back or Forward gesture |
 | Event monitor for input before Now Playing opens by itself | macOS does not report idle time inside a window |
 | Window occlusion observer | SwiftUI does not report a fully covered window |
+
+## BP-UI-4 Playback controls
+
+- The controls stand at the page's foot while the queue has songs, also after its last song has
+  ended.
+- The seek line follows the song while it sounds and waits while the stream stalls. A click or drag
+  seeks on release. A drag that outlasts its song does nothing.
+- The cover and the song's name open Now Playing.
+- The speaker shows the volume in the song's place. It closes with Esc, the speaker, or three
+  seconds after its last use with the pointer elsewhere. With VoiceOver on it stays open. Moving
+  the volume unmutes.
+- A song that can't be played is named above the controls until it is tried again. Another failure
+  shows its message for a few seconds. Neither moves the page.
