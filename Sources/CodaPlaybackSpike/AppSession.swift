@@ -751,8 +751,11 @@ final class AppSession: ObservableObject {
       (Array(albumPages.all.lazy.map(\.songs)) + playlistPages.all.lazy.map(\.songs)).lazy.joined()
         .filter { wanted.contains($0.id) }.map { ($0.id, $0) },
       uniquingKeysWith: { first, _ in first })
-    return try await inOrder(ids) { id in
+    let songs = try await inOrder(ids) { id in
       if let song = known[id] { song } else { try await client.song(id: id) }
+    }
+    return songs.map { song in
+      song.albumId.flatMap(openedAlbum(id:)).map(song.applyingAlbum) ?? song
     }
   }
 }

@@ -67,6 +67,27 @@ struct QueuePlaylistSaveTests {
     #expect(writes.withLock { $0 } == ["update"])
   }
 
+  @Test("REQ-QUEUE-1: a replacement that failed is tried again without a second question")
+  func tryAgainKeepsTheAnswer() async {
+    let updates = Mutex(0)
+    let playlist = #""id":"p","name":"omega","songCount":4"#
+    let session = await StubServer.connectedSession([
+      "getPlaylists": .reply { _ in #""playlists":{"playlist":[{\#(playlist)}]}"# },
+      "getPlaylist": .refused,
+      "updatePlaylist": .reply { _ in updates.withLock { $0 += 1 }; return #""x":0"# },
+    ])
+    let saver = QueuePlaylistSaveCoordinator(session: session)
+    saver.present(queue: [entry("1", album: "Omega")])
+    saver.save(replacing: "p")
+    await waitUntil { saver.failureMessage != nil }
+    saver.dismissFailure()
+    saver.tryAgain()
+    await waitUntil { saver.phase != .saving }
+    #expect(saver.failureMessage != nil)
+    #expect(saver.playlistToReplace == nil)
+    #expect(updates.withLock { $0 } == 0)
+  }
+
   @Test("REQ-QUEUE-1: the sheet closes with its session, and the next one starts afresh")
   func sessionEnds() async {
     let session = await StubServer.connectedSession(["getPlaylists": .refused])

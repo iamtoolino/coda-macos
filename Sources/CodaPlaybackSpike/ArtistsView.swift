@@ -22,7 +22,8 @@ struct ArtistsView: View {
   @State private var errorMessage: String?
   @State private var reloads = 0
   @State private var typed = (text: "", at: Date.distantPast)
-  @State private var jump: Jump?
+  /// The line typed for, until the page is there.
+  @State private var jump: String?
   @FocusState private var gridHasFocus: Bool
   @State private var hasTakenKeyboard = false
 
@@ -65,23 +66,21 @@ struct ArtistsView: View {
             }
             .insteadOfList()
           } else {
-            grid(shown, width: width)
-              .onKeyPress(phases: .down) { type($0, in: shown, width: width) }
+            let columns = ListColumns.count(width: width, gap: Self.gap)
+            let lines = BrowserFacts.lines(shown, columns: columns)
+            grid(lines, columns: columns)
+              .onKeyPress(phases: .down) { type($0, in: shown, lines: lines) }
               .task(id: jump) {
                 // One jump for letters typed quickly.
                 try? await Task.sleep(for: .milliseconds(150))
-                if !Task.isCancelled, let jump { proxy.scrollTo(jump.lineID, anchor: .top) }
+                guard !Task.isCancelled, let jump else { return }
+                proxy.scrollTo(jump, anchor: .top)
+                self.jump = nil
               }
           }
         }
       }
     }
-  }
-
-  private struct Jump: Equatable {
-    let lineID: String
-    /// Counts the names typed, so the same one jumps again after a scroll.
-    let word: Int
   }
 
   private func recentlyPlayed(_ artists: [RemoteArtist], width: CGFloat) -> some View {
@@ -95,11 +94,10 @@ struct ArtistsView: View {
     }
   }
 
-  private func grid(_ sections: [BrowserSection<RemoteArtist>], width: CGFloat) -> some View {
-    let columns = ListColumns.count(width: width, gap: Self.gap)
+  private func grid(_ lines: [BrowserLine<RemoteArtist>], columns: Int) -> some View {
     // Lines of a stack, not a grid: a jump far down a lazy grid with sections ends on an empty page.
-    return LazyVStack(alignment: .leading, spacing: 4) {
-      ForEach(BrowserFacts.lines(sections, columns: columns)) { line in
+    LazyVStack(alignment: .leading, spacing: 4) {
+      ForEach(lines) { line in
         if let title = line.title {
           BrowserHeading(title: title)
         } else {
@@ -136,7 +134,9 @@ struct ArtistsView: View {
   }
 
   /// Letters typed within a second of each other make one name; a space counts inside one.
-  private func type(_ press: KeyPress, in sections: [BrowserSection<RemoteArtist>], width: CGFloat) -> KeyPress.Result {
+  private func type(
+    _ press: KeyPress, in sections: [BrowserSection<RemoteArtist>], lines: [BrowserLine<RemoteArtist>]
+  ) -> KeyPress.Result {
     let now = Date()
     let goesOn = !typed.text.isEmpty && now.timeIntervalSince(typed.at) < 1
     guard press.modifiers.isDisjoint(with: [.command, .control, .option]), !press.characters.isEmpty,
@@ -147,11 +147,7 @@ struct ArtistsView: View {
     else { return .ignored }
     typed = (goesOn ? typed.text + press.characters : press.characters, now)
     if let artist = BrowserFacts.typed(typed.text, in: sections) {
-      let word = (jump?.word ?? 0) + (goesOn ? 0 : 1)
-      let lines = BrowserFacts.lines(sections, columns: ListColumns.count(width: width, gap: Self.gap))
-      if let line = lines.first(where: { $0.items.contains { $0.id == artist.id } }) {
-        jump = Jump(lineID: line.id, word: word)
-      }
+      jump = lines.first { $0.items.contains { $0.id == artist.id } }?.id
     }
     return .handled
   }

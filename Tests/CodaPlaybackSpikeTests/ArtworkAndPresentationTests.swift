@@ -380,10 +380,31 @@ struct ArtworkAndPresentationTests {
   }
 
   @Test("a song read with its album goes into the queue with the album's cover")
-  func queueEntriesHaveTheAlbumsCover() {
-    let song = RemoteSong(id: "1", title: "Track", albumId: "album-id", coverArt: "embedded")
-    #expect(song.albumArtworkID == "album-id")
-    let album = RemoteAlbum(id: "album-id", name: "Album", coverArt: "al-album-id_1")
-    #expect(song.applyingAlbum(album).albumArtworkID == "al-album-id_1")
+  func queueEntriesHaveTheAlbumsCover() async throws {
+    let session = await StubServer.connectedSession([
+      "getAlbum": .reply { _ in
+        #""album":{"id":"a","name":"A","coverArt":"al-a_1","song":[{"id":"1","title":"1","albumId":"a","coverArt":"mf-1"}]}"#
+      }
+    ])
+    let songs = try await session.songs(of: [RemoteAlbum(id: "a", name: "A")])
+    #expect(try session.queueEntries(for: songs).first?.cover?.id == "al-a_1")
+    let alone = RemoteSong(id: "1", title: "1", albumId: "a", coverArt: "mf-1")
+    #expect(try session.queueEntries(for: [alone]).first?.cover?.id == "a")
+  }
+
+  @Test("REQ-UI-6: dropped albums, discs and songs land before the target in the order dropped, with the album's cover")
+  func droppedItems() async throws {
+    let session = await StubServer.connectedSession([
+      "getAlbum": .reply { _ in
+        #""album":{"id":"a","name":"A","coverArt":"al-a_1","song":[{"id":"1","title":"1","albumId":"a","discNumber":1},{"id":"2","title":"2","albumId":"a","discNumber":2}]}"#
+      },
+      "getSong": .reply { _ in #""song":{"id":"3","title":"3","albumId":"b"}"# },
+    ])
+    let player = PlayerController(backend: TestPlaybackBackend())
+    session.play(songs: [RemoteSong(id: "now", title: "Now"), RemoteSong(id: "last", title: "Last")], with: player)
+    await session.insert(
+      libraryItems: [.albumDisc("a", discNumber: 2), .song("3"), .album("a")], before: player.queue[1].id, into: player)
+    #expect(player.queue.map(\.sourceID) == ["now", "2", "3", "1", "2", "last"])
+    #expect(player.queue.map(\.cover?.id) == [nil, "al-a_1", "b", "al-a_1", "al-a_1", nil])
   }
 }

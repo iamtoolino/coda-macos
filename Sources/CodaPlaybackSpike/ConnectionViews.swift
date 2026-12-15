@@ -44,9 +44,11 @@ private struct CantConnectView: View {
 }
 
 private struct SignInView: View {
+  private static let emptyAddress = "https://"
+
   @EnvironmentObject private var session: AppSession
   @Environment(ThemeModel.self) private var theme
-  @State private var serverURL = "https://"
+  @State private var serverURL = Self.emptyAddress
   @State private var username = ""
   @State private var password = ""
   @State private var loadedSavedLogin = false
@@ -118,8 +120,10 @@ private struct SignInView: View {
       var login = session.configuration.map { StoredLogin(configuration: $0) }
       if login == nil { login = await session.savedLogin() }
       // What was typed meanwhile stays.
-      if let login, username.isEmpty, password.isEmpty { (serverURL, username, password) = (login.serverURL, login.username, login.password) }
+      if let login, serverURL == Self.emptyAddress, username.isEmpty, password.isEmpty { (serverURL, username, password) = (login.serverURL, login.username, login.password) }
       focusedField = firstEmptyField ?? .server
+      // A saved login refused at launch.
+      if case .failed(let message) = session.connectionState { fail(message) }
     }
   }
 

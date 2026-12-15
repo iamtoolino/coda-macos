@@ -17,6 +17,7 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
   private let session: AppSession
   private var request: SessionRequestContext?
   private var songIDs: [String] = []
+  private var agreedID: String?
   private var task: Task<Void, Never>?
 
   init(session: AppSession) {
@@ -48,12 +49,16 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
     isPresented = true
   }
 
+  /// Once agreed, a failed replacement isn't asked about again.
+  func tryAgain() { save(replacing: agreedID) }
+
   func dismissFailure() {
     if failureMessage != nil { phase = .ready }
   }
 
   /// `replacing`: the playlist the user has agreed to replace.
   func save(replacing replacedID: String? = nil) {
+    agreedID = replacedID
     guard let request, canSave, isCurrent(request) else { return }
     let requestedName = trimmedName
     let requestedSongIDs = songIDs
@@ -173,7 +178,7 @@ struct QueuePlaylistSaveSheet: View {
       presenting: saver.failureMessage
     ) { _ in
       Button("OK", role: .cancel) {}
-      Button("Try Again") { saver.save() }
+      Button("Try Again") { saver.tryAgain() }
     } message: {
       Text($0)
     }

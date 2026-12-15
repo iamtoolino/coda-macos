@@ -157,17 +157,13 @@ private final class LibMPVPlaybackBackend: PlaybackBackend {
   init?() {
     guard let engine = coda_mpv_create() else { return nil }
     self.engine = engine
+    // Unretained and never taken back: the engine lives until the app quits.
     coda_mpv_set_wakeup_callback(
       engine,
       Self.wakeupCallback,
       Unmanaged.passUnretained(self).toOpaque()
     )
     drainEvents()
-  }
-
-  isolated deinit {
-    coda_mpv_set_wakeup_callback(engine, nil, nil)
-    coda_mpv_destroy(engine)
   }
 
   func load(current: PlaybackBackendItem, next: PlaybackBackendItem?, position: Double, autoplay: Bool) {

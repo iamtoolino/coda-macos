@@ -35,7 +35,6 @@ typedef struct CodaMPVPlaylistState {
 typedef void (*CodaMPVWakeupCallback)(void *context);
 
 CodaMPV *coda_mpv_create(void);
-void coda_mpv_destroy(CodaMPV *engine);
 void coda_mpv_set_wakeup_callback(
   CodaMPV *engine,
   CodaMPVWakeupCallback callback,

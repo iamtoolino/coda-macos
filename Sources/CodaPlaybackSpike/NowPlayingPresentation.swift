@@ -342,12 +342,12 @@ final class NowPlayingActivityView: NSView {
   /// instead of publishing during it (which SwiftUI treats as undefined behaviour and can
   /// answer by dropping a later refresh). The main queue keeps reports in order.
   func reportContext() {
-    let window = observedWindow
     let hasEstablishedConnection = hasEstablishedConnection
     let playbackKey = playbackKey
     let isPlaying = isPlaying
     DispatchQueue.main.async { [weak self] in
       MainActor.assumeIsolated {
+        let window = self?.observedWindow
         self?.player?.setPlaybackWindowVisible(
           window.map { !$0.isMiniaturized && $0.occlusionState.contains(.visible) } ?? false)
         self?.presentation?.updateContext(

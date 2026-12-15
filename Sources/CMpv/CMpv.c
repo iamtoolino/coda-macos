@@ -110,14 +110,6 @@ CodaMPV *coda_mpv_create(void) {
   return engine;
 }
 
-void coda_mpv_destroy(CodaMPV *engine) {
-  if (!engine)
-    return;
-  mpv_set_wakeup_callback(engine->handle, NULL, NULL);
-  mpv_terminate_destroy(engine->handle);
-  free(engine);
-}
-
 void coda_mpv_set_wakeup_callback(
   CodaMPV *engine,
   CodaMPVWakeupCallback callback,

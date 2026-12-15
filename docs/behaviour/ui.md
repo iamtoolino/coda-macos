@@ -40,6 +40,7 @@ is listed here, with its reason also beside the code.
 | Pie for an unfinished album | the system's circular gauge is a ring, and too large for a row or a cover's corner |
 | Shelves that turn by pages | a sideways scroll view can stop in the middle of a cover, and it takes the trackpad swipe from Back and Forward |
 | Page measured for its covers | a system grid with flexible columns stretches its gaps or cuts a row, and pages of covers need to know how many fit |
+| Artists in lines of a stack | a jump far down the system's lazy grid with sections ends on an empty page |
 | Filter field in Artists | it is the system's search field in a thin bridge, because SwiftUI's own search field goes to the toolbar, where Coda's search is |
 | Genres that wrap | SwiftUI has no wrapping row; a small layout places the texts |
 | Backdrop drawn with Core Animation | the system has no background made from a cover, and SwiftUI would blur it again on every step of a resize |
@@ -56,7 +57,7 @@ is listed here, with its reason also beside the code.
 - The cover and the song's name open Now Playing.
 - The speaker shows the volume in the song's place. It closes with Esc, the speaker, or three
   seconds after its last use with the pointer elsewhere. With VoiceOver on it stays open. Moving
-  the volume unmutes.
+  the volume unmutes. A change of the volume redraws only what shows it.
 - A song that can't be played is named above the controls until it is tried again. Another failure
   shows its message for a few seconds. Neither moves the page.
 

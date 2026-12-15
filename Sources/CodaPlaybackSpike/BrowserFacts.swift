@@ -8,7 +8,6 @@ struct BrowserSection<Item: Identifiable & Equatable & Sendable>: Identifiable, 
   let items: [Item]
 }
 
-/// The headings of Artists and Albums. Letter rules follow Coda Android's `LibraryIndex.kt`.
 /// A heading, or as many items as stand side by side.
 struct BrowserLine<Item: Identifiable & Equatable & Sendable>: Identifiable where Item.ID == String {
   let id: String
@@ -16,6 +15,7 @@ struct BrowserLine<Item: Identifiable & Equatable & Sendable>: Identifiable wher
   var items: [Item] = []
 }
 
+/// The headings of Artists and Albums. Letter rules follow Coda Android's `LibraryIndex.kt`.
 enum BrowserFacts {
   static func lines<Item>(_ sections: [BrowserSection<Item>], columns: Int) -> [BrowserLine<Item>] {
     sections.flatMap { section in
