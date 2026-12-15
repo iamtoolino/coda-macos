@@ -3,8 +3,8 @@
 ## Decision
 
 Normal and release builds on the maintainer's Mac are signed with one long-lived, self-issued
-`Coda Local Development` identity. `scripts/package-release.sh` pins its fingerprint, refuses to
-package without it, rejects `CODA_SIGNING_IDENTITY` overrides and verifies that the app's designated
+`Coda Local Development` identity. `scripts/package-release.sh` pins it by the fingerprint in an
+untracked local file, refuses to package without it, rejects `CODA_SIGNING_IDENTITY` overrides and verifies that the app's designated
 requirement references that certificate. Releases are not Developer ID signed or notarized.
 
 ## Context

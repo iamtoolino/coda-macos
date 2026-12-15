@@ -10,7 +10,7 @@ preparation and packaging.
 - The version in `Support/Info.plist` set to the release version.
 - Xcode Command Line Tools, Swift, and the dependencies listed in [Developing Coda](development.md).
 - The long-lived `Coda Local Development` code-signing identity in the login keychain, matching
-  the fingerprint pinned in `scripts/package-release.sh` (see [ADR-0004](adr/0004-stable-local-signing-identity.md)).
+  the [release signing fingerprint](#release-signing-fingerprint) (see [ADR-0004](adr/0004-stable-local-signing-identity.md)).
 - An authenticated GitHub CLI session for the final publish step.
 
 The public build is not Developer ID signed or notarized. The local development identity keeps the
@@ -19,6 +19,18 @@ release when that exact identity is unavailable instead of silently falling back
 It also rejects `CODA_SIGNING_IDENTITY` overrides and verifies that the finished app's designated
 requirement references the expected certificate. Changing the public release identity is a
 separately reviewed migration because it changes Coda's Keychain and Local Network privacy identity.
+
+### Release signing fingerprint
+
+`scripts/package-release.sh` reads the identity's SHA-1 fingerprint from
+`Support/release-signing-fingerprint`, which Git ignores and which must never be committed. The file
+holds the 40 hexadecimal digits and nothing else. To create it on a new checkout, take the digits
+that this command prints before `Coda Local Development` and compare them with a published release
+(`codesign -d -r- Coda.app` prints the same digits as `certificate root`):
+
+```sh
+security find-identity -v -p codesigning
+```
 
 ## 1. Prepare the release commit
 

@@ -16,7 +16,8 @@ open .build/Coda.app
 swift test
 ```
 
-`scripts/build-app.sh` builds a debug app when no configuration is given.
+`scripts/build-app.sh` builds a debug app when no configuration is given. Debug builds go to
+`.build/debug/Coda.app` and release builds to `.build/Coda.app`, so neither replaces the other.
 
 ## Debug builds and login storage
 

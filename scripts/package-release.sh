@@ -6,9 +6,8 @@ root="${0:A:h:h}"
 plist="$root/Support/Info.plist"
 app="$root/.build/Coda.app"
 signing_identity_name="Coda Local Development"
-signing_identity_sha1="C0265B406C5DB49A5C626DDA5D1B12EADA89752C"
+signing_fingerprint_file="$root/Support/release-signing-fingerprint"
 bundle_identifier="io.github.iamtoolino.coda.macos"
-expected_designated_requirement="identifier \"$bundle_identifier\" and certificate root = H\"${(L)signing_identity_sha1}\""
 
 usage() {
   print -u2 "Usage: ${0:t} [X.Y.Z]"
@@ -38,6 +37,19 @@ if [[ -n "${CODA_SIGNING_IDENTITY:-}" ]]; then
   print -u2 "A signing-identity migration requires an explicit, separately reviewed script change."
   exit 1
 fi
+
+# The fingerprint is local configuration, never committed (docs/releasing.md).
+if [[ ! -f "$signing_fingerprint_file" ]]; then
+  print -u2 "Missing ${signing_fingerprint_file#$root/}: the release identity's SHA-1 fingerprint."
+  print -u2 "See 'Release signing fingerprint' in docs/releasing.md."
+  exit 1
+fi
+signing_identity_sha1="${(U)$(<"$signing_fingerprint_file")}"
+if [[ ! "$signing_identity_sha1" =~ '^[0-9A-F]{40}$' ]]; then
+  print -u2 "${signing_fingerprint_file#$root/} must hold one 40-digit SHA-1 fingerprint and nothing else."
+  exit 1
+fi
+expected_designated_requirement="identifier \"$bundle_identifier\" and certificate root = H\"${(L)signing_identity_sha1}\""
 
 tag="v$version"
 head="$(git -C "$root" rev-parse HEAD)"
@@ -72,7 +84,7 @@ signing_identity="$({
 
 if [[ -z "$signing_identity" ]]; then
   print -u2 "Required release signing identity was not found:"
-  print -u2 "  $signing_identity_sha1 $signing_identity_name"
+  print -u2 "  '$signing_identity_name' with the fingerprint in ${signing_fingerprint_file#$root/}"
   print -u2 "Refusing to package an ad-hoc-signed public release."
   exit 1
 fi

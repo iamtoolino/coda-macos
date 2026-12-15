@@ -1,4 +1,5 @@
 .build/
+Support/release-signing-fingerprint
 dist/
 .DS_Store
 .swiftpm/

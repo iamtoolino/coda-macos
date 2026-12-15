@@ -5,7 +5,12 @@ set -euo pipefail
 root="${0:A:h:h}"
 configuration="${1:-debug}"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
-app="$root/.build/Coda.app"
+# Debug builds have their own place, so one never replaces the release build in use.
+if [[ "$configuration" == debug ]]; then
+  app="$root/.build/debug/Coda.app"
+else
+  app="$root/.build/Coda.app"
+fi
 bundle_identifier="io.github.iamtoolino.coda.macos"
 signing_identity_name="${CODA_SIGNING_IDENTITY:-Coda Local Development}"
 entitlement_options=()
