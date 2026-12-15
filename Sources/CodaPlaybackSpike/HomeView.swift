@@ -7,6 +7,8 @@ struct HomeLists: Equatable {
   var bestNew: [RemoteAlbum]?
   var playlists: [RemotePlaylist]?
 
+  var isComplete: Bool { recent != nil && newest != nil && bestNew != nil && playlists != nil }
+
   var isEmpty: Bool {
     [recent, newest, bestNew].allSatisfy { $0?.isEmpty == true } && playlists?.isEmpty == true
   }
@@ -25,7 +27,9 @@ struct HomeView: View {
 
   @State private var lists: HomeLists?
   @State private var errorMessage: String?
-  @State private var recentReads = 0
+  @State private var hasRead = false
+  /// Each list's newest read and the newest that has answered: an older answer never replaces a newer one.
+  @State private var reads: [PartialKeyPath<HomeLists>: (began: Int, answered: Int)] = [:]
 
   var body: some View {
     // Coming back, Home is there at once and then asks the server again.
@@ -34,12 +38,11 @@ struct HomeView: View {
       if lists.isEmpty {
         ContentUnavailableView(
           "No Albums Yet", systemImage: "square.stack", description: Text("Add music to your server, then press ⌘R."))
+      } else if !hasRead, !lists.isComplete {
+        // All at once, so no list pushes another down.
+        LibraryLoadingView(label: "Loading Home…")
       } else if lists == HomeLists() {
-        if let errorMessage {
-          LibraryErrorView(title: "Couldn't Load Home", message: errorMessage) { Task { await load() } }
-        } else {
-          LibraryLoadingView(label: "Loading Home…")
-        }
+        LibraryErrorView(title: "Couldn't Load Home", message: errorMessage ?? "") { Task { await load() } }
       } else {
         page(lists)
       }
@@ -53,35 +56,26 @@ struct HomeView: View {
         Task { await albumResume.refresh() }
       }
     )
-    .task(id: resetToken) { await load() }
+    .task(id: PageRead(resetToken: resetToken, reloads: session.libraryChanges)) { await load() }
     .onChange(of: session.savedPlaylistCount) { Task { await loadPlaylists() } }
     // A new rating changes Best New.
     .onChange(of: session.isUpdatingAlbumRating) {
       if !session.isUpdatingAlbumRating { Task { await loadBestNew() } }
     }
-    .onChange(of: player.playbackOccurrenceID) { recentReads += 1 }
-    .task(id: recentReads) {
-      guard recentReads > 0 else { return }
-      // The server hears of the play first, and a run of skipped songs asks once.
-      try? await Task.sleep(for: .seconds(2))
-      guard !Task.isCancelled else { return }
-      await loadRecent()
-    }
+    .afterPlays { await loadRecent() }
   }
 
   private func page(_ lists: HomeLists) -> some View {
-    LibraryPage { width in
+    LibraryPage(spacing: 30) { width in
       let layout = HomeLayout(contentWidth: width)
-      VStack(alignment: .leading, spacing: 30) {
-        // The queue column and the playback controls show the playing album already.
-        let recent = (lists.recent ?? []).filter { $0.id != player.currentEntry?.albumID }
-        if let last = recent.first {
-          RecentlyPlayed(last: last, earlier: Array(recent.dropFirst()), layout: layout)
-        }
-        if let newest = lists.newest, !newest.isEmpty { NewInLibrary(albums: newest, layout: layout) }
-        if let bestNew = lists.bestNew, !bestNew.isEmpty { BestNew(albums: bestNew, layout: layout) }
-        if let playlists = lists.playlists, !playlists.isEmpty { Playlists(playlists: playlists, layout: layout) }
+      // The queue column and the playback controls show the playing album already.
+      let recent = (lists.recent ?? []).filter { $0.id != player.currentEntry?.albumID }
+      if let last = recent.first {
+        RecentlyPlayed(last: last, earlier: Array(recent.dropFirst()), layout: layout)
       }
+      if let newest = lists.newest, !newest.isEmpty { NewInLibrary(albums: newest, layout: layout) }
+      if let bestNew = lists.bestNew, !bestNew.isEmpty { BestNew(albums: bestNew, layout: layout) }
+      if let playlists = lists.playlists, !playlists.isEmpty { Playlists(playlists: playlists, layout: layout) }
     }
   }
 
@@ -95,6 +89,7 @@ struct HomeView: View {
     async let bestNew: Void = loadBestNew()
     async let playlists: Void = loadPlaylists()
     _ = await (recent, newest, bestNew, playlists)
+    if !Task.isCancelled { hasRead = true }
   }
 
   private func loadRecent() async {
@@ -117,9 +112,12 @@ struct HomeView: View {
     _ list: WritableKeyPath<HomeLists, [Item]?>, _ read: (NavidromeClient) async throws -> [Item]
   ) async {
     guard let request = session.sessionRequestContext() else { return }
+    let number = reads[list, default: (0, 0)].began + 1
+    reads[list, default: (0, 0)].began = number
     do {
       let items = try await read(request.client)
-      guard !Task.isCancelled, session.isCurrent(request) else { return }
+      guard !Task.isCancelled, session.isCurrent(request), number > reads[list, default: (0, 0)].answered else { return }
+      reads[list, default: (0, 0)].answered = number
       session.homeLists[keyPath: list] = items
       if lists != session.homeLists { lists = session.homeLists }
     } catch {
@@ -171,7 +169,7 @@ private struct RecentlyPlayed: View {
   }
 
   private func cover(_ album: RemoteAlbum, size: CGFloat) -> some View {
-    AlbumCoverButton(album: album, size: size, unfinished: albumResume.places[album.id]) { isInside in
+    AlbumCoverButton(album: album, size: size, resumes: true) { isInside in
       if isInside { hoveredID = album.id } else if hoveredID == album.id { hoveredID = nil }
     }
   }
@@ -198,11 +196,11 @@ private struct NewInLibrary: View {
 private struct BestNew: View {
   let albums: [RemoteAlbum]
   let layout: HomeLayout
-  @State private var hovered: RemoteAlbum?
+  @State private var hoveredID: String?
 
   var body: some View {
     PagedSection(
-      title: "Best New", readout: hovered.map(HomeFacts.bestNewReadout), count: albums.count,
+      title: "Best New", readout: albums.first { $0.id == hoveredID }.map(HomeFacts.bestNewReadout), count: albums.count,
       pageSize: layout.bestNewColumns * HomeLayout.bestNewRows
     ) { range in
       CoverRows(
@@ -212,7 +210,7 @@ private struct BestNew: View {
         rowGap: HomeLayout.bestNewRowGap
       ) { album in
         AlbumCoverButton(album: album, size: layout.bestNewCover, showsRating: false) { isInside in
-          if isInside { hovered = album } else if hovered?.id == album.id { hovered = nil }
+          if isInside { hoveredID = album.id } else if hoveredID == album.id { hoveredID = nil }
         }
       }
     }

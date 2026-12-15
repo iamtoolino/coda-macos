@@ -35,6 +35,8 @@ is listed here, with its reason also beside the code.
 | Rating stars | SwiftUI has no rating control, and AppKit's dims unset stars, which a grey accent makes hard to tell apart |
 | Pie for an unfinished album | the system's circular gauge is a ring, and too large for a row or a cover's corner |
 | Shelves that turn by pages | a sideways scroll view can stop in the middle of a cover, and it takes the trackpad swipe from Back and Forward |
+| Page measured for its covers | a system grid with flexible columns stretches its gaps or cuts a row, and pages of covers need to know how many fit |
+| Filter field in Artists | it is the system's search field in a thin bridge, because SwiftUI's own search field goes to the toolbar, where Coda's search is |
 | Genres that wrap | SwiftUI has no wrapping row; a small layout places the texts |
 | Backdrop drawn with Core Animation | the system has no background made from a cover, and SwiftUI would blur it again on every step of a resize |
 | Event monitor for the mouse's side buttons and the trackpad swipe | SwiftUI has no Back or Forward gesture |
@@ -116,5 +118,18 @@ is listed here, with its reason also beside the code.
   playing album, which the queue and the playback controls show already.
 - Covers without text are named in their section's heading line while the pointer is on them:
   Recently Played with the last play and an unfinished album's song, Best New with artist and year.
-- Shelves turn by whole pages. A shelf without content is left out.
+- A shelf without content is left out.
 - A list the server can't answer leaves the others as they are.
+
+## BP-UI-11 Artists and Albums
+
+- Artists starts with the artists of the albums played last, without compilations. All artists
+  follow by name under their letters. Articles such as "The" don't count, and names that don't start
+  with A to Z come last.
+- Letters typed in Artists go to the first name that starts with them. The filter finds them
+  anywhere in a name, without regard to accents.
+- Albums remembers its sort. The server orders the albums, and the headings name the month, year,
+  rating or letter of that order. Favourites has no headings.
+- Top Rated lists rated albums only.
+- Home, Artists and Albums read again after ⌘R, after a play that changes them, and when Coda comes
+  to the front after the server has scanned its music.

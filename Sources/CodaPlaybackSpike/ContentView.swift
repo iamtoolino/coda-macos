@@ -65,6 +65,10 @@ struct ContentView: View {
         .opacity(0)
         .accessibilityHidden(true)
     }
+    .task(id: session.activeSessionID) { await session.checkForLibraryChanges() }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      Task { await session.checkForLibraryChanges() }
+    }
     .toolbar(removing: .title)
     // The backdrop and the pages run under a toolbar that draws no background of its own. A hard scroll edge (a list's
     // default) would draw an opaque band there.
@@ -322,9 +326,9 @@ private struct RootContentView: View {
         case .search:
           SearchView(resetToken: navigation.rootToken)
         case .artists:
-          ArtistsView(kind: .alphabetical, resetToken: navigation.rootToken)
+          ArtistsView(resetToken: navigation.rootToken)
         case .albums:
-          AlbumsView(kind: .recentlyAdded, resetToken: navigation.rootToken)
+          AlbumsView(resetToken: navigation.rootToken)
         }
       }
     }
@@ -350,10 +354,6 @@ private struct RouteContentView: View {
   var body: some View {
     Group {
       switch route {
-      case .artistsCollection(let kind):
-        ArtistsView(kind: kind, resetToken: nil)
-      case .albumCollection(let kind):
-        AlbumsView(kind: kind, resetToken: nil)
       case .artist(let id):
         ArtistDetailView(artistID: id)
       case .album(let id):

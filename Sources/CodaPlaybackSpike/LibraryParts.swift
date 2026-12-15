@@ -3,15 +3,19 @@ import SwiftUI
 
 // What Home, Artists, Albums and Search are made of.
 
-/// A scrolling page laid out from its width. Measured: how many covers fit, and how large they are, follows from it.
+/// A scrolling page of sections laid out from its width. Measured: how many covers fit, and how large they are, follows from it.
 struct LibraryPage<Content: View>: View {
+  /// Between its sections, less in a narrow page.
+  let spacing: CGFloat
   @ViewBuilder let content: (CGFloat) -> Content
   @State private var scrollerStyle = NSScroller.preferredScrollerStyle
 
   var body: some View {
     GeometryReader { geometry in
       ScrollView {
-        content(contentWidth(geometry.size.width))
+        VStack(alignment: .leading, spacing: min(spacing, Self.isNarrow(geometry.size.width) ? 24 : spacing)) {
+          content(contentWidth(geometry.size.width))
+        }
           .padding(.horizontal, Self.margin(width: geometry.size.width))
           .padding(.bottom, pageFootMargin)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -22,13 +26,66 @@ struct LibraryPage<Content: View>: View {
     }
   }
 
-  static func margin(width: CGFloat) -> CGFloat { width < 640 ? 24 : 40 }
+  private static func isNarrow(_ width: CGFloat) -> Bool { width < 640 }
+  private static func margin(width: CGFloat) -> CGFloat { isNarrow(width) ? 24 : 40 }
 
   /// Without the margins and a scroll bar that takes room, which SwiftUI doesn't report. In steps of 8, so most of a
   /// resize lays nothing out again.
   private func contentWidth(_ width: CGFloat) -> CGFloat {
     let bar = scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
     return max((width - 2 * Self.margin(width: width) - bar) / 8, 25).rounded(.down) * 8
+  }
+}
+
+/// What a page reads for: another value reads again.
+struct PageRead: Equatable {
+  let resetToken: UUID?
+  let reloads: Int
+  var kind: AlbumCollectionKind?
+}
+
+extension View {
+  /// A message where a page's list would be.
+  func insteadOfList() -> some View { frame(maxWidth: .infinity, minHeight: 360) }
+
+  /// Runs `read` once the server has heard of a new play. A run of skipped songs asks once.
+  func afterPlays(_ read: @escaping () async -> Void) -> some View { modifier(AfterPlays(read: read)) }
+}
+
+private struct AfterPlays: ViewModifier {
+  @EnvironmentObject private var player: PlayerController
+  let read: () async -> Void
+  @State private var plays = 0
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: player.playbackOccurrenceID) { plays += 1 }
+      .task(id: plays) {
+        guard plays > 0 else { return }
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled else { return }
+        await read()
+        // The task runs again when its page comes back.
+        plays = 0
+      }
+  }
+}
+
+/// A letter, month, year or rating over its run of a grid.
+struct BrowserHeading: View {
+  @Environment(ThemeModel.self) private var theme
+  let title: String
+  var spoken: String?
+
+  var body: some View {
+    CapsHeading(title)
+      .foregroundStyle(theme.page.text)
+      .fadesWithTheme(theme.page)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.top, 14)
+      .padding(.bottom, 4)
+      .accessibilityLabel(spoken ?? title)
+      .accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -67,6 +124,7 @@ struct PagedSection<Content: View>: View {
   @State private var page = 0
   @State private var isForward = true
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.colorSchemeContrast) private var contrast
 
   var body: some View {
     let pages = max(1, (count + pageSize - 1) / pageSize)
@@ -100,22 +158,22 @@ struct PagedSection<Content: View>: View {
     }
   }
 
+  /// Only the new page moves: the old one would leave as it was last drawn, in the direction of the turn before.
   private var slide: AnyTransition {
-    .asymmetric(
-      insertion: .move(edge: isForward ? .trailing : .leading).combined(with: .opacity),
-      removal: .move(edge: isForward ? .leading : .trailing).combined(with: .opacity))
+    .asymmetric(insertion: .move(edge: isForward ? .trailing : .leading).combined(with: .opacity), removal: .opacity)
   }
 
   private func turnButton(_ symbol: String, _ label: String, to target: Int, isEnabled: Bool) -> some View {
-    Button {
+    let isStrong = contrast == .increased
+    return Button {
       isForward = target > page
       withAnimation(.easeOut(duration: 0.26)) { page = target }
     } label: {
       Image(systemName: symbol)
         .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(.white.opacity(isEnabled ? 0.65 : 0.2))
+        .foregroundStyle(.white.opacity(isEnabled ? (isStrong ? 1 : 0.65) : (isStrong ? 0.4 : 0.2)))
         .frame(width: 26, height: 26)
-        .background(.white.opacity(isEnabled ? 0.07 : 0), in: .circle)
+        .background(.white.opacity(isEnabled ? (isStrong ? 0.2 : 0.07) : 0), in: .circle)
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
@@ -157,20 +215,22 @@ struct CoverRows<Item: Identifiable, Cover: View>: View {
 struct AlbumCoverButton: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var albumResume: AlbumResumeCoordinator
   @Environment(LibraryNavigation.self) private var navigation
   let album: RemoteAlbum
   let size: CGFloat
   var showsRating = true
-  /// Where the user left the album: shown as a pie, and ▶ goes on from there.
-  var unfinished: AlbumResumeCoordinator.Place?
+  /// A pie where the user left the album, and ▶ goes on from there.
+  var resumes = false
   /// Told when the pointer comes and goes.
   var hover: (Bool) -> Void = { _ in }
   @State private var isHovered = false
 
   var body: some View {
     let isCurrent = player.currentEntry?.albumID == album.id
-    let unfinished = isCurrent ? nil : unfinished
-    let chip: CoverChip? = isCurrent ? .playing(player.isPlaying) : unfinished.map { .unfinished($0.point.progress) }
+    let unfinished = resumes && !isCurrent ? albumResume.item(ofAlbum: album.id) : nil
+    let place = resumes ? albumResume.places[album.id] : nil
+    let chip: CoverChip? = isCurrent ? .playing(player.isPlaying) : place.map { .unfinished($0.point.progress) }
     let rating = session.rating(for: album)
     Button(action: open) {
       ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: size > 96 ? .standard : .small))
@@ -179,16 +239,16 @@ struct AlbumCoverButton: View {
     }
     .buttonStyle(.plain)
     .focusEffectDisabled(false)
-    .accessibilityLabel(album.name)
+    .accessibilityLabel([album.name, album.artistName].compactMap(\.nonEmpty).joined(separator: ", "))
     .accessibilityValue(
       [chip?.accessibilityValue, rating.map { "Rated \($0)" }].compactMap { $0 }.joined(separator: ", "))
-    .accessibilityAction(named: "Play") { play(unfinished) }
+    .accessibilityAction(named: "Play") { session.play(album, unfinished: unfinished, in: player) }
     .overlay(alignment: .bottomLeading) {
       if isHovered {
         CoverPlayButton(coverSize: size, help: "\(unfinished == nil ? "Play" : "Resume") \(album.name)") {
-          play(unfinished)
+          session.play(album, unfinished: unfinished, in: player)
         }
-          .accessibilityHidden(true)
+        .accessibilityHidden(true)
       }
     }
     .onHover {
@@ -204,13 +264,6 @@ struct AlbumCoverButton: View {
     navigation.open(.album(album.id))
   }
 
-  private func play(_ unfinished: AlbumResumeCoordinator.Place?) {
-    if let unfinished {
-      session.resume(unfinished.item, with: player)
-    } else {
-      session.perform(.play, albums: [album], in: player)
-    }
-  }
 }
 
 /// An album's cover with its name and a second line, which open it too.

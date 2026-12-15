@@ -47,8 +47,6 @@ enum LibrarySection: Identifiable, Sendable {
 
 /// A page pushed over a root.
 enum LibraryRoute: Hashable, Sendable {
-  case artistsCollection(ArtistCollectionKind)
-  case albumCollection(AlbumCollectionKind)
   case artist(String)
   case album(String)
   case playlist(String)

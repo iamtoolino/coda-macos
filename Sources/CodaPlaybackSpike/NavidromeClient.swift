@@ -307,35 +307,41 @@ struct NavidromeClient: Sendable {
 
   /// The albums rated 4 or 5, newest release first. The server sorts by rating, so they are the first ones.
   func bestNewAlbums(limit: Int = 32) async throws -> [RemoteAlbum] {
-    var rated: [RemoteAlbum] = []
-    let pageSize = 500
-    while true {
-      let page = try await albums(.topRated, size: pageSize, offset: rated.count)
-      let best = page.prefix { ($0.userRating ?? 0) >= 4 }
-      rated += best
-      if best.count < pageSize { break }
-    }
+    let rated = try await allAlbums(.topRated, while: { ($0.userRating ?? 0) >= 4 })
     return Array(rated.byReleaseDate(newestFirst: true).prefix(limit))
   }
 
-  func allAlbums(_ kind: AlbumCollectionKind) async throws -> [RemoteAlbum] {
+  /// The whole list, or up to the first album that doesn't belong. `firstPage` hears of the first albums, with the
+  /// server's count, while the rest is being read.
+  func allAlbums(
+    _ kind: AlbumCollectionKind, while belongs: ((RemoteAlbum) -> Bool)? = nil,
+    firstPage: @MainActor ([RemoteAlbum], Int?) async -> Void = { _, _ in }
+  ) async throws -> [RemoteAlbum] {
+    let belongs = belongs ?? { kind != .topRated || ($0.userRating ?? 0) > 0 }
     var result: [RemoteAlbum] = []
+    // An album can move to a later page while the list is read.
+    var seen: Set<String> = []
     var offset = 0
     while true {
-      let page = try await albums(kind, size: 500, offset: offset)
-      result.append(contentsOf: page)
-      if page.count < 500 { break }
-      offset += page.count
+      let size = offset == 0 ? 120 : 500
+      let page = try await albumPage(kind, size: size, offset: offset)
+      let included = page.albums.prefix(while: belongs)
+      result += included.filter { seen.insert($0.id).inserted }
+      let isLast = included.count < size
+      if offset == 0, !isLast { await firstPage(result, page.totalCount) }
+      if isLast { return result }
+      offset += size
     }
-
-    return result
   }
 
   func artists() async throws -> [RemoteArtist] {
     let response = try await checkedResponse(endpoint: "getArtists")
-    return (response.artists?.index ?? [])
-      .flatMap { $0.artist ?? [] }
-      .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    return (response.artists?.index ?? []).flatMap { $0.artist ?? [] }
+  }
+
+  /// When the server last looked for new music.
+  func lastScan() async throws -> String? {
+    try await checkedResponse(endpoint: "getScanStatus").scanStatus?.lastScan
   }
 
   func artist(id: String) async throws -> ArtistPage {
@@ -674,6 +680,11 @@ private struct SubsonicResponse: Decodable {
   var playQueue: RemotePlayQueue?
   var bookmarks: BookmarkListResponse?
   var searchResult3: SongSearchResult?
+  var scanStatus: ScanStatus?
+}
+
+private struct ScanStatus: Decodable {
+  var lastScan: String?
 }
 
 private struct SubsonicAPIError: Decodable {

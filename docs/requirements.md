@@ -37,11 +37,13 @@ linked from each area.
 - **REQ-LIB-3** Compilations show each track's artist, and playlists and plain songs always do.
   Various Artists opens as a compilation collection.
 - **REQ-LIB-4** Users can rate albums and see their ratings while browsing and in Now Playing.
-- **REQ-LIB-5** While Albums or Artists scrolls, the toolbar names the visible range, such as
-  "Added in September" or "A – C".
+- **REQ-LIB-5** Artists and Albums show letters, months, years or ratings as headings.
 - **REQ-LIB-6** Home's Recently Played marks unfinished albums and resumes them
   ([album resume](behaviour/album-resume.md)).
+- **REQ-LIB-7** Pages come back as they were left and refresh in the background without flashing.
 - **REQ-LIB-9** Home shows Best New: albums rated 4 or 5, newest release first.
+- **REQ-LIB-10** Albums can be marked as favourites and found in Albums. Songs and artists have no
+  favourites.
 
 ## Queue (QUEUE)
 

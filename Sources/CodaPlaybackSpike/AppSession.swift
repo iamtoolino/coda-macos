@@ -46,7 +46,7 @@ final class AppSession: ObservableObject {
   @Published private var albumFavouriteOverrides: [String: Bool] = [:]
   private var favouriteUpdates: Set<String> = []
   /// Counts the starts and ends of rating and favourite updates: a page read across one may hold the old value.
-  private var albumChanges = 0
+  @Published private(set) var albumChanges = 0
   @Published private(set) var albumUpdateFailure: AlbumUpdateFailure?
   @Published private(set) var isSigningOut = false
   /// Counts playlists saved from the queue, so Home reads its Playlists again after each (REQ-QUEUE-1).
@@ -60,6 +60,11 @@ final class AppSession: ObservableObject {
   private let artistPages = SessionPages<ArtistPage>()
   /// As Home last read them.
   var homeLists = HomeLists()
+  var artistLists = ArtistLists()
+  var albumList: AlbumList?
+  private var lastScan: String?
+  /// Counts the scans that may have changed the library, for the pages to read again.
+  @Published private(set) var libraryChanges = 0
   private let playlistPages = SessionPages<RemotePlaylist>()
   private let appearances = SessionPages<[RemoteAlbum]>()
   /// Albums as a list showed them when they were opened, for a page's first frame.
@@ -537,7 +542,7 @@ final class AppSession: ObservableObject {
   }
 
   /// Another app may have changed a rating or favourite since it was changed here.
-  private func takeMarks(of albums: [RemoteAlbum], since changes: Int) {
+  func takeMarks(of albums: [RemoteAlbum], since changes: Int) {
     guard changes == albumChanges, !isUpdatingAlbumRating, favouriteUpdates.isEmpty else { return }
     for album in albums {
       let rating = album.userRating ?? 0, isFavourite = album.starred?.nonEmpty != nil
@@ -554,8 +559,9 @@ final class AppSession: ObservableObject {
     let number = pages.nextRead()
     do {
       let page = try await read(request.client)
-      guard !Task.isCancelled, isCurrent(request), pages.remember(page, id: id, read: number) else { return nil }
-      return page
+      guard !Task.isCancelled, isCurrent(request) else { return nil }
+      // A read that began later may have answered already.
+      return pages.remember(page, id: id, read: number) ? page : pages[id] ?? page
     } catch {
       guard !Task.isCancelled, isCurrent(request) else { return nil }
       throw error
@@ -586,6 +592,17 @@ final class AppSession: ObservableObject {
     appearances.forgetAll()
     openedAlbums.removeAll()
     homeLists = HomeLists()
+    artistLists = ArtistLists()
+    albumList = nil
+    lastScan = nil
+  }
+
+  /// Asks whether the server has scanned its music since the last time.
+  func checkForLibraryChanges() async {
+    guard let request = sessionRequestContext(), let scan = try? await request.client.lastScan(), isCurrent(request)
+    else { return }
+    if let lastScan, lastScan != scan { libraryChanges += 1 }
+    lastScan = scan
   }
 
   func refreshArtwork(id: String?) async {

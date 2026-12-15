@@ -22,15 +22,14 @@ struct CoverPicture: View {
   let image: NSImage?
   var isMissing = false
   var missingSymbol = "music.note"
-  /// For artists' pictures, which are rounder.
-  var cornerRadius: CGFloat?
+  /// Artists outside their own page.
+  var isCircle = false
 
   var body: some View {
     // Measured: the corners and the symbol depend on the size, which only the caller's frame knows.
     GeometryReader { geometry in
       let size = geometry.size.width
-      let shape = cornerRadius.map { RoundedRectangle(cornerRadius: $0, style: .continuous) }
-        ?? CodaCover.shape(for: size)
+      let shape = isCircle ? RoundedRectangle(cornerRadius: size / 2, style: .circular) : CodaCover.shape(for: size)
       ZStack {
         if let image {
           Image(nsImage: image)
@@ -59,7 +58,7 @@ struct ArtworkImage: View {
   /// The same cover in another size, shown while `url` loads if it is in memory.
   var interimURL: URL?
   var missingSymbol = "music.note"
-  var cornerRadius: CGFloat?
+  var isCircle = false
   @ObservedObject private var cache = ArtworkImageCache.shared
   @State private var shown: Shown?
   @State private var missing: Request?
@@ -81,7 +80,7 @@ struct ArtworkImage: View {
       image: isMissing ? nil : url.flatMap(cache.cachedImage(for:)) ?? shown?.image ?? interimURL.flatMap(cache.cachedImage(for:)),
       isMissing: isMissing,
       missingSymbol: missingSymbol,
-      cornerRadius: cornerRadius
+      isCircle: isCircle
     )
     .task(id: request) {
       guard let url else {

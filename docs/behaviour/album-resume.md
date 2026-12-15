@@ -25,9 +25,7 @@ primitives.
 - Existing markers remain readable. Their stored format cannot identify how they were originally
   created, so do not remove old cards merely because some may have come from isolated songs.
 - Manual skips, seeking, pausing, quitting, and queue restoration do not advance album progress.
-- Home's Recently Played and artist pages mark unfinished albums with a pie on the cover, and ▶ on
-  such a cover resumes ([BP-UI-7](ui.md)). A click opens the album and changes neither playback nor
-  the queue.
+- Where unfinished albums are marked and resumed from their covers: [BP-UI-7](ui.md).
 - At most the 20 newest bookmarks count.
 - Album detail offers no resume and marks no saved song while that album is the current playback
   entry, including while paused. Merely queued albums keep both. This only changes presentation;
@@ -109,8 +107,9 @@ client and are replaced by the next authoritative refresh.
 - The server's `changed` timestamp—not device time or writer metadata—orders authoritative results.
   Follow the protocol's exact raw-string fallback/comparison rules. macOS inserts successful local
   updates at the front provisionally; only a fresh server snapshot drives housekeeping.
-- The bookmark entry already carries album presentation metadata. Validate the album and
-  `resumeSongId` when the album is resumed.
+- Do not perform one `getAlbum` request per unfinished album just to show it. The bookmark entry
+  already carries album presentation metadata. Validate the album and `resumeSongId` when the album
+  is resumed.
 
 ## BP-AR-5 macOS reference behavior
 

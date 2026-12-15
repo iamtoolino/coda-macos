@@ -9,22 +9,6 @@ import Testing
 @Suite("Library interactions")
 @MainActor
 struct LibraryInteractionTests {
-  @Test("recent artists tolerate artists that share a name")
-  func recentArtistsTolerateArtistsThatShareAName() {
-    let first = RemoteArtist(id: "artist-1", name: "Shared Name")
-    let second = RemoteArtist(id: "artist-2", name: "shared name")
-    let other = RemoteArtist(id: "artist-3", name: "Other")
-    let albums = [
-      RemoteAlbum(id: "album-1", name: "Unlinked", artist: "SHARED NAME"),
-      RemoteAlbum(id: "album-2", name: "Linked", artist: "Shared Name", artistId: "artist-2"),
-      RemoteAlbum(id: "album-3", name: "Other", artist: "Other"),
-    ]
-
-    let result = recentArtists(newestAlbums: albums, artists: [first, second, other])
-
-    #expect(result.map(\.id) == ["artist-1", "artist-2", "artist-3"])
-  }
-
   @Test("readers of one page share its request, and one forgotten while loading is not remembered")
   func sharedPageRequests() async {
     let pages = SessionPages<Int>()
@@ -85,19 +69,6 @@ struct LibraryInteractionTests {
     #expect(!session.isUpdatingAlbumRating)
     #expect(session.beginAlbumRatingUpdate())
     session.finishAlbumRatingUpdate()
-  }
-
-  @Test("album collection sort options")
-  func albumCollectionSortOptions() {
-    #expect(AlbumCollectionKind.allCases == [
-      .recentlyAdded,
-      .recentReleases,
-      .topRated,
-      .mostPlayed,
-      .recentlyPlayed,
-      .alphabetical,
-    ])
-    #expect(AlbumCollectionKind.mostPlayed.apiValue == "frequent")
   }
 
   @Test("REQ-PLAT-2: Space types into an edited text and is left alone elsewhere")

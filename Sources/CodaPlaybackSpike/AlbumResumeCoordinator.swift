@@ -225,6 +225,8 @@ final class AlbumResumeCoordinator: ObservableObject {
   @Published private(set) var places: [String: Place] = [:]
   private var placesTask: Task<Void, Never>?
 
+  func item(ofAlbum albumID: String) -> AlbumResumeItem? { items.first { $0.album.id == albumID } }
+
   private let session: AppSession
   private let player: PlayerController
   private var cancellables: Set<AnyCancellable> = []
@@ -384,7 +386,13 @@ final class AlbumResumeCoordinator: ObservableObject {
   ) async {
     guard session.isCurrent(request), publicationGeneration == generation else { return }
     let buckets = albumResumeBuckets(from: bookmarks)
-    items = buckets.prefix(albumResumeRetentionLimit).map(\.item)
+    let newest = buckets.prefix(albumResumeRetentionLimit).map(\.item)
+    if items != newest {
+      items = newest
+    } else if places.count < items.count {
+      // An album that couldn't be read before may answer now.
+      readPlaces()
+    }
 
     for bucket in buckets.dropFirst(albumResumeRetentionLimit) {
       for bookmark in bucket.bookmarks {
@@ -402,17 +410,14 @@ final class AlbumResumeCoordinator: ObservableObject {
     resumeSongID: String
   ) {
     _ = beginPublication()
-    items.removeAll { $0.album.id == album.id || $0.anchorSongID == anchorSongID }
-    items.insert(
-      AlbumResumeItem(
-        album: album,
-        anchorSongID: anchorSongID,
-        resumeSongID: resumeSongID,
-        changed: Date().ISO8601Format()
-      ),
-      at: 0
+    let item = AlbumResumeItem(
+      album: album,
+      anchorSongID: anchorSongID,
+      resumeSongID: resumeSongID,
+      changed: Date().ISO8601Format()
     )
-    items = Array(items.prefix(albumResumeRetentionLimit))
+    let others = items.filter { $0.album.id != album.id && $0.anchorSongID != anchorSongID }
+    items = Array(([item] + others).prefix(albumResumeRetentionLimit))
   }
 
   private func publishLocalDeletion(albumID: String, anchorSongID: String) {

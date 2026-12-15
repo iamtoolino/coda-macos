@@ -122,7 +122,7 @@ enum ArtistFacts {
       ("Songs", songs > 0 ? songs.formatted() : nil),
       (
         "Last Played",
-        albums.compactMap { LibraryRangeLabel.parseDate($0.played) }.max()
+        albums.compactMap { ServerDate.parse($0.played) }.max()
           .map { AlbumFacts.lastPlayed($0, now: now, calendar: calendar) }
       ),
       ("Rating", ratings.isEmpty ? nil : "★ " + mean.formatted(.number.precision(.fractionLength(1)).locale(AlbumFacts.english))),
@@ -149,7 +149,7 @@ enum PlaylistFacts {
 
   /// "Made by Anna · updated a week ago".
   static func madeBy(_ playlist: RemotePlaylist, now: Date = .now, calendar: Calendar = .current) -> String? {
-    let updated = LibraryRangeLabel.parseDate(playlist.changed)
+    let updated = ServerDate.parse(playlist.changed)
       .map { "updated " + AlbumFacts.relative($0, now: now, calendar: calendar) }
     let owner = playlist.owner?.nonEmpty.map { "Made by \($0)" }
     return [owner, owner == nil ? updated.map(AlbumFacts.sentenceCased) : updated]

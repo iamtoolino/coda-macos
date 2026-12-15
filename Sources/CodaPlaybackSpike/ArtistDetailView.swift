@@ -207,7 +207,7 @@ private struct ArtistAlbumRow: View {
 
   var body: some View {
     let isCurrent = player.currentEntry?.albumID == album.id
-    let chip: CoverChip? = isCurrent ? .playing(player.isPlaying) : unfinished.map { .unfinished($0.point.progress) }
+    let chip: CoverChip? = isCurrent ? .playing(player.isPlaying) : albumResume.places[album.id].map { .unfinished($0.point.progress) }
     Button(action: open) {
       HStack(spacing: Self.spacing) {
         Text(album.releaseYear.map(String.init) ?? "–")
@@ -254,8 +254,8 @@ private struct ArtistAlbumRow: View {
     .contextMenu { AlbumContextMenu(album: album, pageArtistID: pageArtistID) }
   }
 
-  private var unfinished: AlbumResumeCoordinator.Place? {
-    player.currentEntry?.albumID == album.id ? nil : albumResume.places[album.id]
+  private var unfinished: AlbumResumeItem? {
+    player.currentEntry?.albumID == album.id ? nil : albumResume.item(ofAlbum: album.id)
   }
 
   private func detail(spoken: Bool) -> String {
@@ -271,11 +271,5 @@ private struct ArtistAlbumRow: View {
     navigation.open(.album(album.id))
   }
 
-  private func play() {
-    if let unfinished {
-      session.resume(unfinished.item, with: player)
-    } else {
-      session.perform(.play, albums: [album], in: player)
-    }
-  }
+  private func play() { session.play(album, unfinished: unfinished, in: player) }
 }

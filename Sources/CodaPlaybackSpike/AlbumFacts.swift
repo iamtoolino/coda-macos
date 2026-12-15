@@ -56,10 +56,14 @@ enum AlbumFacts {
     ].compactMap { $0?.nonEmpty }.joined(separator: " · ")
   }
 
+  static func artistAndYear(_ album: RemoteAlbum) -> String {
+    [album.artistName.nonEmpty, album.releaseYear.map(String.init)].compactMap { $0 }.joined(separator: " · ")
+  }
+
   static func facts(_ page: AlbumPage, now: Date = .now, calendar: Calendar = .current) -> [Fact] {
     let album = page.album
-    let played = LibraryRangeLabel.parseDate(album.played).map { lastPlayed($0, now: now, calendar: calendar) }
-    let added = LibraryRangeLabel.parseDate(album.created).map { monthAndYear($0, style: "MMM yyyy", calendar: calendar) }
+    let played = ServerDate.parse(album.played).map { lastPlayed($0, now: now, calendar: calendar) }
+    let added = ServerDate.parse(album.created).map { monthAndYear($0, style: "MMM yyyy", calendar: calendar) }
     let labels = (album.recordLabels ?? []).compactMap { $0.name?.nonEmpty }.joined(separator: ", ")
     return [("Last Played", played), ("Added", added), ("Label", labels.nonEmpty), ("Format", format(page.songs))]
       .compactMap { label, value in value.map { Fact(label: label, value: $0) } }
@@ -133,7 +137,7 @@ struct AlbumResumePoint: Equatable, Sendable {
     guard let index = page.songs.firstIndex(where: { $0.id == item.resumeSongID }) else { return nil }
     self.index = index
     songID = item.resumeSongID
-    changed = LibraryRangeLabel.parseDate(item.changed)
+    changed = ServerDate.parse(item.changed)
     progress = Double(index) / Double(page.songs.count)
   }
 }

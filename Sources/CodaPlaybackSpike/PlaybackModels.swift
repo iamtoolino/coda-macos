@@ -365,7 +365,7 @@ struct RemotePlayQueue: Decodable, Hashable, Sendable {
     changedBy?.nonEmpty.map { "Continue from \($0)" } ?? "Continue from Another Device"
   }
 
-  var savedAt: Date? { LibraryRangeLabel.parseDate(changed) }
+  var savedAt: Date? { ServerDate.parse(changed) }
 
   var handoffIdentity: String {
     ([changed ?? "", changedBy ?? "", current ?? "", String(position ?? 0)] + songs.map(\.id))
@@ -456,59 +456,34 @@ struct LibrarySearchResults: Hashable, Sendable {
   }
 }
 
+/// How Albums is sorted, each order the server's own.
 enum AlbumCollectionKind: String, CaseIterable, Hashable, Sendable {
   case recentlyAdded
+  case recentlyPlayed
   case recentReleases
   case topRated
-  case mostPlayed
-  case recentlyPlayed
+  case favourites
   case alphabetical
 
   var title: String {
     switch self {
     case .recentlyAdded: "Recently Added"
+    case .recentlyPlayed: "Recently Played"
     case .recentReleases: "Recent Releases"
     case .topRated: "Top Rated"
-    case .mostPlayed: "Most Played"
-    case .recentlyPlayed: "Recently Played"
-    case .alphabetical: "Albums"
-    }
-  }
-
-  var sortTitle: String {
-    switch self {
+    case .favourites: "Favourites"
     case .alphabetical: "Title"
-    default: title
     }
   }
 
   var apiValue: String {
     switch self {
     case .recentlyAdded: "newest"
+    case .recentlyPlayed: "recent"
     case .recentReleases: "byYear"
     case .topRated: "highest"
-    case .mostPlayed: "frequent"
-    case .recentlyPlayed: "recent"
+    case .favourites: "starred"
     case .alphabetical: "alphabeticalByName"
-    }
-  }
-}
-
-enum ArtistCollectionKind: String, CaseIterable, Hashable, Sendable {
-  case recentlyAdded
-  case alphabetical
-
-  var title: String {
-    switch self {
-    case .recentlyAdded: "Recently Added Artists"
-    case .alphabetical: "Artists"
-    }
-  }
-
-  var sortTitle: String {
-    switch self {
-    case .recentlyAdded: "Recently Added"
-    case .alphabetical: "Name"
     }
   }
 }

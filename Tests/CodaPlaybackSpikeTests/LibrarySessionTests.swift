@@ -89,6 +89,31 @@ struct LibraryPlaybackTests {
     #expect(player.queue.map(\.sourceID) == ["now", "1", "2", "3"])
   }
 
+  @Test("a queue put together meanwhile wins, also without the library")
+  func replacedQueueWins() async {
+    let session = await StubServer.connectedSession(["getAlbum": answer])
+    let player = PlayerController(backend: TestPlaybackBackend())
+    session.perform(.play, albums: [album], in: player)
+    player.replaceQueue([.remoteSong(RemoteSong(id: "now", title: "Now"), streamURL: URL(filePath: "/now"), cover: nil)])
+    session.perform(.addToQueue, albums: [album], in: player)
+    await waitUntil { player.queue.count > 1 }
+    #expect(player.queue.map(\.sourceID) == ["now", "1", "2", "3"])
+  }
+
+  @Test("a playlist without songs leaves the queue alone")
+  func emptyPlaylist() async {
+    let session = await StubServer.connectedSession([
+      "getAlbum": answer, "getPlaylist": .fields(#""playlist":{"id":"p","name":"P","songCount":0}"#),
+    ])
+    let player = PlayerController(backend: TestPlaybackBackend())
+    session.play(songs: [RemoteSong(id: "now", title: "Now")], with: player)
+    session.perform(.play, playlistID: "p", in: player)
+    await waitUntil { session.cachedPlaylist(id: "p") != nil }
+    session.perform(.addToQueue, albums: [album], in: player)
+    await waitUntil { player.queue.count > 1 }
+    #expect(player.queue.map(\.sourceID) == ["now", "1", "2", "3"])
+  }
+
   @Test("REQ-LIB-2: albums of others with a song by the artist are found, and only those")
   func appearances() async {
     let session = await StubServer.connectedSession([

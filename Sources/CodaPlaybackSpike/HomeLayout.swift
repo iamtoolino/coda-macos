@@ -8,7 +8,7 @@ enum HomeFacts {
   ) -> String {
     [
       album.name,
-      LibraryRangeLabel.parseDate(album.played).map { AlbumFacts.relative($0, now: now, calendar: calendar) },
+      ServerDate.parse(album.played).map { AlbumFacts.relative($0, now: now, calendar: calendar) },
       place.map { place in
         album.songCount.map { "\(place.point.index + 1)/\($0)" } ?? "song \(place.point.index + 1)"
       },
@@ -16,8 +16,7 @@ enum HomeFacts {
   }
 
   static func bestNewReadout(_ album: RemoteAlbum) -> String {
-    [album.name, album.artistName.nonEmpty, album.releaseYear.map(String.init)].compactMap { $0 }
-      .joined(separator: " · ")
+    [album.name, AlbumFacts.artistAndYear(album).nonEmpty].compactMap { $0 }.joined(separator: " · ")
   }
 }
 

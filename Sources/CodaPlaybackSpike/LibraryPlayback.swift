@@ -21,6 +21,20 @@ extension AppSession {
     }
   }
 
+  /// The artist's own albums, in the order of the artist's page or the newest release first.
+  func perform(_ action: QueueAction, artistID: String, newestFirst: Bool, in player: PlayerController) {
+    readThenPlay(startsPlaying: action == .play || action == .shuffle, in: player) { session in
+      guard let page = try await session.readArtistPage(id: artistID) else { return {} }
+      let own = Discography(page, newestFirst: Discography.savedOrderIsNewestFirst).own
+      let prepared = try await session.prepareQueueSongs(for: newestFirst ? own.byReleaseDate(newestFirst: true) : own)
+      return {
+        session.perform(
+          action, songs: prepared.songs, canonicalAlbumArtworkIDsBySongID: prepared.canonicalArtworkIDsBySongID,
+          in: player)
+      }
+    }
+  }
+
   func perform(_ action: QueueAction, playlistID: String, in player: PlayerController) {
     readThenPlay(startsPlaying: action == .play || action == .shuffle, in: player) { session in
       let songs = try await session.readPlaylist(id: playlistID)?.songs ?? []
@@ -32,11 +46,22 @@ extension AppSession {
     _ action: QueueAction, songs: [RemoteSong], canonicalAlbumArtworkIDsBySongID artworkIDs: [String: String] = [:],
     in player: PlayerController
   ) {
+    // Nothing to play leaves the queue as it is.
+    guard !songs.isEmpty else { return }
     switch action {
     case .play: play(songs: songs, canonicalAlbumArtworkIDsBySongID: artworkIDs, with: player)
     case .shuffle: play(songs: songs.shuffled(), canonicalAlbumArtworkIDsBySongID: artworkIDs, with: player)
     case .playNext: playNext(songs: songs, canonicalAlbumArtworkIDsBySongID: artworkIDs, in: player)
     case .addToQueue: append(songs: songs, canonicalAlbumArtworkIDsBySongID: artworkIDs, to: player)
+    }
+  }
+
+  /// ▶ on a cover: goes on where the user left the album, else plays it from its start (BP-UI-7).
+  func play(_ album: RemoteAlbum, unfinished: AlbumResumeItem?, in player: PlayerController) {
+    if let unfinished {
+      resume(unfinished, with: player)
+    } else {
+      perform(.play, albums: [album], in: player)
     }
   }
 

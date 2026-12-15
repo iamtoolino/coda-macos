@@ -31,7 +31,7 @@ struct AlbumFactsTests {
 
   @Test("BP-UI-6: facts without a value are left out")
   func facts() throws {
-    let now = try #require(LibraryRangeLabel.parseDate("2026-12-15T12:00:00+01:00"))
+    let now = try #require(ServerDate.parse("2026-12-15T12:00:00+01:00"))
     let full = try album(
       #""played":"2026-12-12T20:00:00+01:00","created":"2023-11-02T08:00:00.123456789+01:00","recordLabels":[{"name":"Tonal"}],"genres":[{"name":"Ambient"},{"name":"Drone"}]"#
     )
@@ -60,8 +60,8 @@ struct AlbumFactsTests {
       ("2025-03-02T12:00:00+01:00", "in March 2025"), ("2027-01-01T12:00:00+01:00", "today"),
     ])
   func relative(date: String, words: String) throws {
-    let now = try #require(LibraryRangeLabel.parseDate("2026-12-15T12:00:00+01:00"))
-    let date = try #require(LibraryRangeLabel.parseDate(date))
+    let now = try #require(ServerDate.parse("2026-12-15T12:00:00+01:00"))
+    let date = try #require(ServerDate.parse(date))
     #expect(AlbumFacts.relative(date, now: now, calendar: calendar) == words)
   }
 
