@@ -291,6 +291,19 @@ struct NavidromeTests {
     )
   }
 
+  @Test("REQ-SRV-4: plain http blocked by macOS names the addresses that work")
+  func plainHTTPBlockedIsReadable() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [BlockedPlainHTTPProtocol.self]
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    let client = NavidromeClient(configuration: try NavidromeConfiguration(
+      server: "http://music.example.test", username: "test", password: "test"), session: session)
+    let error = await #expect(throws: NavidromeError.self) { try await client.ping() }
+    #expect(error == .plainHTTPBlocked)
+    #expect(error?.localizedDescription.contains("https") == true)
+  }
+
   @Test("invalid URL rejection")
   func invalidUrlRejection() throws {
     #expect(throws: (any Error).self) {
@@ -531,4 +544,14 @@ struct NavidromeTests {
     }
     return items
   }
+}
+
+/// Fails every request the way App Transport Security refuses plain http.
+private final class BlockedPlainHTTPProtocol: URLProtocol, @unchecked Sendable {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    client?.urlProtocol(self, didFailWithError: URLError(.appTransportSecurityRequiresSecureConnection))
+  }
+  override func stopLoading() {}
 }

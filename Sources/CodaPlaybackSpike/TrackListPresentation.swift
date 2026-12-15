@@ -16,15 +16,14 @@ struct QueueGroup: Identifiable {
   let showsDiscHeadings: Bool
   let discSections: [QueueDiscSection]
   private let discSectionIndices: [Int]
-  let detail: String
+  private let durationSeconds: Int
 
   init(id: UUID, startIndex: Int, entries: [QueueEntry]) {
     self.id = id
     self.startIndex = startIndex
     self.entries = entries
     entryIDs = entries.map(\.id)
-    detail = albumGroupDetail(year: entries.first?.year,
-                             durationSeconds: entries.reduce(0) { $0 + $1.durationSeconds })
+    durationSeconds = entries.reduce(0) { $0 + $1.durationSeconds }
     var sections: [QueueDiscSection] = []
     var indices: [Int] = []
     var start = 0
@@ -52,6 +51,10 @@ struct QueueGroup: Identifiable {
   var albumID: String? { AlbumSequenceResolver.normalizedAlbumID(entries.first?.albumID) }
   var albumTitle: String { entries.first?.album.nonEmpty ?? "Unknown Album" }
   var artist: String { entries.first?.albumArtistName.nonEmpty ?? "Unknown Artist" }
+
+  func detail(album: RemoteAlbum?) -> String {
+    albumGroupDetail(album: album, durationSeconds: durationSeconds)
+  }
 
   func discSectionIndex(at offset: Int) -> Int? {
     guard discSectionIndices.indices.contains(offset) else { return nil }
@@ -88,8 +91,8 @@ struct PlaylistGroup: Identifiable {
 
   var albumTitle: String { songs.first?.song.albumName.nonEmpty ?? "Unknown Album" }
   var artist: String { songs.first?.song.albumArtistName.nonEmpty ?? "Unknown Artist" }
-  var detail: String {
-    albumGroupDetail(year: songs.first?.song.year,
+  func detail(album: RemoteAlbum?) -> String {
+    albumGroupDetail(album: album,
                      durationSeconds: songs.compactMap { $0.song.duration }.reduce(0, +))
   }
 }
@@ -108,7 +111,8 @@ func playlistGroups(_ songs: [RemoteSong]) -> [PlaylistGroup] {
   }
 }
 
-private func albumGroupDetail(year: Int?, durationSeconds: Int) -> String {
-  [year.map(String.init), formatCollectionDuration(durationSeconds).nonEmpty]
+/// The year is the album's own, so none shows until the album's data is known: a song's year can differ (BP-QG-3).
+private func albumGroupDetail(album: RemoteAlbum?, durationSeconds: Int) -> String {
+  [album?.releaseYear.map(String.init), formatCollectionDuration(durationSeconds).nonEmpty]
     .compactMap { $0 }.joined(separator: " · ")
 }

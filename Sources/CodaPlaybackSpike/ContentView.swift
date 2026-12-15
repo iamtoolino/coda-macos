@@ -132,7 +132,7 @@ struct ContentView: View {
                 .allowsHitTesting(nowPlayingPresentation.phase.isTransitioning)
 
               if session.hasEstablishedConnection {
-                if player.currentEntry != nil {
+                if player.canPlay {
                   PlaybackVolumePanel()
                     .frame(
                       width: PlaybackDockMetrics.volumePanelWidth,
@@ -258,7 +258,7 @@ struct ContentView: View {
 
   private func handleNavigationChange() {
     if !isRevealingContinueOffer || session.selectedRoot != .home || !session.path.isEmpty {
-      nowPlayingPresentation.dismiss()
+      nowPlayingPresentation.dismissOnNextTurn()
     }
     applyArtworkDisplayContext()
   }
@@ -471,12 +471,12 @@ private struct CompactPlaybackDockHost: NSViewRepresentable {
 
   func makeNSView(context: Context) -> PassthroughDockHostingView {
     let view = PassthroughDockHostingView(rootView: rootView)
-    view.hasActiveEntry = player.currentEntry != nil
+    view.hasPlayableQueue = player.canPlay
     return view
   }
 
   func updateNSView(_ nsView: PassthroughDockHostingView, context: Context) {
-    nsView.hasActiveEntry = player.currentEntry != nil
+    nsView.hasPlayableQueue = player.canPlay
   }
 
   private var rootView: CompactPlaybackDockHostingRoot {
@@ -499,7 +499,8 @@ private struct CompactPlaybackDockHostingRoot: View {
 
   var body: some View {
     Group {
-      if player.currentEntry != nil {
+      // A finished queue keeps the dock: Play starts it again (REQ-PLAY-7).
+      if player.canPlay {
         CompactPlaybackDock()
         .environmentObject(session)
         .environmentObject(player)
@@ -515,15 +516,15 @@ private struct CompactPlaybackDockHostingRoot: View {
         )
       }
     }
-    .animation(.easeInOut(duration: 0.2), value: player.currentEntry?.id)
+    .animation(.easeInOut(duration: 0.2), value: player.canPlay)
   }
 }
 
 private final class PassthroughDockHostingView: NSHostingView<CompactPlaybackDockHostingRoot> {
-  var hasActiveEntry = false
+  var hasPlayableQueue = false
 
   override func hitTest(_ point: NSPoint) -> NSView? {
-    guard hasActiveEntry else { return nil }
+    guard hasPlayableQueue else { return nil }
     let dockHeight: CGFloat = 52
     let dockY = isFlipped ? 0 : bounds.height - dockHeight
     let dockRect = NSRect(
@@ -600,8 +601,7 @@ private struct TitlebarNavigationButton: View {
 
   var body: some View {
     Button {
-      nowPlayingPresentation.dismiss()
-      session.selectRoot(destination)
+      nowPlayingPresentation.navigateBeneath { session.selectRoot(destination) }
     } label: {
       Image(systemName: destination.systemImage)
         .font(.system(size: 13, weight: .medium))
@@ -707,7 +707,11 @@ private struct PlaybackProgressControl: View {
   }
 
   private var durationLabel: String {
-    formatDuration(Int(timeline.snapshot.duration))
+    // A finished queue waits at its first song (REQ-PLAY-7).
+    if player.currentEntry == nil, let first = player.queue.first {
+      return formatDuration(first.durationSeconds)
+    }
+    return formatDuration(Int(timeline.snapshot.duration))
   }
 }
 
@@ -726,7 +730,7 @@ private struct PlaybackTransportControls: View {
       PlaybackTransportButton(
         title: player.isPlaying ? "Pause" : "Play",
         systemImage: player.isPlaying ? "pause.fill" : "play.fill",
-        isEnabled: player.currentEntry != nil,
+        isEnabled: player.canPlay,
         helpText: playbackHelp
       ) {
         player.togglePlayback()
@@ -1260,7 +1264,7 @@ struct ArtworkImage: View {
     GeometryReader { geometry in
       ZStack {
         Color.secondary.opacity(0.12)
-        if let image {
+        if let image = cache.cachedImage(for: url) ?? image {
           Image(nsImage: image)
             .resizable()
             .scaledToFill()
@@ -1281,10 +1285,9 @@ struct ArtworkImage: View {
       }
     }
     .task(id: request) {
-      let request = request
-      image = nil
-      let loadedImage = await cache.image(for: request.url)
-      guard self.request == request else { return }
+      // The picture shown stays while another loads, so a cover never blanks or flickers (REQ-UI-4).
+      let loadedImage = await cache.image(for: url)
+      guard !Task.isCancelled else { return }
       image = loadedImage
     }
   }
@@ -2072,7 +2075,7 @@ private struct QueueAlbumHeader: View {
           artworkURL: group.entries.first?.artworkURL,
           title: group.albumTitle,
           artist: album?.artistName ?? group.artist,
-          detail: group.detail,
+          detail: group.detail(album: album),
           compact: true
         )
         .contentShape(Rectangle())
@@ -2258,7 +2261,7 @@ private struct QueueTrackRow: View {
         HStack(spacing: 8) {
           Group {
             if isCurrent {
-              Image(systemName: isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
+              CurrentTrackGlyph(isPlaying: isPlaying)
             } else {
               Text(trackLabel(entry))
                 .monospacedDigit()

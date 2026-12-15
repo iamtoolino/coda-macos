@@ -57,6 +57,7 @@ struct CodaPlaybackSpikeApp: App {
     )
     appDelegate.session = session
     appDelegate.queueHandoff = queueHandoff
+    appDelegate.nowPlayingPresentation = nowPlayingPresentation
   }
 
   var body: some Scene {
@@ -88,7 +89,11 @@ struct CodaPlaybackSpikeApp: App {
         artworkTreatments: artworkTreatments,
         nowPlayingPresentation: nowPlayingPresentation
       )
-      CodaLibraryCommands(session: session, nowPlayingPresentation: nowPlayingPresentation)
+      CodaLibraryCommands(
+        session: session,
+        nowPlayingPresentation: nowPlayingPresentation,
+        playlistSaver: playlistSaver
+      )
       CodaPlaybackCommands(player: player)
     }
 
@@ -148,23 +153,28 @@ private struct CodaViewCommands: Commands {
 private struct CodaLibraryCommands: Commands {
   @ObservedObject var session: AppSession
   let nowPlayingPresentation: NowPlayingPresentationController
+  @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
+
+  /// The Save sheet or the rating alert covers the window: its library steps wait until it is gone (REQ-PLAT-2).
+  private var windowIsBlocked: Bool {
+    playlistSaver.isPresented || session.albumRatingErrorMessage != nil
+  }
 
   var body: some Commands {
     CommandMenu("Library") {
       Button("Back") {
-        nowPlayingPresentation.dismiss()
-        session.goBack()
+        nowPlayingPresentation.navigateBeneath { session.goBack() }
       }
       .keyboardShortcut("[", modifiers: [.command])
-      .disabled(session.path.isEmpty)
+      .disabled(session.path.isEmpty || windowIsBlocked)
 
       Divider()
 
       Button("Search") {
-        nowPlayingPresentation.dismiss()
-        session.selectRoot(.search)
+        nowPlayingPresentation.navigateBeneath { session.selectRoot(.search) }
       }
       .keyboardShortcut("f", modifiers: [.command])
+      .disabled(windowIsBlocked)
     }
   }
 }
@@ -175,17 +185,29 @@ private struct CodaPlaybackCommands: Commands {
   var body: some Commands {
     CommandMenu("Playback") {
       Button(player.isPlaying ? "Pause" : "Play") {
-        player.togglePlayback()
+        if !TextFieldKeys.typeSpace(in: TextFieldKeys.editedText) { player.togglePlayback() }
       }
       .keyboardShortcut(.space, modifiers: [])
-      .disabled(player.currentEntry == nil)
+      .disabled(!player.canPlay)
 
       Divider()
 
-      Button("Previous Track") { player.previous() }
+      Button("Previous Track") {
+        if let textView = TextFieldKeys.editedText {
+          textView.moveToBeginningOfLine(nil)
+        } else {
+          player.previous()
+        }
+      }
         .keyboardShortcut(.leftArrow, modifiers: [.command])
         .disabled(!player.canGoPrevious)
-      Button("Next Track") { player.next() }
+      Button("Next Track") {
+        if let textView = TextFieldKeys.editedText {
+          textView.moveToEndOfLine(nil)
+        } else {
+          player.next()
+        }
+      }
         .keyboardShortcut(.rightArrow, modifiers: [.command])
         .disabled(!player.canGoNext)
 
@@ -207,11 +229,25 @@ private struct CodaPlaybackCommands: Commands {
   }
 
   private func clearQueueOrEditText() {
-    if let textView = NSApp.keyWindow?.firstResponder as? NSTextView {
+    if let textView = TextFieldKeys.editedText {
       textView.deleteToBeginningOfLine(nil)
-    } else {
+    } else if NSApp.keyWindow?.sheetParent == nil {
       player.clearQueue(undoManager: NSApp.keyWindow?.undoManager)
     }
+  }
+}
+
+/// Menu shortcuts that are also text keys (Space, ⌘←, ⌘→, ⌘⌫) act on the text while one is edited (REQ-PLAT-2).
+@MainActor
+enum TextFieldKeys {
+  /// The text being edited in the key window, if any: a focused text field edits through an NSTextView.
+  static var editedText: NSTextView? { NSApp.keyWindow?.firstResponder as? NSTextView }
+
+  /// Types a space into `textView`; false when there is nothing to type into.
+  static func typeSpace(in textView: NSTextView?) -> Bool {
+    guard let textView, textView.isEditable else { return false }
+    textView.insertText(" ", replacementRange: textView.selectedRange())
+    return true
   }
 }
 
@@ -230,6 +266,7 @@ private struct CodaPlaylistCommands: Commands {
         player.queue.isEmpty
           || session.client == nil
           || !session.hasEstablishedConnection
+          || playlistSaver.isPresented
       )
     }
   }
@@ -270,6 +307,7 @@ private struct CodaRefreshCommands: Commands {
 private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
   weak var session: AppSession?
   weak var queueHandoff: QueueHandoffCoordinator?
+  weak var nowPlayingPresentation: NowPlayingPresentationController?
   private var terminationSignalSource: DispatchSourceSignal?
   private var mouseNavigationMonitor: Any?
   private var windowActivationObserver: NSObjectProtocol?
@@ -346,13 +384,15 @@ private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
       guard let self,
         NSApp.isActive,
         event.window === NSApp.keyWindow,
-        event.window?.title != codaStatusWindowTitle
+        event.window?.title != codaStatusWindowTitle,
+        event.window?.sheetParent == nil
       else { return event }
 
       let isBackEvent =
         (event.type == .swipe && event.deltaX > 0)
         || (event.type == .otherMouseDown && event.buttonNumber == 3)
-      guard isBackEvent, self.session?.goBack() == true else { return event }
+      guard isBackEvent, let session = self.session, !session.path.isEmpty else { return event }
+      self.nowPlayingPresentation?.navigateBeneath { session.goBack() }
       return nil
     }
   }

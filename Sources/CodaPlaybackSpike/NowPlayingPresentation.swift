@@ -245,6 +245,28 @@ final class NowPlayingPresentationController: ObservableObject {
     handoffRevealRequest = nil
   }
 
+  /// A library step taken while Now Playing may cover the window (REQ-UI-3). The page changes first and without its
+  /// own animation, so the new page is already there as Now Playing fades out; animating both shows the old page
+  /// through the fade. Now Playing closes on the next main-queue turn: a pushed page and the close in one update can
+  /// leave Now Playing on screen.
+  func navigateBeneath(_ navigate: () -> Void) {
+    guard isPresented else {
+      navigate()
+      dismiss()
+      return
+    }
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction, navigate)
+    dismissOnNextTurn()
+  }
+
+  func dismissOnNextTurn() {
+    DispatchQueue.main.async { [weak self] in
+      MainActor.assumeIsolated { self?.dismiss() }
+    }
+  }
+
   func dismiss(restartsTimer: Bool = true, isUserDismissal: Bool = true) {
     cancelHandoffReveal()
     cancelAutomaticPresentation()
@@ -335,6 +357,11 @@ final class NowPlayingPresentationController: ObservableObject {
           self.playbackKey != nil,
           self.isPlaying
         else { return }
+        // Not under a sheet or alert: the wait starts again (REQ-UI-3).
+        guard self.observedWindow?.attachedSheet == nil else {
+          self.scheduleAutomaticPresentation()
+          return
+        }
         self.present(automatically: true)
         return
       }
@@ -532,6 +559,10 @@ struct NowPlayingPresentationView: View {
               .shadow(color: .black.opacity(0.34), radius: 24, y: 14)
               .contentShape(Rectangle())
               .onTapGesture { presentation.dismiss() }
+              .accessibilityElement()
+              .accessibilityLabel("Close Now Playing")
+              .accessibilityAddTraits(.isButton)
+              .accessibilityAction { presentation.dismiss() }
               // Like the full-screen video hint: over the cover's top edge, where there is
               // always room; it passes clicks through to the cover.
               .overlay(alignment: .top) {
@@ -638,21 +669,11 @@ struct NowPlayingPresentationView: View {
   }
 
   private func showArtist(_ artistID: String) {
-    let route = LibraryRoute.artist(artistID)
-    if session.path.last == route {
-      presentation.dismiss()
-    } else {
-      session.open(route)
-    }
+    presentation.navigateBeneath { session.open(.artist(artistID)) }
   }
 
   private func showAlbum(_ albumID: String) {
-    let route = LibraryRoute.album(albumID)
-    if session.path.last == route {
-      presentation.dismiss()
-    } else {
-      session.open(route)
-    }
+    presentation.navigateBeneath { session.open(.album(albumID)) }
   }
 
   private struct LayoutMetrics {

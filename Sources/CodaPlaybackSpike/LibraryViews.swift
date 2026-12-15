@@ -129,6 +129,9 @@ struct HomeView: View {
     .task(id: resetToken) {
       await load()
     }
+    .onChange(of: session.savedPlaylistCount) {
+      Task { await load() }
+    }
   }
 
   @MainActor
@@ -1243,6 +1246,7 @@ struct AlbumDetailView: View {
                     SongRow(
                       song: song,
                       isPlaying: player.currentEntry?.sourceID == song.id,
+                      playbackActive: player.isPlaying,
                       isCompilation: page.album.isCompilation == true,
                       horizontalPadding: 22,
                       isSelected: selectedSongIDs.contains(song.id),
@@ -2184,7 +2188,7 @@ private struct SongRow: View {
   @EnvironmentObject private var artworkTreatments: ArtworkTreatmentSettings
   let song: RemoteSong
   let isPlaying: Bool
-  var playbackActive = true
+  let playbackActive: Bool
   var isStandalone = false
   var isCompilation = false
   var horizontalPadding: CGFloat = 22
@@ -2261,7 +2265,7 @@ private struct SongRow: View {
         HStack(spacing: 12) {
           Group {
             if isPlaying {
-              Image(systemName: "speaker.wave.2.fill")
+              CurrentTrackGlyph(isPlaying: playbackActive)
             } else if let track = song.track {
               Text(String(track))
                 .monospacedDigit()
@@ -2435,7 +2439,7 @@ private struct PlaylistAlbumHeader: View {
       artworkURL: session.artworkURL(id: group.songs.first?.song.albumArtworkID),
       title: group.albumTitle,
       artist: album?.artistName ?? group.artist,
-      detail: group.detail
+      detail: group.detail(album: album)
     )
     .padding(.horizontal, 22)
     .padding(.top, 8)

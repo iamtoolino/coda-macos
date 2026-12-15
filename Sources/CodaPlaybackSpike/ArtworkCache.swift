@@ -56,9 +56,14 @@ final class ArtworkImageCache: ObservableObject {
     images.totalCostLimit = Self.decodedImageCapacity
   }
 
+  /// An image already decoded, read synchronously: what a view shows in its first frame.
+  func cachedImage(for url: URL?) -> NSImage? {
+    url.flatMap { images.object(forKey: $0 as NSURL) }
+  }
+
   func image(for url: URL?) async -> NSImage {
     guard let url else { return CodaPlaceholderArtwork.image }
-    if let image = images.object(forKey: url as NSURL) {
+    if let image = cachedImage(for: url) {
       return image
     }
 

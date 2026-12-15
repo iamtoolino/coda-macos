@@ -542,7 +542,13 @@ struct NavidromeClient: Sendable {
   private func checkedResponseWithHTTPMetadata(
     for request: URLRequest
   ) async throws -> (response: SubsonicResponse, httpResponse: HTTPURLResponse) {
-    let (data, urlResponse) = try await session.data(for: request)
+    let data: Data
+    let urlResponse: URLResponse
+    do {
+      (data, urlResponse) = try await session.data(for: request)
+    } catch let error as URLError where error.code == .appTransportSecurityRequiresSecureConnection {
+      throw NavidromeError.plainHTTPBlocked
+    }
     guard let httpResponse = urlResponse as? HTTPURLResponse else {
       throw NavidromeError.invalidResponse
     }
@@ -591,6 +597,8 @@ enum NavidromeError: LocalizedError, Equatable {
   case invalidResponse
   case decoding(String)
   case server(String)
+  /// App Transport Security refused plain http to a public name (REQ-SRV-4).
+  case plainHTTPBlocked
 
   var errorDescription: String? {
     switch self {
@@ -600,6 +608,8 @@ enum NavidromeError: LocalizedError, Equatable {
       "The server returned HTTP \(status)."
     case .invalidResponse:
       "The server returned an invalid response."
+    case .plainHTTPBlocked:
+      "macOS blocks plain http to this address. Use https, or the server's IP address, short name or .local name."
     }
   }
 }

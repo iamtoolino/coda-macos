@@ -82,6 +82,19 @@ struct LibraryInteractionTests {
     #expect(AlbumCollectionKind.mostPlayed.apiValue == "frequent")
   }
 
+  @Test("REQ-PLAT-2: Space types into an edited text and is left alone elsewhere")
+  func spaceTypesIntoEditedText() {
+    let textView = NSTextView()
+    textView.string = "ab"
+    textView.setSelectedRange(NSRange(location: 1, length: 0))
+    #expect(TextFieldKeys.typeSpace(in: textView))
+    #expect(textView.string == "a b")
+    textView.isEditable = false
+    #expect(!TextFieldKeys.typeSpace(in: textView))
+    #expect(textView.string == "a b")
+    #expect(!TextFieldKeys.typeSpace(in: nil))
+  }
+
   @Test("root navigation does not recreate the active collection")
   func activeRootNavigationPreservesCollection() {
     let session = AppSession(loadCredentials: false)

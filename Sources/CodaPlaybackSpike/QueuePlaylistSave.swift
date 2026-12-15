@@ -44,7 +44,8 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
   }
 
   func present(queue: [QueueEntry]) {
-    guard !queue.isEmpty, let request = session.sessionRequestContext() else { return }
+    // While the sheet is open, its typed name and a save on its way stay (REQ-QUEUE-1).
+    guard !isPresented, !queue.isEmpty, let request = session.sessionRequestContext() else { return }
     task?.cancel()
     self.request = request
     songIDs = queue.map(\.sourceID)
@@ -104,6 +105,7 @@ final class QueuePlaylistSaveCoordinator: ObservableObject {
 
         guard !Task.isCancelled, self.isCurrent(request) else { return }
         self.phase = .saved
+        self.session.playlistSaved()
         try? await Task.sleep(for: .milliseconds(850))
         guard !Task.isCancelled, self.phase == .saved else { return }
         self.dismiss()

@@ -33,6 +33,20 @@ struct TrackListPresentationTests {
     }
   }
 
+  @Test("BP-QG-3: an album header shows the album's own year, and none before it is known")
+  func albumHeaderYear() throws {
+    let song = RemoteSong(id: "one", title: "One", albumId: "A", duration: 60, year: 2003)
+    let playlist = try #require(playlistGroups([song, song]).first)
+    let url = try #require(URL(string: "https://example.test/stream"))
+    let queue = try #require(queueGroups((0..<2).map { _ in
+      QueueEntry.remoteSong(song, streamURL: url, artworkURL: nil, nowPlayingArtworkURL: nil)
+    }).first)
+    let album = RemoteAlbum(id: "A", name: "Album", year: 2004)
+    #expect(!queue.detail(album: nil).contains("2003"))
+    #expect(queue.detail(album: album) == "2004 · " + queue.detail(album: nil))
+    #expect(playlist.detail(album: album) == queue.detail(album: album))
+  }
+
   @Test("Separately appended copies merge and header actions cover the visible group")
   func appendedCopies() throws {
     let player = PlayerController(backend: TestPlaybackBackend())

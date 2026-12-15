@@ -130,6 +130,33 @@ struct ArtworkAndPresentationTests {
     #expect(responseCache.cachedResponse(for: retainedRequest)?.data == Data("retained".utf8))
   }
 
+  @Test("REQ-UI-4: a decoded cover is available synchronously until it is invalidated")
+  func decodedCoverIsAvailableSynchronously() async throws {
+    let responseCache = URLCache(memoryCapacity: 1 * 1_024 * 1_024, diskCapacity: 0)
+    let cache = ArtworkImageCache(
+      responseCache: responseCache,
+      session: ArtworkURLCachePolicy.makeSession(cache: responseCache)
+    )
+    let url = try #require(URL(string: "https://music.example.test/decoded?size=472"))
+    let bitmap = try #require(NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
+      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    let png = try #require(bitmap.representation(using: .png, properties: [:]))
+    let response = try #require(HTTPURLResponse(
+      url: url, statusCode: 200, httpVersion: nil,
+      headerFields: ["Cache-Control": "max-age=3600", "Content-Type": "image/png"]))
+    responseCache.storeCachedResponse(
+      CachedURLResponse(response: response, data: png),
+      for: ArtworkURLCachePolicy.request(for: url))
+
+    #expect(cache.cachedImage(for: url) == nil)
+    #expect(cache.cachedImage(for: nil) == nil)
+    let image = await cache.image(for: url)
+    #expect(cache.cachedImage(for: url) === image)
+    await cache.invalidate(urls: [url])
+    #expect(cache.cachedImage(for: url) == nil)
+  }
+
   @Test("queue entries keep browsing and now playing artwork separate")
   func queueEntriesKeepBrowsingAndNowPlayingArtworkSeparate() {
     let browsingURL = URL(string: "https://example.test/cover?size=472")!
@@ -739,6 +766,28 @@ struct ArtworkAndPresentationTests {
     presentation.completeHandoffReveal(request)
     #expect(presentation.isPresented)
     presentation.dismiss()
+  }
+
+  @Test("REQ-UI-3: a library step happens beneath Now Playing, which closes on the next turn")
+  func navigationHappensBeneathNowPlaying() async throws {
+    let suiteName = "CodaTests-NavigateBeneath-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let presentation = NowPlayingPresentationController(defaults: defaults)
+    presentation.prepare(playbackKey: "album:beneath", artwork: nil, accent: .fallback)
+    presentation.updateContext(
+      window: nil, isApplicationActive: true, hasEstablishedConnection: true,
+      playbackKey: "album:beneath", isPlaying: true)
+    presentation.present()
+
+    var wasPresentedDuringStep: Bool?
+    presentation.navigateBeneath { wasPresentedDuringStep = presentation.isPresented }
+    #expect(wasPresentedDuringStep == true)
+    #expect(presentation.isPresented)
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
+    #expect(!presentation.isPresented)
   }
 
   @Test("pausing keeps an active now playing presentation visible")

@@ -42,11 +42,14 @@ or sorted queue.
 
 ## BP-QG-3 Row layout
 
+The current track's indicator shows sound waves while playing and none while paused, in the queue,
+on playlists and on album pages.
+
 Standalone rows show cover, title, track artist, duration, and a playback indicator over the cover,
-without an album header, disc heading, or original album track number. The indicator distinguishes
-playing and paused playback. Both surfaces use those rules with their existing density: 36-point
+without an album header, disc heading, or original album track number. Both surfaces use those rules with their existing density: 36-point
 covers in the queue and 44-point covers in playlists. Album runs keep their headers and numbered
-track rows. All groups use consistent spacing provided by their row and wrapper padding, without
+track rows. An album header shows the album's own release year once the album's data is known, and
+no year before that; a track's year is never used. All groups use consistent spacing provided by their row and wrapper padding, without
 extra gaps around album runs. Moving or removing tracks updates the layout immediately as groups
 split or reunite.
 The queue retains its wrapper, row identity, scroll target, measurement callbacks, and interaction

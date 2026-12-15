@@ -80,6 +80,8 @@ final class AppSession: ObservableObject {
   @Published private(set) var isUpdatingAlbumRating = false
   @Published private(set) var albumRatingErrorMessage: String?
   @Published private(set) var isSigningOut = false
+  /// Counts playlists saved from the queue, so Home reads its Playlists again after each (REQ-QUEUE-1).
+  @Published private(set) var savedPlaylistCount = 0
 
   private var artworkURLs: [String: URL] = [:]
   private var albumMetadataCache: [String: RemoteAlbum] = [:]
@@ -388,6 +390,10 @@ final class AppSession: ObservableObject {
       rememberRating(previousRating, forAlbumID: albumID)
       albumRatingErrorMessage = error.localizedDescription
     }
+  }
+
+  func playlistSaved() {
+    savedPlaylistCount += 1
   }
 
   func dismissAlbumRatingError() {

@@ -135,7 +135,6 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
   let artist: String
   let album: String
   let albumID: String?
-  let year: Int?
   let trackNumber: Int?
   let discNumber: Int?
   let discSubtitle: String?
@@ -162,7 +161,6 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
     artist: String = "",
     album: String = "",
     albumID: String? = nil,
-    year: Int? = nil,
     trackNumber: Int? = nil,
     discNumber: Int? = nil,
     discSubtitle: String? = nil,
@@ -183,7 +181,6 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
     self.artist = artist
     self.album = album
     self.albumID = albumID
-    self.year = year
     self.trackNumber = trackNumber
     self.discNumber = discNumber
     self.discSubtitle = discSubtitle
@@ -546,7 +543,6 @@ extension QueueEntry {
       artist: song.artistName,
       album: song.albumName,
       albumID: song.albumId,
-      year: song.year,
       trackNumber: song.track,
       discNumber: song.discNumber,
       discSubtitle: song.discSubtitle,

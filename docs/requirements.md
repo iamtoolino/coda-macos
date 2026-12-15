@@ -10,7 +10,9 @@ linked from each area.
 
 - **REQ-PLAT-1** Coda runs on macOS 26 or newer on Apple silicon, as a native SwiftUI and AppKit app.
 - **REQ-PLAT-2** Coda follows native macOS behaviour for keyboard focus, first click, inactive
-  windows, accessibility, menus and window resizing.
+  windows, accessibility, menus and window resizing. Shortcuts that are also text keys (Space, ⌘←,
+  ⌘→, ⌘⌫) edit the text while a text field is in use, and window commands wait while a sheet or
+  alert is open.
 - **REQ-PLAT-3** Coda responds to media keys and publishes the current track to macOS Now Playing.
 
 ## Server and account (SRV)
@@ -21,6 +23,8 @@ linked from each area.
   development copy, described in [Developing Coda](development.md).
 - **REQ-SRV-3** Coda supports sign-in, reconnect and sign-out, and reports an unreachable server
   without exposing its address in logs.
+- **REQ-SRV-4** When macOS blocks plain http to the typed address, Coda says so and names the
+  addresses that work ([Installing Coda](install.md#requirements)).
 
 ## Library and browsing (LIB)
 
@@ -38,7 +42,7 @@ linked from each area.
 ## Queue (QUEUE)
 
 - **REQ-QUEUE-1** The queue is visible and editable: selection, drag-and-drop reordering, removal,
-  undoable Clear Queue and saving as a playlist.
+  undoable Clear Queue and saving as a playlist. Home lists a saved playlist at once.
 - **REQ-QUEUE-2** The queue and playlists group contiguous tracks of one album
   ([queue grouping](behaviour/queue-grouping.md)).
 - **REQ-QUEUE-3** The queue docks beside the content in wide windows and slides in from the right
@@ -55,17 +59,21 @@ linked from each area.
   ([ReplayGain](behaviour/replaygain.md)).
 - **REQ-PLAY-5** Coda records unfinished albums as bookmarks other clients can read
   ([Album Resume Bookmark protocol](behaviour/album-resume-bookmarks.md)).
-
-## Appearance (UI)
-
-- **REQ-UI-1** The interface is dark and artwork-led, with accents derived from the current album
 - **REQ-PLAY-6** When a song cannot be played, Coda says so and keeps its place: Play tries the same
   song again from where it stopped, or from the start if it never played.
 - **REQ-PLAY-7** When the queue has finished, it stays listed, the playback controls stay visible and
   Play starts it again from its first song.
+
+## Appearance (UI)
+
+- **REQ-UI-1** The interface is dark and artwork-led, with accents derived from the current album
   cover and Liquid Glass controls.
 - **REQ-UI-2** Now Playing is a dedicated immersive view whose cover, background and accents follow
   every track change.
+- **REQ-UI-3** Navigating from Now Playing (toolbar, menu, Back, artist or album link) opens the new
+  page beneath it, then Now Playing closes over it. Now Playing never opens by itself while a sheet
+  or alert is open.
+- **REQ-UI-4** A cover keeps its picture until the next one has loaded.
 
 ## Privacy (PRIV)
 

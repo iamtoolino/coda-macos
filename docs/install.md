@@ -4,7 +4,8 @@
 
 - macOS 26 or newer on an Apple silicon Mac.
 - A Navidrome server or compatible OpenSubsonic implementation.
-- Network access to that server; HTTPS is recommended outside a trusted network.
+- Network access to that server; HTTPS is recommended outside a trusted network. macOS allows plain
+  http only to IP addresses, short names and `.local` names; any other name needs https.
 
 ## Install a release
 
