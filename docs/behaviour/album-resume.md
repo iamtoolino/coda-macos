@@ -5,7 +5,7 @@ Status: reference product design and Android implementation handoff for the expe
 Coda Android should implement the same product semantics using platform-native UI and lifecycle
 primitives.
 
-## Product behavior
+## BP-AR-1 Product behavior
 
 - Album progress is recorded only for an album-listening occurrence: the shared album-sequence
   resolver found a same-album neighbour when playback started, or the entry came from an explicit
@@ -58,7 +58,7 @@ marker above its saved track (including disc boundaries), and exercise Play and 
 that boundary. Check albums without progress have no marker, and inspect the row at minimum
 and wider window sizes. The same inline row can be used on Android without changing its header.
 
-## Completion mutation path
+## BP-AR-2 Completion mutation path
 
 Do not call `getBookmarks` when a track completes.
 
@@ -85,7 +85,7 @@ listed. These are accepted prototype tradeoffs. Recording consumes natural compl
 of scrobble network success; on Android it belongs to the playback service so screen-off,
 Bluetooth, notification, and Android Auto playback still record progress.
 
-## Refresh and housekeeping lifecycle
+## BP-AR-3 Refresh and housekeeping lifecycle
 
 Perform one authoritative `getBookmarks` refresh:
 
@@ -106,7 +106,7 @@ Temporary server excess is normal. Do not maintain a separate full bookmark cach
 presentation state for deletion. The in-memory Home items may temporarily diverge from another
 client and are replaced by the next authoritative refresh.
 
-## Android notes
+## BP-AR-4 Android notes
 
 - Decode optional OpenSubsonic `Child.type` and `Child.mediaType`. Eligible current-server values
   are `music` and `song`; reject `podcast`, `audiobook`, and `video`.
@@ -122,7 +122,7 @@ client and are replaced by the next authoritative refresh.
 - Do not perform one `getAlbum` validation request per Home card. The bookmark entry already carries
   album presentation metadata. Validate the album and `resumeSongId` only when the card is clicked.
 
-## macOS reference behavior
+## BP-AR-5 macOS reference behavior
 
 `AlbumResumeCoordinator` owns session refresh, completion mutation serialization, opportunistic
 Home-state updates, and fresh-snapshot housekeeping. `HomeView` renders the shelf, opens album

@@ -3,7 +3,7 @@
 Queue and playlist use the same grouping policy. Rendering and interaction remain owned by
 their respective views.
 
-## Grouping rules
+## BP-QG-1 Grouping rules
 
 - Preserve the supplied order. Grouping never sorts, deduplicates, or moves tracks.
 - Group contiguous tracks with the same non-empty server album ID. IDs are whitespace-trimmed
@@ -21,7 +21,7 @@ including repeated copies. Occurrence UUIDs stay distinct even when song IDs are
 Disc actions apply to the contiguous section beneath that disc heading. If a repeated album
 produces two separate Disc 1 sections, their actions and durations remain separate.
 
-## Ownership
+## BP-QG-2 Ownership
 
 `AlbumSequenceResolver` owns normalized album identity, neighbouring-track context, and contiguous
 group ranges. It accepts metadata directly; a playlist does not need stream URLs or synthetic
@@ -40,7 +40,7 @@ selection. The playlist keeps index-based selection and copying tracks into the 
 ordering and mutations remain in `PlayerController`; presentation never writes back a regrouped
 or sorted queue.
 
-## Row layout
+## BP-QG-3 Row layout
 
 Standalone rows show cover, title, track artist, duration, and a playback indicator over the cover,
 without an album header, disc heading, or original album track number. The indicator distinguishes
@@ -56,7 +56,7 @@ Presentation follows the current list immediately. ReplayGain and album-resume e
 the playback occurrence snapshot instead: editing neighbours must not retroactively change an
 already-started song's gain or bookmark eligibility.
 
-## Verification
+## BP-QG-4 Verification
 
 Automated checks cover identical queue/playlist boundaries, missing IDs, partial and repeated
 albums, duplicate song occurrences, split/reunion after movement, deletion down to a singleton,

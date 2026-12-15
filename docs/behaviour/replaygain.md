@@ -3,7 +3,7 @@
 This document defines platform-independent product behaviour; playback engines,
 settings storage, and UI layout may differ between implementations.
 
-## Purpose and scope
+## BP-RG-1 Purpose and scope
 
 Use existing ReplayGain metadata to reduce loudness differences between recordings while
 preserving relative song levels when listening to an album sequence. Play the original audio
@@ -19,7 +19,7 @@ Automatic loudness scanning, real-time normalization, compression, limiters, and
 are outside this feature. In particular, do not insert a dynamic normalization filter when
 metadata is missing.
 
-## User setting
+## BP-RG-2 User setting
 
 Expose one ReplayGain on/off setting:
 
@@ -40,7 +40,7 @@ An explicit toggle applies to the current item and upcoming playback without res
 song. Turning Off must clear every adjustment owned by this feature. Ordinary user volume,
 mute, and codec-required decoding behaviour remain independent of ReplayGain.
 
-## Automatic queue policy
+## BP-RG-3 Automatic queue policy
 
 Resolve a mode for each queue occurrence using its immediate neighbours in the actual playback
 order:
@@ -90,7 +90,7 @@ queue states. Accept this rather than changing the current song's gain automatic
 On queue restoration, resolve using the restored order before playback starts. Restoring in a
 paused state must not briefly play audio or reuse a previous item's gain.
 
-## Metadata and gain selection
+## BP-RG-4 Metadata and gain selection
 
 Normalize metadata into optional numeric fields before selecting gain:
 
@@ -126,7 +126,7 @@ song-level consistency. Do not copy album gains from neighbouring entries, deriv
 or change an entire run's mode based on missing metadata. Correct, consistent tags are required
 for full album preservation.
 
-## Missing-tag fallback
+## BP-RG-5 Missing-tag fallback
 
 When On and the selected gain is unavailable after the selection rules above, apply a fixed
 **-9 dB** adjustment. Use the same constant for every such item, including every song in an
@@ -141,7 +141,7 @@ optional OpenSubsonic `fallbackGain` as another policy layer or expose a user se
 The API's ability to supply that field does not establish that a particular server offers a
 configurable preference. This keeps behaviour consistent between implementations.
 
-## Preamp and clipping prevention
+## BP-RG-6 Preamp and clipping prevention
 
 Use **0 dB preamp**, meaning no extra offset on top of the selected gain. Positive ReplayGain
 values still boost quiet recordings. For example, `trackGain = +5 dB` requests a 5 dB boost;
@@ -169,7 +169,7 @@ guard for extreme metadata, not a substitute for the peak calculation.
 ReplayGain must remain independent of the user volume slider and mute. Do not change their
 displayed or persisted values to represent normalization.
 
-## Playback engine requirements
+## BP-RG-7 Playback engine requirements
 
 Keep the queue policy in one small shared resolver, with the playback integration owning gain
 application. Apply the correct gain before the first audible samples, including direct starts,
@@ -190,7 +190,7 @@ nonzero: the fallback can apply while ReplayGain logic is inactive. Off must als
 fallback and any separate gain owned by this feature. Verify metadata precedence, peak handling,
 and per-file settings against the bundled engine rather than assuming its defaults match.
 
-## Acceptance checks
+## BP-RG-8 Acceptance checks
 
 Use synthetic metadata and local audio fixtures; do not commit private library data.
 
@@ -220,7 +220,7 @@ Use synthetic metadata and local audio fixtures; do not commit private library d
 The queue heuristic, UI, fixed fallback, and preference defaults above are product policy, not
 requirements imposed by those external specifications.
 
-## Current implementation
+## BP-RG-9 Current implementation
 
 The client reads ReplayGain from the OpenSubsonic song responses and carries it into queue
 entries. It does not independently inspect embedded file tags: absent API metadata uses the
@@ -232,7 +232,7 @@ context for each occurrence and includes that context with completion events. Al
 eligibility consumes that snapshot, including a separate explicit continuation hint for a final
 remaining singleton. That hint does not change ReplayGain's adjacency rule. Queue and playlist
 grouping also use this resolver, independently of the frozen playback snapshot; see
-[track-list presentation](track-list-presentation.md). Standalone row layout follows the live list; it does not change the frozen playback context.
+[track-list presentation](queue-grouping.md). Standalone row layout follows the live list; it does not change the frozen playback context.
 
 `ReplayGainPolicy` chooses and peak-limits the constant gain, clamped to mpv's -150...150 dB
 range. The bridge supplies `volume-gain` as a per-file option for both current and prepared next

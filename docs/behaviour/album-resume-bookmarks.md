@@ -3,17 +3,17 @@
 Status: experimental application-level convention implemented by Coda. It is not an official
 OpenSubsonic extension and deliberately avoids an `opensubsonic` namespace.
 
-## Purpose
+## BP-AB-1 Purpose
 
 Represent unfinished album playback across compatible OpenSubsonic clients without a separate
 account or server. Album resume is distinct from saved play-queue handoff: it identifies an album
 and the canonical track where album playback should restart.
 
-The companion [Coda implementation design](coda-album-resume-design.md) is intentionally separate.
+The companion [Coda implementation design](album-resume.md) is intentionally separate.
 It defines Coda's UI, playback triggers, refresh lifecycle, and Android implementation guidance;
 those choices are not part of this reusable record format.
 
-## Eligible media
+## BP-AB-2 Eligible media
 
 This protocol is only for ordered music releases such as albums and EPs. A client must reject
 entries explicitly identified as podcasts, audiobooks, or video. When supplied by the server,
@@ -24,7 +24,7 @@ membership of the completed song in that album is the compatibility fallback.
 This restriction is important because the protocol stores a track boundary, not a playback
 position within long-form media.
 
-## Storage and marker format
+## BP-AB-3 Storage and marker format
 
 Use the standard OpenSubsonic endpoints `getBookmarks`, `createBookmark`, and `deleteBookmark`.
 Bookmarks are scoped to the authenticated user and one media item. OpenSubsonic permits only one
@@ -65,7 +65,7 @@ The anchor's returned media entry supplies album ID, title, artist, artwork iden
 normal metadata. The bookmark supplies authoritative `created` and `changed` timestamps. Do not
 duplicate this data in the comment. Treat a missing serialized zero position as zero.
 
-## Progress semantics
+## BP-AB-4 Progress semantics
 
 Canonical album order is the `getAlbum` song list stably sorted ascending by disc number
 (missing = 1), track number (missing sorts after supplied numbers), then locale-independent
@@ -102,7 +102,7 @@ Reservation also applies to qualifying final-track deletion: it may delete a for
 bookmark on the anchor, including when a one-track album finishes. No ownership read precedes this deletion.
 This is distinct from housekeeping, which only deletes recognized supported protocol markers.
 
-## Ordering and deduplication
+## BP-AB-5 Ordering and deduplication
 
 Recognize only exact supported protocol comments when reading album-resume history. Group markers
 by their required non-empty album ID. Choose the representative with the newest server `changed`
@@ -120,7 +120,7 @@ date normalization or invalid-date fallback that changes shared housekeeping ord
 The stable anchor normally guarantees one row per album; grouping remains defensive against older
 experiments, missing IDs, or another implementation.
 
-## Recent-20 retention profile
+## BP-AB-6 Recent-20 retention profile
 
 Protocol v1 has a shared server-storage target of the 20 deduplicated compatible albums with the
 newest bookmark `changed` timestamps. Twenty is a target, not an invariant: temporary excess is
@@ -147,7 +147,7 @@ Clients may display fewer than 20 cards, but a different server-retention limit 
 client preference: incompatible limits would cause clients to fight. A different shared limit
 requires another explicitly defined retention profile or protocol version.
 
-## Synchronization and privacy requirements
+## BP-AB-7 Synchronization and privacy requirements
 
 - Serialize local mutations so a delayed older completion cannot replace newer progress.
 - Apply session-generation protection; responses from a previous login must not publish UI or
@@ -156,7 +156,7 @@ requires another explicitly defined retention profile or protocol version.
   malformed, and unknown-version bookmarks are never housekeeping candidates.
 - Do not log or commit server URLs, credentials, library contents, or personal bookmark payloads.
 
-## Confirmed Navidrome behavior
+## BP-AB-8 Confirmed Navidrome behavior
 
 Live round-trip testing confirmed that bookmarks can be created, read, updated, and deleted;
 comments round-trip unchanged; recreating a bookmark for the same song updates its row and

@@ -33,36 +33,33 @@ Coda is an independent community project and is not affiliated with or endorsed 
 - Continue Listening picks up unfinished albums where you left off.
 - Native media keys, macOS Now Playing integration, and a dedicated immersive Now Playing view.
 
-## Requirements
-
-- macOS 26 or newer on an Apple silicon Mac.
-- A Navidrome server or compatible OpenSubsonic implementation.
-- Network access to that server; HTTPS is recommended outside a trusted network.
-
 ## Install
 
-Download the macOS arm64 ZIP from the latest GitHub release, extract `Coda.app`, and move it to
-`/Applications`.
+Coda needs macOS 26 or newer on an Apple silicon Mac and a Navidrome server or compatible
+OpenSubsonic implementation.
 
-The app is not currently notarized. After reviewing the source, you can remove macOS quarantine
-from a downloaded build with:
+Download the macOS arm64 ZIP from the latest GitHub release, extract `Coda.app`, and move it to
+`/Applications`. The app is not notarized. After reviewing the source, you can remove macOS
+quarantine from a downloaded build with:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Coda.app
 ```
 
-## Build from source
+[Installing Coda](docs/install.md) covers checksums, first launch and optional server tuning.
+To build from source, see [Developing Coda](docs/development.md).
 
-Install Xcode Command Line Tools 26 or newer, Swift 6.2 or newer, and the build dependencies:
+## Documentation
 
-```sh
-brew install meson ninja pkg-config libunibreak graphite2 freetype fribidi harfbuzz libpng
-./scripts/build-app.sh release
-open .build/Coda.app
-```
-
-Tests, debug builds, audio-output checks and design notes are covered in
-[docs/development.md](docs/development.md).
+- [Requirements](docs/requirements.md): what Coda does, with `REQ` ids.
+- Behaviour rules, with `BP` ids: [ReplayGain](docs/behaviour/replaygain.md),
+  [queue and playlist grouping](docs/behaviour/queue-grouping.md),
+  [album resume](docs/behaviour/album-resume.md) and the
+  [Album Resume Bookmark protocol](docs/behaviour/album-resume-bookmarks.md).
+- [Architecture decisions](docs/adr/), with `ADR` ids.
+- Guides: [installing](docs/install.md), [developing](docs/development.md),
+  [releasing](docs/releasing.md) and [the website](docs/website.md).
+- [Release notes](docs/release-notes.md).
 
 ## Privacy
 

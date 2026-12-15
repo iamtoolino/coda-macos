@@ -8,9 +8,9 @@ preparation and packaging.
 
 - A clean `main` checkout containing every intended release commit.
 - The version in `Support/Info.plist` set to the release version.
-- Xcode Command Line Tools, Swift, and the dependencies listed in `docs/development.md`.
-- The long-lived `Coda Local Development` code-signing identity with SHA-1 fingerprint
-  `C0265B406C5DB49A5C626DDA5D1B12EADA89752C` in the login keychain.
+- Xcode Command Line Tools, Swift, and the dependencies listed in [Developing Coda](development.md).
+- The long-lived `Coda Local Development` code-signing identity in the login keychain, matching
+  the fingerprint pinned in `scripts/package-release.sh` (see [ADR-0004](adr/0004-stable-local-signing-identity.md)).
 - An authenticated GitHub CLI session for the final publish step.
 
 The public build is not Developer ID signed or notarized. The local development identity keeps the
@@ -25,9 +25,10 @@ separately reviewed migration because it changes Coda's Keychain and Local Netwo
 1. Confirm the latest public GitHub release and select the next version.
 2. Review the commits and user-facing changes since the previous tag.
 3. Update `CFBundleShortVersionString` in `Support/Info.plist`.
-4. Draft release notes and a short manual verification checklist.
-   GitHub displays the release title separately, so do not repeat `Coda X.Y.Z` as a heading
-   in the notes body. Start with `## What's new` (or `## Fixes` for a fixes-only release).
+4. Add the release's notes at the top of `docs/release-notes.md` under `## Coda X.Y.Z`, and draft
+   a short manual verification checklist. The GitHub release body uses the same notes without
+   that heading, because GitHub shows the release title separately; it starts with
+   `## What's new` (or `## Fixes` for a fixes-only release).
 5. Run the candidate checks:
 
    ```sh

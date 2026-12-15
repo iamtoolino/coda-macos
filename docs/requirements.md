@@ -1,0 +1,72 @@
+# Coda requirements
+
+Coda is a native macOS client for Navidrome and compatible OpenSubsonic servers. It is album-first,
+artwork-led and built for listening on a desktop Mac, usually on the same network as the server.
+
+Each requirement has a stable id, `REQ-<AREA>-<n>`. Detailed rules live in the behaviour documents
+linked from each area.
+
+## Platform (PLAT)
+
+- **REQ-PLAT-1** Coda runs on macOS 26 or newer on Apple silicon, as a native SwiftUI and AppKit app.
+- **REQ-PLAT-2** Coda follows native macOS behaviour for keyboard focus, first click, inactive
+  windows, accessibility, menus and window resizing.
+- **REQ-PLAT-3** Coda responds to media keys and publishes the current track to macOS Now Playing.
+
+## Server and account (SRV)
+
+- **REQ-SRV-1** Coda connects to one Navidrome or OpenSubsonic server with a server address,
+  username and password.
+- **REQ-SRV-2** Release builds store the login only in the Keychain. Debug builds also keep a
+  development copy, described in [Developing Coda](development.md).
+- **REQ-SRV-3** Coda supports sign-in, reconnect and sign-out, and reports an unreachable server
+  without exposing its address in logs.
+
+## Library and browsing (LIB)
+
+- **REQ-LIB-1** Coda offers Home, Search, Artists, Albums, Playlists, album detail and Now Playing.
+- **REQ-LIB-2** Artist pages list albums chronologically, and album detail shows multidisc releases
+  by disc.
+- **REQ-LIB-3** Compilations show each track's artist, and Various Artists opens as a compilation
+  collection.
+- **REQ-LIB-4** Users can rate albums and see their ratings while browsing and in Now Playing.
+- **REQ-LIB-5** While Albums or Artists scrolls, the toolbar names the visible range, such as
+  "Added in September" or "A – C".
+- **REQ-LIB-6** Home shows Continue Listening for unfinished albums
+  ([album resume](behaviour/album-resume.md)).
+
+## Queue (QUEUE)
+
+- **REQ-QUEUE-1** The queue is visible and editable: selection, drag-and-drop reordering, removal,
+  undoable Clear Queue and saving as a playlist.
+- **REQ-QUEUE-2** The queue and playlists group contiguous tracks of one album
+  ([queue grouping](behaviour/queue-grouping.md)).
+- **REQ-QUEUE-3** The queue docks beside the content in wide windows and slides in from the right
+  edge in narrow ones.
+- **REQ-QUEUE-4** Coda restores the saved queue on launch and supports OpenSubsonic queue handoff
+  with other clients.
+
+## Playback (PLAY)
+
+- **REQ-PLAY-1** Coda streams the original file format without server transcoding.
+- **REQ-PLAY-2** Track transitions are sample-exact gapless in common formats.
+- **REQ-PLAY-3** Coda supports play, pause, seek, skip and scrobbling to the server.
+- **REQ-PLAY-4** Optional ReplayGain chooses album or track gain automatically
+  ([ReplayGain](behaviour/replaygain.md)).
+- **REQ-PLAY-5** Coda records unfinished albums as bookmarks other clients can read
+  ([Album Resume Bookmark protocol](behaviour/album-resume-bookmarks.md)).
+
+## Appearance (UI)
+
+- **REQ-UI-1** The interface is dark and artwork-led, with accents derived from the current album
+  cover and Liquid Glass controls.
+- **REQ-UI-2** Now Playing is a dedicated immersive view whose cover, background and accents follow
+  every track change.
+
+## Privacy (PRIV)
+
+- **REQ-PRIV-1** Coda contains no analytics, advertising or tracking and talks only to the server
+  the user configured.
+- **REQ-PRIV-2** Logs, errors and diagnostics never contain credentials, the server address or
+  library contents.
+- **REQ-PRIV-3** Artwork is cached in memory only ([ADR-0003](adr/0003-memory-only-artwork-cache.md)).
