@@ -279,34 +279,36 @@ struct PlaybackTransportControls: View {
   }
 }
 
-/// Now Playing's speaker, beside the queue's button. Its slider opens on its left, as in the capsule.
-struct NowPlayingSpeakerButton: View {
-  @EnvironmentObject private var player: PlayerController
-  @Binding var showsVolume: Bool
-  @Binding var isHovered: Bool
-
-  var body: some View {
-    let title = showsVolume ? "Hide Volume" : "Show Volume"
-    Button(title, systemImage: player.speakerSymbol) { showsVolume.toggle() }
-      .help(title)
-      .onHover { isHovered = $0 }
-  }
-}
-
-struct NowPlayingVolumeSlider: View {
+/// Now Playing's volume in the toolbar: the slider slides in left of the speaker and widens their glass.
+struct NowPlayingVolume: View {
   @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
+  /// The system dims its own toolbar buttons in an inactive window, not a view with a slider beside the button.
+  @Environment(\.appearsActive) private var appearsActive
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Binding var showsVolume: Bool
-  let speakerIsHovered: Bool
+  let sliderWidth: CGFloat
   @State private var isHovered = false
   @State private var movesVolume = false
 
   var body: some View {
-    PlaybackVolumeSlider(isMoving: $movesVolume)
-      .frame(width: 110)
-      .padding(.horizontal, 10)
-      .onHover { isHovered = $0 }
-      // In the library the volume is the capsule's.
-      .closesVolume($showsVolume, isHeld: isHovered || speakerIsHovered || movesVolume || !nowPlaying.isPresented)
+    HStack(spacing: 0) {
+      if showsVolume {
+        PlaybackVolumeSlider(isMoving: $movesVolume)
+          .frame(width: sliderWidth)
+          .padding(.horizontal, 8)
+          .transition(.opacity)
+      }
+      PlaybackSpeakerButton(showsVolume: $showsVolume)
+    }
+    .padding(.horizontal, 4)
+    .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0), value: showsVolume)
+    // Laid out with the toolbar, not flying in from its corner, as Now Playing opens.
+    .id(nowPlaying.coversQueueColumn)
+    .transaction(value: nowPlaying.coversQueueColumn) { $0.disablesAnimations = true; $0.animation = nil }
+    .opacity(appearsActive ? 1 : 0.33)
+    .onHover { isHovered = $0 }
+    // In the library the volume is the capsule's.
+    .closesVolume($showsVolume, isHeld: isHovered || movesVolume || !nowPlaying.isPresented)
   }
 }
 
@@ -346,19 +348,17 @@ private struct PlaybackSpeakerButton: View {
   @Binding var showsVolume: Bool
 
   var body: some View {
-    PlaybackGlyphButton(title: showsVolume ? "Hide Volume" : "Show Volume", symbol: player.speakerSymbol, size: 14) {
+    PlaybackGlyphButton(title: showsVolume ? "Hide Volume" : "Show Volume", symbol: symbol, size: 14) {
       showsVolume.toggle()
     }
     .opacity(player.isEffectivelyMuted && !showsVolume ? 0.55 : 1)
     .background { if showsVolume { Circle().fill(.white.opacity(0.16)) } }
   }
-}
 
-extension PlayerController {
-  fileprivate var speakerSymbol: String {
-    if isEffectivelyMuted { return "speaker.slash.fill" }
-    if volume < 0.34 { return "speaker.wave.1.fill" }
-    return volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+  private var symbol: String {
+    if player.isEffectivelyMuted { return "speaker.slash.fill" }
+    if player.volume < 0.34 { return "speaker.wave.1.fill" }
+    return player.volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
   }
 }
 

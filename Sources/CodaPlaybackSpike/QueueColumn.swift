@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import SwiftUI
@@ -41,11 +42,13 @@ struct QueueColumnContent: View {
   @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
   @Environment(LibrarySearch.self) private var search
   @Environment(QueueColumn.self) private var queueColumn
-  @Binding var showsVolume: Bool
-  @Binding var speakerIsHovered: Bool
+  /// The system pushes the column's button into » beside the open search field until the empty item has been away once.
+  @Binding var buttonFitsBesideField: Bool
   @State private var width = CodaWindowMetrics.queueMinimumWidth
-  /// Room for the magnifier and the buttons, too little for a field.
-  private var roomForButtons: CGFloat { nowPlaying.coversQueueColumn ? 225 : 185 }
+  /// Until the column has slid out of the way: while its part is wide, the search would open into a field.
+  @State private var holdsField = true
+  /// Room for the magnifier and the button, too little for a field.
+  private static let roomForButtons: CGFloat = 185
 
   var body: some View {
     QueueList()
@@ -55,20 +58,49 @@ struct QueueColumnContent: View {
         QueueColumnSurface()
           .ignoresSafeArea()
       }
+      .onChange(of: width) { limitSearchField() }
+      .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { minX in
+        guard nowPlaying.coversQueueColumn, let window = nowPlaying.playbackWindow else { return }
+        if window.frame.width - minX < Self.roomForButtons { letGoOfField() }
+      }
+      .task(id: nowPlaying.coversQueueColumn) {
+        if nowPlaying.coversQueueColumn, queueColumn.isShown { try? await Task.sleep(for: NowPlayingPresentationMotion.columnRest) }
+        guard !Task.isCancelled else { return }
+        if nowPlaying.coversQueueColumn { letGoOfField() } else { holdsField = true }
+      }
       // In the column's part of the toolbar, also while the column is hidden: without room there for a field the system
       // shows the search as a magnifier. The empty item takes that room, as `.searchToolbarBehavior` is for iOS only.
       .toolbar {
-        ToolbarItem { Color.clear.frame(minWidth: 0, maxWidth: max(0, width - roomForButtons)).frame(height: 1).accessibilityHidden(true) }
-          .sharedBackgroundVisibility(.hidden)
-          .hidden(search.fieldIsOpen || !queueColumn.isShown)
+        // Left out, not hidden: a hidden item keeps its room, a gap beside Now Playing's volume.
+        if holdsField {
+          ToolbarItem { Color.clear.frame(width: max(0, width - Self.roomForButtons), height: 1).accessibilityHidden(true) }
+            .sharedBackgroundVisibility(.hidden)
+            .hidden(search.fieldIsOpen || !queueColumn.isShown)
+        }
         ToolbarSpacer(.flexible)
-        // One group with the queue's button, in the same place whether the column is shown or not. It comes and goes with
-        // the column: the toolbar, too, loses an item that turns round on its way.
-        ToolbarItem { NowPlayingSpeakerButton(showsVolume: $showsVolume, isHovered: $speakerIsHovered) }
-          .hidden(search.fieldIsOpen || !nowPlaying.coversQueueColumn)
         ToolbarItem { QueueColumnToggle() }
-          .hidden(search.fieldIsOpen)
+          .hidden(search.fieldIsOpen && !buttonFitsBesideField)
       }
+  }
+
+  private func letGoOfField() {
+    holdsField = false
+    // With a wider field the page's button stays in use.
+    buttonFitsBesideField = limitSearchField()
+  }
+
+  /// The open search field is as wide as the column. SwiftUI has no width for it, the system's own choice is wider once
+  /// the empty item has been away, and `preferredWidthForSearchField` doesn't lower its maximum.
+  @discardableResult
+  private func limitSearchField() -> Bool {
+    let items = nowPlaying.playbackWindow?.toolbar?.items ?? []
+    guard let view = items.lazy.compactMap({ $0 as? NSSearchToolbarItem }).first?.searchField.superview,
+      let limit = view.constraints.first(where: {
+        $0.firstItem === view && $0.firstAttribute == .width && $0.relation == .lessThanOrEqual && $0.secondItem == nil
+      })
+    else { return false }
+    limit.constant = max(width, CodaWindowMetrics.queueMinimumWidth) - 15
+    return true
   }
 }
 

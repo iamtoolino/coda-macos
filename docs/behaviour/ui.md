@@ -41,6 +41,7 @@ is listed here, with its reason also beside the code.
 | Hidden button for Esc | SwiftUI gives a view without the keyboard no Esc |
 | Empty toolbar item without a connection | the title bar is lower without one, and the window's buttons would jump |
 | Empty toolbar item over the queue, as wide as the room beside the buttons | with room for it the system shows the search as an open field, never as a magnifier |
+| Width limit on the system's search field | SwiftUI has none, and the system makes the field wider than the queue once Now Playing has been open |
 | Now Playing measured for its cover | no system container makes one view as large as the room the others leave |
 | Playback capsule | the system has no transport bar; its buttons and volume slider are the system's |
 | Seek line | a `Slider` moves in steps with each time update and draws no line this thin, and a continuous fill in SwiftUI redraws every frame |
@@ -175,9 +176,9 @@ is listed here, with its reason also beside the code.
 ## BP-UI-13 Now Playing and Up Next
 
 - Now Playing takes the whole window. The queue column and the controls at the page's foot step aside
-  and come back as they were. The toolbar stays and gains the speaker, in one group with
-  the queue's button. The volume opens to the left of both, which stay in place. Show Queue goes back to
-  the library with the column open.
+  and come back as they were. The toolbar stays and gains the speaker beside
+  the queue's button. A click on it slides the volume in on its left, in the same glass, and no other
+  button moves. Show Queue goes back to the library with the column open.
 - It opens with ⌘E or from the controls (BP-UI-4), and by itself after a minute without input while
   music plays. BP-UI-1 says how it closes.
 - The player stands on the left, Up Next on the right. Without room for both the player stands alone,

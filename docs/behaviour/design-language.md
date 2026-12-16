@@ -192,8 +192,8 @@ System controls first (ADR-0006). The ones of Coda's own are listed with their r
 | Albums sort | pills while all six labels fit beside the count, else one pop-up button | `Picker(.segmented)` → `Picker(.menu)`, decided once per width bucket |
 | Home, Artists, Albums | words, or symbols when the page is under 760 and the queue hidden; nothing lit in search and Now Playing, where they go under 700 | `Picker(.segmented)` at `.principal` |
 | Show/Hide Queue | toolbar button `sidebar.trailing`, never lit: the column shows the state | `Button` with `Label("Show Queue"/"Hide Queue")`, not a toggle |
-| Volume in Now Playing | speaker (`speaker.wave.1…3.fill`, `speaker.slash.fill` muted) in one glass group with Show/Hide Queue; the 110 slider opens in a group of its own to the left | `Button` with `Label`, `Slider` |
-| Search | a magnifier; open, a field as wide as the queue at its default width | `.searchable` (BP-UI-3) |
+| Volume in Now Playing | speaker (`speaker.wave.1…3.fill`, `speaker.slash.fill` muted) left of Show/Hide Queue; a click slides the slider (120; 88 in windows under 1000) in left of the speaker, widens their glass to the left and lights the speaker | one toolbar item with `Slider` and `Button` |
+| Search | a magnifier; open, a field as wide as the queue | `.searchable` (BP-UI-3) |
 | Continue from another device | toolbar button `laptopcomputer.and.iphone` with a small dot, only while there is an offer | `Button` with `Label`, `.badge`, `.popover` |
 | Artist page order | one arrow that turns with the order (`arrow.down` oldest first, `arrow.up` newest first) in `CodaInk.secondary`; tooltip "Oldest First" / "Newest First" | `Button`, `.buttonStyle(.plain)` |
 | link | text in the `text` accent, underlined under the pointer | `.buttonStyle(.plain)` |
@@ -265,12 +265,13 @@ Type-select works in every list of names.
 | a root starting over, a search's first results | fade only, 0.18 s (`Motion.sectionFade`) |
 | a step less than 150 ms after the one before | instant |
 | shelf paging | 0.26 s slide |
+| Now Playing's volume opening and closing | 0.28 s spring without bounce |
 | Now Playing opening and closing | 0.34 s ease-in-out for everything it changes (`NowPlayingPresentationMotion`) |
 | accent change | 0.35 s cross-fade of the backdrop |
 | Reduce Motion | fades only, same durations |
 
 Only opacity and position move: no blur, no scale on big images, no `matchedGeometryEffect` across pages, nothing that
-animates layout but the system's own queue column, which the page follows. A new step drops the running one; nothing queues.
+animates layout but the system's own queue column, which the page follows, and the glass of Now Playing's volume. A new step drops the running one; nothing queues.
 
 ## BP-DL-11 Empty, loading and error states
 

@@ -32,7 +32,7 @@ struct ContentView: View {
   @State private var pageWidth: CGFloat = 1_280
   /// The volume in the capsule, or in Now Playing's toolbar.
   @State private var showsVolume = false
-  @State private var speakerIsHovered = false
+  @State private var buttonFitsBesideField = false
 
   var body: some View {
     ZStack {
@@ -66,11 +66,9 @@ struct ContentView: View {
       .opacity(0)
       .accessibilityHidden(true)
     }
-    .onChange(of: nowPlayingPresentation.isPresented) {
-      showsVolume = false
-      // The speaker goes without a last word from the pointer.
-      speakerIsHovered = false
-    }
+    .onChange(of: nowPlayingPresentation.isPresented) { showsVolume = false }
+    // Another connection starts with a new toolbar.
+    .onChange(of: session.hasEstablishedConnection) { buttonFitsBesideField = false }
     .task(id: session.activeSessionID) { await session.checkForLibraryChanges() }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       Task { await session.checkForLibraryChanges() }
@@ -116,7 +114,7 @@ struct ContentView: View {
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
       .toolbar { pageToolbar }
       .inspector(isPresented: queueIsPresented) {
-        QueueColumnContent(showsVolume: $showsVolume, speakerIsHovered: $speakerIsHovered)
+        QueueColumnContent(buttonFitsBesideField: $buttonFitsBesideField)
           .inspectorColumnWidth(
             min: CodaWindowMetrics.queueMinimumWidth,
             ideal: CodaWindowMetrics.queueMinimumWidth,
@@ -138,14 +136,13 @@ struct ContentView: View {
     ToolbarSpacer(.flexible)
     // Hidden, not left out or empty, here and below: an item that comes or goes leaves others in », or the open search
     // field wider than the queue column.
-    // Left of the speaker, which is in the queue column's part: that part is too narrow for both once the column is gone.
-    ToolbarItem { NowPlayingVolumeSlider(showsVolume: $showsVolume, speakerIsHovered: speakerIsHovered) }
-      .hidden(!nowPlayingPresentation.isPresented || !showsVolume)
     ToolbarItem { ContinueFromButton(queue: queueHandoff.continueQueue) }
       .hidden(queueHandoff.continueQueue == nil)
-    // Beside the open search field, which fills the queue column's part of the toolbar and would push it into ».
+    // Beside the open search field, as long as the system pushes the column's own button into ».
     ToolbarItem { QueueColumnToggle() }
-      .hidden(!search.fieldIsOpen)
+      .hidden(!search.fieldIsOpen || buttonFitsBesideField)
+    ToolbarItem { NowPlayingVolume(showsVolume: $showsVolume, sliderWidth: pageWidth < 1_000 ? 88 : 120) }
+      .hidden(!nowPlayingPresentation.coversQueueColumn)
   }
 
   /// Now Playing takes the whole window, and the column comes back as it was.
