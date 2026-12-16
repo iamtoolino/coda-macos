@@ -77,6 +77,8 @@ final class AppSession: ObservableObject {
   private let urlSession: URLSession
   private let loadLogin: @Sendable () throws -> StoredLogin?
   private let saveLogin: @Sendable (StoredLogin) throws -> Void
+  private let deleteLogin: @Sendable () throws -> Void
+  private let loginStore = DispatchQueue(label: "io.github.iamtoolino.coda.login-store", qos: .userInitiated)
   private var connectionAttemptID: UUID?
   private var ratingUpdateSessionID: UUID?
 
@@ -96,13 +98,15 @@ final class AppSession: ObservableObject {
     firstRetryDelay: Duration = .seconds(2),
     longestRetryDelay: Duration = .seconds(60),
     loadLogin: @escaping @Sendable () throws -> StoredLogin? = { try CredentialStore.load() },
-    saveLogin: @escaping @Sendable (StoredLogin) throws -> Void = { try CredentialStore.save($0) }
+    saveLogin: @escaping @Sendable (StoredLogin) throws -> Void = { try CredentialStore.save($0) },
+    deleteLogin: @escaping @Sendable () throws -> Void = { try CredentialStore.delete() }
   ) {
     self.urlSession = urlSession
     self.firstRetryDelay = firstRetryDelay
     self.longestRetryDelay = longestRetryDelay
     self.loadLogin = loadLogin
     self.saveLogin = saveLogin
+    self.deleteLogin = deleteLogin
     guard loadCredentials else { return }
     do {
       guard let login = try loadLogin() else { return }
@@ -215,19 +219,22 @@ final class AppSession: ObservableObject {
     resetConnectionState(to: .disconnected)
     defer { isSigningOut = false }
     do {
-      try await Task.detached(priority: .userInitiated) {
-        try CredentialStore.delete()
-      }.value
+      try await inLoginStore(deleteLogin)
     } catch {
       connectionState = .failed(error.localizedDescription)
     }
   }
 
   private func loadStoredLogin() async throws -> StoredLogin? {
-    let loadLogin = loadLogin
-    return try await Task.detached(priority: .userInitiated) {
-      try loadLogin()
-    }.value
+    try await inLoginStore(loadLogin)
+  }
+
+  /// Away from the main thread, and in the order asked for: a save that is on its way when the user signs out must not
+  /// come after the delete.
+  private func inLoginStore<Output: Sendable>(_ work: @escaping @Sendable () throws -> Output) async throws -> Output {
+    try await withCheckedThrowingContinuation { continuation in
+      loginStore.async { continuation.resume(with: Result(catching: work)) }
+    }
   }
 
   private func establishConnection(
@@ -264,10 +271,7 @@ final class AppSession: ObservableObject {
       // Do not publish a connected session while Sign Out could race an older save. A retry ends its quiet part
       // here: while connecting, no other login can be entered or saved.
       connectionState = .connecting
-      let saveLogin = saveLogin
-      try await Task.detached(priority: .userInitiated) {
-        try saveLogin(loginToStore)
-      }.value
+      try await inLoginStore { [saveLogin] in try saveLogin(loginToStore) }
       try Task.checkCancellation()
       guard attemptID == connectionAttemptID else { throw CancellationError() }
     }
@@ -383,7 +387,7 @@ final class AppSession: ObservableObject {
   private func resetConnectionState(to state: ConnectionState) {
     stopRetryingConnection()
     usesSavedLogin = false
-    ArtworkImageCache.shared.resetMemory()
+    ArtworkImageCache.shared.forgetEverything()
     client = nil
     configuration = nil
     activeSessionID = nil
@@ -392,6 +396,7 @@ final class AppSession: ObservableObject {
     handledPlayQueueIdentity = nil
     albumRatingOverrides.removeAll()
     albumFavouriteOverrides.removeAll()
+    favouriteUpdates.removeAll()
     isUpdatingAlbumRating = false
     actionFailure = nil
     ratingUpdateSessionID = nil
@@ -458,8 +463,11 @@ final class AppSession: ObservableObject {
     guard let request = sessionRequestContext(), favouriteUpdates.insert(album.id).inserted else { return }
     albumChanges += 1
     defer {
-      favouriteUpdates.remove(album.id)
-      albumChanges += 1
+      // A new session starts without them, and may have one of its own for the album.
+      if isCurrent(request) {
+        favouriteUpdates.remove(album.id)
+        albumChanges += 1
+      }
     }
     let previous = self.isFavourite(album)
     albumFavouriteOverrides[album.id] = isFavourite

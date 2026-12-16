@@ -217,7 +217,7 @@ struct PlaybackTests {
     #expect(backend.loadCalls.last?.autoplay == true)
   }
 
-  @Test("REQ-QUEUE-4: a place saved at a song's end starts just before that end")
+  @Test("REQ-QUEUE-5: a place saved at a song's end starts just before that end")
   func savedPlaceAtTheEndStartsBeforeIt() {
     #expect(PlayerController.startPosition(235, durationSeconds: 235) == 233)
     #expect(PlayerController.startPosition(100, durationSeconds: 235) == 100)

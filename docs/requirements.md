@@ -28,6 +28,7 @@ linked from each area.
 - **REQ-SRV-5** While the server cannot be reached, Coda keeps trying and connects once it answers.
   It waits 2 seconds before the first try and up to 60 seconds between later ones. It does not
   retry a refused login, and it stops when the user edits the login.
+- **REQ-SRV-6** Over https Coda connects and plays only when macOS trusts the server's certificate.
 
 ## Library and browsing (LIB)
 
@@ -59,7 +60,8 @@ linked from each area.
   remembers that.
 - **REQ-QUEUE-4** Coda supports OpenSubsonic queue handoff with other clients. A queue
   from another client is offered by a toolbar button that shows only while there is an offer. Coda
-  never changes the page, scrolls or closes Now Playing for it.
+  never changes the page, scrolls or closes Now Playing for it. An offer comes only while nothing plays
+  here. Not Now drops it until a client saves its queue again.
 - **REQ-QUEUE-5** Coda keeps its own queue on this Mac and restores it on launch, paused at its
   place, whatever other clients saved ([ADR-0008](adr/0008-own-queue-on-disk.md)). A place saved at
   the very end of a song resumes just before that end.
@@ -94,9 +96,9 @@ linked from each area.
   on a grey square, never an empty slot.
 - **REQ-UI-5** Coda uses the system's controls. Each exception is listed with its reason in
   [interface behaviour](behaviour/ui.md#bp-ui-3-exceptions-to-system-controls).
-- **REQ-UI-6** Every album, artist and playlist opens with a click on its cover or row. Every album,
-  playlist and song plays with ▶. All four can be dragged to the queue and have a
-  menu.
+- **REQ-UI-6** Every album, artist and playlist opens with a click on its cover or row. Albums and
+  playlists play with ▶, songs with a double-click or Return, and with ▶ where their row has a cover
+  outside the queue. All four can be dragged to the queue and have a menu.
 - **REQ-UI-7** A song change never moves anything in Now Playing; long text is cut.
 - **REQ-UI-8** VoiceOver reaches everything that otherwise appears only under the pointer.
 

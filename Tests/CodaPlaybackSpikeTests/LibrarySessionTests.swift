@@ -32,6 +32,29 @@ struct LibrarySessionTests {
     #expect(session.isFavourite(marked))
   }
 
+  @Test("BP-UI-5: a favourite's late answer leaves the next session's alone")
+  func favouriteAcrossSessions() async {
+    let held = StubServer.Held()
+    let session = await StubServer.connectedSession(["star": .held(held), "unstar": .held(held)])
+    let album = RemoteAlbum(id: "a", name: "A")
+    let first = Task { await session.setFavourite(true, album: album) }
+    await waitUntil { held.count == 1 }
+    await session.logIn(
+      server: session.configuration!.serverURL.absoluteString, username: "listener", password: "secret")
+    #expect(!session.isUpdatingAlbums)
+    let second = Task { await session.setFavourite(true, album: album) }
+    await waitUntil { held.count == 2 }
+    let changes = session.albumChanges
+    held.answerFirst()
+    await first.value
+    #expect(session.isUpdatingAlbums)
+    #expect(session.albumChanges == changes)
+    held.answerFirst()
+    await second.value
+    #expect(!session.isUpdatingAlbums)
+    #expect(session.isFavourite(album))
+  }
+
   @Test("reading an album again takes what another app changed")
   func changesFromElsewhere() async throws {
     let session = await StubServer.connectedSession([
@@ -95,6 +118,20 @@ struct LibraryPlaybackTests {
     #expect(player.currentIndex == 2)
   }
 
+  @Test("BP-AR-1: an unfinished album whose saved song is gone leaves what plays alone")
+  func resumesNothingWithoutItsSong() async {
+    let session = await StubServer.connectedSession(["getAlbum": answer])
+    let player = PlayerController(backend: TestPlaybackBackend())
+    session.play(songs: [RemoteSong(id: "now", title: "Now")], with: player)
+    session.resume(AlbumResumeItem(album: album, anchorSongID: "1", resumeSongID: "gone", changed: ""), with: player)
+    await waitUntil { session.cachedAlbumPage(id: "a") != nil }
+    session.perform(.addToQueue, albums: [album], in: player)
+    await waitUntil { player.queue.count > 1 }
+    #expect(player.queue.map(\.sourceID) == ["now", "1", "2", "3"])
+    #expect(player.currentIndex == 0)
+    #expect(player.isPlaying)
+  }
+
   @Test("something played while an album is read wins over it")
   func latestPlayWins() async {
     let session = await StubServer.connectedSession(["getAlbum": answer])
@@ -146,7 +183,15 @@ struct LibraryPlaybackTests {
 
 /// A server that answers each endpoint with a fixed body. Each session has its own host, so tests can run together.
 final class StubServer: URLProtocol, @unchecked Sendable {
+  /// Answers "ok" when the test says so, the oldest request first.
+  final class Held: Sendable {
+    fileprivate let requests = Mutex<[@Sendable () -> Void]>([])
+    var count: Int { requests.withLock { $0.count } }
+    func answerFirst() { requests.withLock { $0.removeFirst() }() }
+  }
+
   enum Answer: Sendable {
+    case held(Held)
     case fields(String)
     case refused
     /// From the request's query.
@@ -174,14 +219,22 @@ final class StubServer: URLProtocol, @unchecked Sendable {
   override func startLoading() {
     guard let url = request.url, let host = url.host() else { return }
     let endpoint = url.deletingPathExtension().lastPathComponent
+    let answer = Self.answers.withLock { $0[host]?[endpoint] }
+    if case .held(let held) = answer {
+      return held.requests.withLock { $0.append { self.send(#""status":"ok""#, to: url) } }
+    }
     let content =
-      switch Self.answers.withLock({ $0[host]?[endpoint] }) {
+      switch answer {
       case .fields(let fields): #""status":"ok",\#(fields)"#
       case .reply(let fields):
         #""status":"ok",\#(fields(Self.query(of: url)))"#
       case .refused: #""status":"failed","error":{"code":50,"message":"Refused"}"#
-      case nil: #""status":"ok""#
+      case .held, nil: #""status":"ok""#
       }
+    send(content, to: url)
+  }
+
+  private func send(_ content: String, to url: URL) {
     let response = HTTPURLResponse(
       url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

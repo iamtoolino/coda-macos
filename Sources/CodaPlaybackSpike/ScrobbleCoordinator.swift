@@ -44,6 +44,7 @@ final class ScrobbleCoordinator: ObservableObject {
   private let player: PlayerController
   private var cancellables: Set<AnyCancellable> = []
   private var nowPlayingTask: Task<Void, Never>?
+  private var reportedOccurrenceID: UUID?
   private var submissionTasks: [UUID: Task<Void, Never>] = [:]
 
   init(session: AppSession, player: PlayerController) {
@@ -53,12 +54,11 @@ final class ScrobbleCoordinator: ObservableObject {
   }
 
   private func observePlayback() {
-    player.$playbackOccurrenceID
-      .removeDuplicates()
-      .dropFirst()
-      .sink { [weak self] occurrenceID in
+    player.$playbackOccurrenceID.removeDuplicates().map { _ in }
+      .merge(with: player.$isPlaying.removeDuplicates().map { _ in })
+      .sink { [weak self] in
         Task { @MainActor [weak self] in
-          self?.beginOccurrence(occurrenceID)
+          self?.reportNowPlaying()
         }
       }
       .store(in: &cancellables)
@@ -84,14 +84,17 @@ final class ScrobbleCoordinator: ObservableObject {
       .store(in: &cancellables)
   }
 
-  private func beginOccurrence(_ occurrenceID: UUID?) {
+  /// Once for each time a song plays, and not for one that only waits, such as a restored queue's (REQ-PLAY-3).
+  private func reportNowPlaying() {
+    let occurrenceID = player.playbackOccurrenceID
+    guard occurrenceID != reportedOccurrenceID else { return }
     nowPlayingTask?.cancel()
     nowPlayingTask = nil
-
-    guard occurrenceID != nil, let entry = player.currentEntry,
+    guard occurrenceID != nil, player.isPlaying, let entry = player.currentEntry,
       let request = requestContext(songID: entry.sourceID)
     else { return }
 
+    reportedOccurrenceID = occurrenceID
     nowPlayingTask = launchScrobble(
       request: request,
       submission: false,

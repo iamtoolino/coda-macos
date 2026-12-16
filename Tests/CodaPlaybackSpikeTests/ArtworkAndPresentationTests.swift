@@ -132,6 +132,21 @@ struct ArtworkAndPresentationTests {
     #expect(responseCache.cachedResponse(for: retainedRequest)?.data == Data("retained".utf8))
   }
 
+  @Test("REQ-SRV-3: signing out leaves no cover's answer, whose address carries the login")
+  func signOutForgetsCoverAnswers() throws {
+    let responses = URLCache(memoryCapacity: 1 * 1_024 * 1_024, diskCapacity: 0)
+    let cache = ArtworkImageCache(
+      responseCache: responses, session: ArtworkURLCachePolicy.makeSession(cache: responses))
+    let url = try #require(URL(string: "https://music.example.test/cover?t=token"))
+    let request = ArtworkURLCachePolicy.request(for: url)
+    let response = try #require(HTTPURLResponse(
+      url: url, statusCode: 200, httpVersion: nil, headerFields: ["Cache-Control": "max-age=3600"]))
+    responses.storeCachedResponse(CachedURLResponse(response: response, data: Data("cover".utf8)), for: request)
+    #expect(responses.cachedResponse(for: request) != nil)
+    cache.forgetEverything()
+    #expect(responses.cachedResponse(for: request) == nil)
+  }
+
   @Test("REQ-UI-4: a decoded cover is available synchronously until it is invalidated")
   func decodedCoverIsAvailableSynchronously() async throws {
     let responseCache = URLCache(memoryCapacity: 1 * 1_024 * 1_024, diskCapacity: 0)

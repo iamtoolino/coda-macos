@@ -69,8 +69,23 @@ CodaMPV *coda_mpv_create(void) {
     return NULL;
   }
 
-  const char *options[][2] = {
+  // Without one of these Coda would not be safe to use, so it does not start (REQ-SRV-6, REQ-PRIV-1).
+  const char *required[][2] = {
     {"config", "no"},
+    // mpv's default accepts any certificate, and the stream's address carries the login.
+    {"tls-verify", "yes"},
+    // A "song" that is really a playlist must not send mpv to other servers.
+    {"access-references", "no"},
+  };
+  for (size_t index = 0; index < sizeof(required) / sizeof(required[0]); index++) {
+    if (mpv_set_option_string(engine->handle, required[index][0], required[index][1]) < 0) {
+      mpv_terminate_destroy(engine->handle);
+      free(engine);
+      return NULL;
+    }
+  }
+
+  const char *options[][2] = {
     {"load-scripts", "no"},
     {"video", "no"},
     {"audio-display", "no"},

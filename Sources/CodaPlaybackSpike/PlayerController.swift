@@ -563,7 +563,7 @@ final class PlayerController: ObservableObject {
   static let startEndMarginSeconds = 2.0
 
   /// Where the engine starts a song asked for at `position`: never in its last seconds. mpv finds no frame to start
-  /// from at the very end and fails the load, which a saved queue's place can ask for (REQ-QUEUE-4).
+  /// from at the very end and fails the load, which a saved queue's place can ask for (REQ-QUEUE-5).
   static func startPosition(_ position: Double, durationSeconds: Int) -> Double {
     let position = max(0, position)
     guard durationSeconds > 0 else { return position }

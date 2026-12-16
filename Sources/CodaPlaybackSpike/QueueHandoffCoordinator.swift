@@ -154,8 +154,9 @@ final class QueueHandoffCoordinator: ObservableObject {
       playlistName: kept.playlistName)
   }
 
+  /// Only what is not saved yet: after the save at a pause another client may have saved a newer queue (ADR-0008).
   func prepareTerminationSave() -> QueueHandoffTerminationSave? {
-    guard ownership == .local, let client = session.client,
+    guard ownership == .local, player.isPlaying || pauseSavePending, let client = session.client,
       session.activeSessionID != nil
     else { return nil }
 
@@ -464,6 +465,8 @@ final class QueueHandoffCoordinator: ObservableObject {
       restoredEntryIDs = []
       player.clear()
     }
+    // A reconnection while playing leaves the server's queue this Mac's, so its saves go on.
+    if previousAccount == account, player.isPlaying { ownership = .local }
     restoreOwnQueue()
     scheduleRefresh(after: .milliseconds(250))
   }
@@ -479,7 +482,7 @@ final class QueueHandoffCoordinator: ObservableObject {
     case .restore:
       guard let queue else { return }
       session.markPlayQueueHandled(queue)
-      ownership = .local
+      ownership = .none
       session.play(
         songs: queue.songs,
         startAt: queue.resolvedCurrentIndex,
@@ -487,6 +490,9 @@ final class QueueHandoffCoordinator: ObservableObject {
         startsPlaying: false,
         with: player
       )
+      // Kept here, but like the queue from the file not sent back until it is played or edited.
+      restoredEntryIDs = player.queueEntryIDs
+      keepOwnQueue()
     case .offer:
       cancelSavePipeline()
       ownership = .none

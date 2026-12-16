@@ -13,8 +13,11 @@ back when it connects. The server's saved queue is for handing over between clie
 
 - After a lost connection the queue in the player stays. Signing in to another account clears it.
   Another client's queue replaces it only with Continue.
-- A queue that was put back is not saved to the server until the user plays or edits it, so it never
-  writes over another client's queue by itself.
+- A queue that was put back, from the file or the server, is not saved to the server until the user
+  plays or edits it, so it never writes over another client's queue by itself.
+- Quitting saves to the server only while playing, or when the last pause or edit is not saved there
+  yet. A Coda left paused never writes over a queue another client saved meanwhile.
+- Connecting again to the same account while playing goes on saving to the server.
 - When the server can't be asked, the next answer counts as the first.
 - The file is written when the queue, the current song or playing changes, every 15 seconds while
   playing and before Coda quits, whoever saved the server's queue last.

@@ -120,6 +120,63 @@ struct OwnQueueTests {
     #expect(started.player.queue.map(\.sourceID) == ["8"])
   }
 
+  @Test("ADR-0008: the server's copy is kept here, and not written back until it is played")
+  func serverCopyIsNotWrittenBack() async {
+    let saves = Mutex(0)
+    let session = await StubServer.connectedSession([
+      "getPlayQueue": .fields(Self.ours),
+      "savePlayQueue": .reply { _ in saves.withLock { $0 += 1 }; return #""x":0"# },
+    ])
+    let started = await launch(session)
+    await started.coordinator.refreshRemoteQueue()
+    #expect(started.player.queue.map(\.sourceID) == ["8"])
+    await settle()
+    await waitUntil { FileManager.default.fileExists(atPath: url.path) }
+    #expect(FileManager.default.fileExists(atPath: url.path))
+    #expect(started.coordinator.prepareTerminationSave() == nil)
+    try? await Task.sleep(for: .milliseconds(100))
+    #expect(saves.withLock { $0 } == 0)
+    started.player.play()
+    await waitUntil { saves.withLock { $0 } > 0 }
+    #expect(saves.withLock { $0 } > 0)
+  }
+
+  @Test("ADR-0008: quitting while paused doesn't write over what another client saved meanwhile")
+  func quittingPaused() async {
+    let saves = StubServer.Held()
+    let session = await StubServer.connectedSession(["savePlayQueue": .held(saves)])
+    let started = await launch(session)
+    session.play(songs: songs, with: started.player)
+    await settle()
+    #expect(started.coordinator.prepareTerminationSave() != nil)
+
+    started.player.pause()
+    await waitUntil { saves.count == 1 }
+    saves.answerFirst()
+    try? await Task.sleep(for: .milliseconds(100))
+    #expect(started.coordinator.prepareTerminationSave() == nil)
+
+    started.player.play()
+    await settle()
+    started.player.pause()
+    await waitUntil { saves.count == 1 }
+    #expect(started.coordinator.prepareTerminationSave() != nil, "the pause is not saved yet")
+    saves.answerFirst()
+  }
+
+  @Test("ADR-0008: connecting again while playing goes on saving")
+  func reconnectingWhilePlaying() async {
+    let session = await StubServer.connectedSession()
+    let started = await launch(session)
+    session.play(songs: songs, with: started.player)
+    await settle()
+    await session.logIn(
+      server: session.configuration!.serverURL.absoluteString, username: "listener", password: "secret")
+    await settle()
+    #expect(started.player.isPlaying)
+    #expect(started.coordinator.prepareTerminationSave() != nil)
+  }
+
   @Test("REQ-QUEUE-5: Clear Queue deletes the kept queue, and undoing it keeps it again")
   func cleared() async {
     let session = await StubServer.connectedSession()

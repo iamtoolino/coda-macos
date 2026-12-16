@@ -43,6 +43,45 @@ struct NavidromeTests {
     #expect(config.serverURL.absoluteString == "https://music.example.test/navidrome")
   }
 
+  @Test("a login in the server's address is refused: Coda Status shows the address")
+  func loginInAddress() {
+    for server in ["https://listener:secret@music.example.test", "listener@music.example.test"] {
+      #expect(throws: NavidromeError.self) {
+        try NavidromeConfiguration(server: server, username: "listener", password: "secret")
+      }
+    }
+  }
+
+  @Test("a plus reaches the server as one, in an address and in a form")
+  func plusIsEncoded() throws {
+    let config = try NavidromeConfiguration(
+      server: "https://music.example.test", username: "a+b", password: "secret")
+    let name = URLQueryItem(name: "name", value: "Omega + 2 more")
+    let query = try #require(try config.endpointURL("search3", parameters: [name]).query(percentEncoded: true))
+    let body = String(
+      decoding: try #require(try config.formPostRequest(endpoint: "createPlaylist", parameters: [name]).httpBody),
+      as: UTF8.self)
+    for text in [query, body] {
+      #expect(text.contains("u=a%2Bb&"))
+      #expect(text.hasSuffix("name=Omega%20%2B%202%20more"))
+    }
+  }
+
+  @Test("lengths the server makes up stay within bounds and add up")
+  func hostileLengths() throws {
+    let song = try JSONDecoder().decode(
+      RemoteSong.self, from: Data(#"{"id":"1","title":"1","duration":\#(Int.max)}"#.utf8))
+    let entry = QueueEntry.remoteSong(song, streamURL: URL(filePath: "/1"), cover: nil)
+    #expect(QueueGroup(id: entry.id, entries: [entry, entry]).detail(album: nil).nonEmpty != nil)
+    let album = try JSONDecoder().decode(
+      RemoteAlbum.self, from: Data(#"{"id":"1","name":"1","duration":\#(Int.max)}"#.utf8))
+    #expect(formatCollectionDuration(album.duration ?? 0).nonEmpty != nil)
+    let negative = try JSONDecoder().decode(RemoteSong.self, from: Data(#"{"id":"1","title":"1","duration":-5}"#.utf8))
+    #expect(negative.duration == 0)
+    let without = RemoteSong(id: "1", title: "1")
+    #expect(try JSONDecoder().decode(RemoteSong.self, from: JSONEncoder().encode(without)) == without)
+  }
+
   @Test("known MD5 vector")
   func knownMd5Vector() {
     #expect(

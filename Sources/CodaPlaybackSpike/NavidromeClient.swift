@@ -47,7 +47,7 @@ struct NavidromeConfiguration: Sendable {
       throw NavidromeError.invalidConfiguration("Could not construct the server URL.")
     }
 
-    components.queryItems = authenticationItems(salt: salt) + parameters
+    components.setFormQuery(authenticationItems(salt: salt) + parameters)
 
     guard let url = components.url else {
       throw NavidromeError.invalidConfiguration("Could not construct the server URL.")
@@ -79,7 +79,7 @@ struct NavidromeConfiguration: Sendable {
     salt: String = Self.makeSalt()
   ) throws -> URLRequest {
     var formComponents = URLComponents()
-    formComponents.queryItems = authenticationItems(salt: salt) + parameters
+    formComponents.setFormQuery(authenticationItems(salt: salt) + parameters)
 
     var request = URLRequest(url: try restEndpointURL(endpoint))
     request.httpMethod = "POST"
@@ -184,6 +184,12 @@ struct NavidromeConfiguration: Sendable {
         "The server URL cannot contain a query or fragment.")
     }
 
+    // It would show in Coda Status.
+    guard components.user == nil, components.password == nil else {
+      throw NavidromeError.invalidConfiguration(
+        "Enter the username and password in their own fields, not in the server URL.")
+    }
+
     components.scheme = scheme
     while components.path.count > 1, components.path.hasSuffix("/") {
       components.path.removeLast()
@@ -231,6 +237,14 @@ struct NavidromeConfiguration: Sendable {
 
   private static func currentComputerName() -> String? {
     SCDynamicStoreCopyComputerName(nil, nil) as String?
+  }
+}
+
+extension URLComponents {
+  /// `URLComponents` leaves "+" as it is, and servers read it as a space.
+  fileprivate mutating func setFormQuery(_ items: [URLQueryItem]) {
+    queryItems = items
+    percentEncodedQuery = percentEncodedQuery?.replacing("+", with: "%2B")
   }
 }
 
@@ -305,8 +319,10 @@ struct NavidromeClient: Sendable {
       let size = offset == 0 ? 120 : 500
       let page = try await albumPage(kind, size: size, offset: offset)
       let included = page.albums.prefix { kind != .topRated || ($0.userRating ?? 0) > 0 }
-      result += included.filter { seen.insert($0.id).inserted }
-      let isLast = included.count < size
+      let new = included.filter { seen.insert($0.id).inserted }
+      result += new
+      // A server that ignores the offset answers with the same albums for ever.
+      let isLast = included.count < size || new.isEmpty
       if offset == 0, !isLast { await firstPage(result, page.totalCount) }
       if isLast { return result }
       offset += size

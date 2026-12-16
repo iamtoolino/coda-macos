@@ -51,3 +51,9 @@ final class TestPlaybackBackend: PlaybackBackend {
     eventHandler?(event)
   }
 }
+
+/// Waits up to three seconds for what other tasks bring about.
+@MainActor
+func waitUntil(_ condition: () -> Bool) async {
+  for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+}

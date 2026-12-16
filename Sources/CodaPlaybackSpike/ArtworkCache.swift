@@ -132,6 +132,12 @@ final class ArtworkImageCache: ObservableObject {
     }
   }
 
+  /// Signed out: the answers' addresses carry the login.
+  func forgetEverything() {
+    resetMemory()
+    responseCache.removeAllCachedResponses()
+  }
+
   func resetMemory() {
     generation &+= 1
     images.removeAllObjects()

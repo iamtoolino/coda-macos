@@ -166,6 +166,26 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
   }
 }
 
+/// A length as the server says it, within bounds in which lengths can be added up without overflowing.
+@propertyWrapper
+struct BoundedSeconds: Codable, Hashable, Sendable {
+  var wrappedValue: Int?
+
+  init(wrappedValue: Int?) { self.wrappedValue = wrappedValue }
+
+  init(from decoder: any Decoder) throws {
+    wrappedValue = min(max(try Int(from: decoder), 0), Int(Int32.max))
+  }
+
+  func encode(to encoder: any Encoder) throws { try wrappedValue.encode(to: encoder) }
+}
+
+extension KeyedDecodingContainer {
+  func decode(_ type: BoundedSeconds.Type, forKey key: Key) throws -> BoundedSeconds {
+    try decodeIfPresent(type, forKey: key) ?? BoundedSeconds(wrappedValue: nil)
+  }
+}
+
 struct RemoteSong: Codable, Identifiable, Hashable, Sendable {
   let id: String
   let title: String
@@ -182,7 +202,7 @@ struct RemoteSong: Codable, Identifiable, Hashable, Sendable {
   var track: Int? = nil
   var discNumber: Int? = nil
   var discSubtitle: String? = nil
-  var duration: Int? = nil
+  @BoundedSeconds var duration: Int? = nil
   var year: Int? = nil
   var suffix: String? = nil
   var type: String? = nil
@@ -222,7 +242,7 @@ struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
   var artistId: String? = nil
   var coverArt: String? = nil
   var songCount: Int? = nil
-  var duration: Int? = nil
+  @BoundedSeconds var duration: Int? = nil
   var created: String? = nil
   var year: Int? = nil
   var originalReleaseDate: ItemDate? = nil
@@ -288,7 +308,7 @@ struct RemotePlaylist: Decodable, Identifiable, Hashable, Sendable {
   let id: String
   let name: String
   var songCount: Int? = nil
-  var duration: Int? = nil
+  @BoundedSeconds var duration: Int? = nil
   var changed: String? = nil
   var coverArt: String? = nil
   var owner: String? = nil

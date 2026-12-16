@@ -155,6 +155,41 @@ struct BrowserFactsTests {
     #expect(albums.last?.id == "699")
   }
 
+  @Test("REQ-LIB-5: a server that ignores the offset ends the list instead of repeating it")
+  func repeatedPages() async throws {
+    let reads = Mutex(0)
+    let session = await StubServer.connectedSession([
+      "getAlbumList2": .reply { query in
+        let size = reads.withLock { $0 += 1; return $0 } > 5 ? 0 : Int(query["size"] ?? "") ?? 0
+        let albums = (0..<size).map { #"{"id":"\#($0)","name":"A"}"# }
+        return #""albumList2":{"album":[\#(albums.joined(separator: ","))]}"#
+      }
+    ])
+    let request = try #require(session.sessionRequestContext())
+    #expect(try await request.client.allAlbums(.alphabetical).count == 500)
+    #expect(reads.withLock { $0 } == 3)
+  }
+
+  @Test("the server's dates are read alike from several threads at once")
+  func datesAtOnce() async throws {
+    let expected = try #require(ServerDate.parse("2026-12-01T10:20:30Z"))
+    let wrong = await withTaskGroup(of: Int.self) { group in
+      for _ in 0..<8 {
+        group.addTask { @concurrent in
+          (0..<500).count { index in
+            let value = index.isMultiple(of: 2) ? "2026-12-01T12:20:30+02:00" : "2026-12-01T10:20:30.000000001Z"
+            guard let date = ServerDate.parse(value) else { return true }
+            return abs(date.timeIntervalSince(expected)) > 0.001
+          }
+        }
+      }
+      var wrong = 0
+      for await count in group { wrong += count }
+      return wrong
+    }
+    #expect(wrong == 0)
+  }
+
   @Test("REQ-LIB-7: only a newer scan counts as a change")
   func libraryChanges() async {
     let scans = Mutex(["10:00", "10:00", "11:00"])

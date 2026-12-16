@@ -104,6 +104,34 @@ struct ConnectionRetryTests {
     #expect(navigation.root == .albums)
   }
 
+  @Test("REQ-SRV-3: signing out deletes the login also while it is being saved")
+  func signOutDuringASave() async {
+    RetryServerProtocol.reset(.ok)
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [RetryServerProtocol.self]
+    let steps = Mutex<[String]>([])
+    let mayFinish = DispatchSemaphore(value: 0)
+    let session = AppSession(
+      loadCredentials: false, urlSession: URLSession(configuration: configuration),
+      saveLogin: { _ in
+        steps.withLock { $0.append("saving") }
+        mayFinish.wait()
+        steps.withLock { $0.append("saved") }
+      },
+      deleteLogin: { steps.withLock { $0.append("deleted") } })
+    let login = Task { await logIn(session) }
+    await waitUntil { steps.withLock { $0 } == ["saving"] }
+    let signOut = Task { await session.signOut() }
+    await waitUntil { session.isSigningOut }
+    try? await Task.sleep(for: .milliseconds(50))
+    #expect(steps.withLock { $0 } == ["saving"])
+    mayFinish.signal()
+    await login.value
+    await signOut.value
+    #expect(steps.withLock { $0 } == ["saving", "saved", "deleted"])
+    #expect(!session.hasEstablishedConnection)
+  }
+
   @Test("REQ-SRV-5: a refused login is not tried again")
   func refusalIsNotRetried() async {
     RetryServerProtocol.reset(.refused)
