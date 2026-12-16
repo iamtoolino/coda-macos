@@ -3,18 +3,8 @@ import SwiftUI
 
 enum NowPlayingPresentationMotion {
   static let duration: TimeInterval = 0.34
-  static let verticalOffset: CGFloat = 18
-}
-
-enum NowPlayingPresentationPhase: Equatable {
-  case hidden
-  case presenting
-  case visible
-  case dismissing
-
-  var browsingIsInteractive: Bool { self == .hidden }
-  var presentationIsInteractive: Bool { self == .visible }
-  var isTransitioning: Bool { self == .presenting || self == .dismissing }
+  /// Until the queue column has surely come to rest.
+  static let columnRest = Duration.milliseconds(450)
 }
 
 enum NowPlayingAutomaticPresentationTiming {
@@ -39,7 +29,11 @@ final class NowPlayingPresentationController: ObservableObject {
   }
 
   @Published private(set) var isPresented = false
-  @Published private(set) var phase = NowPlayingPresentationPhase.hidden
+  /// The queue column makes way. It follows `isPresented`, but never turns round on its way: the system ignores that and
+  /// leaves the column where it was going.
+  @Published private(set) var coversQueueColumn = false
+  private var columnMotion: Task<Void, Never>?
+  var movesQueueColumn: Bool { columnMotion != nil }
   @Published private(set) var showsDismissHint = false
   @Published var automaticallyPresents: Bool {
     didSet {
@@ -61,7 +55,6 @@ final class NowPlayingPresentationController: ObservableObject {
   private var isPlaying = false
   private var inactivityTask: Task<Void, Never>?
   private var automaticPresentationDeadline: ContinuousClock.Instant?
-  private var phaseTask: Task<Void, Never>?
   private var dismissHintTask: Task<Void, Never>?
 
   init(defaults: UserDefaults = .standard) {
@@ -124,7 +117,6 @@ final class NowPlayingPresentationController: ObservableObject {
 
   private func present(automatically: Bool) {
     guard !isPresented,
-      phase == .hidden,
       hasEstablishedConnection,
       playbackKey != nil
     else { return }
@@ -138,14 +130,28 @@ final class NowPlayingPresentationController: ObservableObject {
     }
 
     cancelAutomaticPresentation()
-    phaseTask?.cancel()
     playbackWindow?.makeFirstResponder(nil)
-    phase = .presenting
-    withAnimation(.easeInOut(duration: NowPlayingPresentationMotion.duration)) {
-      isPresented = true
-    }
-    settlePhase(forPresentedState: true)
+    setPresented(true)
     scheduleDismissHint()
+  }
+
+  /// One change moves everything (BP-UI-2): the page, Now Playing, the queue column and the toolbar go together.
+  private func setPresented(_ presented: Bool) {
+    withAnimation(.easeInOut(duration: NowPlayingPresentationMotion.duration)) {
+      isPresented = presented
+      moveQueueColumn()
+    }
+  }
+
+  private func moveQueueColumn() {
+    guard columnMotion == nil, coversQueueColumn != isPresented else { return }
+    coversQueueColumn = isPresented
+    columnMotion = Task { [weak self] in
+      try? await Task.sleep(for: NowPlayingPresentationMotion.columnRest)
+      guard let self else { return }
+      columnMotion = nil
+      withAnimation(.easeInOut(duration: NowPlayingPresentationMotion.duration)) { self.moveQueueColumn() }
+    }
   }
 
   private func scheduleDismissHint() {
@@ -158,7 +164,7 @@ final class NowPlayingPresentationController: ObservableObject {
         try await Task.sleep(
           for: .milliseconds(Int64(NowPlayingPresentationMotion.duration * 1_000) + 400)
         )
-        guard let self, self.phase == .visible else { return }
+        guard let self, self.isPresented else { return }
         withAnimation(.easeOut(duration: 0.35)) { self.showsDismissHint = true }
         try await Task.sleep(for: .seconds(4))
         withAnimation(.easeIn(duration: 0.5)) { self.showsDismissHint = false }
@@ -189,34 +195,17 @@ final class NowPlayingPresentationController: ObservableObject {
       return
     }
 
-    phaseTask?.cancel()
-    phase = .dismissing
     hideDismissHint()
+    // No star or button keeps the keyboard unseen; the search field does, as it is what closes it.
+    if let window = playbackWindow, !(window.firstResponder is NSText) { window.makeFirstResponder(nil) }
     if isUserDismissal {
       defaults.set(
         defaults.integer(forKey: Self.userDismissalCountKey) + 1,
         forKey: Self.userDismissalCountKey
       )
     }
-    withAnimation(.easeInOut(duration: NowPlayingPresentationMotion.duration)) {
-      isPresented = false
-    }
-    settlePhase(forPresentedState: false)
+    setPresented(false)
     if restartsTimer { scheduleAutomaticPresentation() }
-  }
-
-  private func settlePhase(forPresentedState presented: Bool) {
-    phaseTask = Task { @MainActor [weak self] in
-      do {
-        try await Task.sleep(
-          for: .milliseconds(Int64(NowPlayingPresentationMotion.duration * 1_000))
-        )
-      } catch {
-        return
-      }
-      guard let self, self.isPresented == presented else { return }
-      self.phase = presented ? .visible : .hidden
-    }
   }
 
   private func scheduleAutomaticPresentation(

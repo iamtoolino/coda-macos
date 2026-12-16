@@ -19,18 +19,12 @@ enum PlaybackCapsuleMetrics {
 /// system's buttons and slider. A finished queue keeps it, because Play starts again (REQ-PLAY-7).
 struct PlaybackCapsule: View {
   @EnvironmentObject private var player: PlayerController
-  @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
   @Binding var showsVolume: Bool
 
   var body: some View {
     ZStack {
       if player.canPlay {
-        // Under Now Playing it would go on drawing the song's time; its place stays, so the page doesn't move.
-        if nowPlaying.phase == .visible {
-          Color.clear.frame(height: PlaybackCapsuleMetrics.height)
-        } else {
-          PlaybackCapsuleRow(showsVolume: $showsVolume)
-        }
+        PlaybackCapsuleRow(showsVolume: $showsVolume)
       }
     }
     .frame(maxWidth: .infinity)
@@ -144,7 +138,8 @@ private struct PlaybackCapsuleRow: View {
     .focusEffectDisabled()
     .onChange(of: player.currentEntry?.id) { previewPosition = nil }
     .onHover { isHovered = $0 }
-    .closesVolume($showsVolume, isHeld: isHovered || movesVolume)
+    // Under Now Playing the volume is the toolbar's.
+    .closesVolume($showsVolume, isHeld: isHovered || movesVolume || nowPlaying.isPresented)
   }
 
   /// The current song; after the queue's end its first one, where Play starts.
@@ -284,30 +279,34 @@ struct PlaybackTransportControls: View {
   }
 }
 
-/// Now Playing's volume in the toolbar, which unfolds beside the speaker as in the capsule.
-struct NowPlayingVolume: View {
-  @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
-  /// The system dims its own toolbar buttons in an inactive window, not a view with a slider beside the button.
-  @Environment(\.appearsActive) private var appearsActive
+/// Now Playing's speaker, beside the queue's button. Its slider opens on its left, as in the capsule.
+struct NowPlayingSpeakerButton: View {
+  @EnvironmentObject private var player: PlayerController
   @Binding var showsVolume: Bool
+  @Binding var isHovered: Bool
+
+  var body: some View {
+    let title = showsVolume ? "Hide Volume" : "Show Volume"
+    Button(title, systemImage: player.speakerSymbol) { showsVolume.toggle() }
+      .help(title)
+      .onHover { isHovered = $0 }
+  }
+}
+
+struct NowPlayingVolumeSlider: View {
+  @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
+  @Binding var showsVolume: Bool
+  let speakerIsHovered: Bool
   @State private var isHovered = false
   @State private var movesVolume = false
 
   var body: some View {
-    HStack(spacing: 8) {
-      if showsVolume {
-        PlaybackVolumeSlider(isMoving: $movesVolume)
-          .frame(width: 110)
-          .padding(.leading, 12)
-          .transition(.opacity)
-      }
-      PlaybackSpeakerButton(showsVolume: $showsVolume)
-    }
-    .animation(.easeInOut(duration: 0.2), value: showsVolume)
-    .opacity(appearsActive ? 1 : 0.33)
-    .onHover { isHovered = $0 }
-    // In the library the volume is the capsule's.
-    .closesVolume($showsVolume, isHeld: isHovered || movesVolume || !nowPlaying.isPresented)
+    PlaybackVolumeSlider(isMoving: $movesVolume)
+      .frame(width: 110)
+      .padding(.horizontal, 10)
+      .onHover { isHovered = $0 }
+      // In the library the volume is the capsule's.
+      .closesVolume($showsVolume, isHeld: isHovered || speakerIsHovered || movesVolume || !nowPlaying.isPresented)
   }
 }
 
@@ -347,17 +346,19 @@ private struct PlaybackSpeakerButton: View {
   @Binding var showsVolume: Bool
 
   var body: some View {
-    PlaybackGlyphButton(title: showsVolume ? "Hide Volume" : "Show Volume", symbol: symbol, size: 14) {
+    PlaybackGlyphButton(title: showsVolume ? "Hide Volume" : "Show Volume", symbol: player.speakerSymbol, size: 14) {
       showsVolume.toggle()
     }
     .opacity(player.isEffectivelyMuted && !showsVolume ? 0.55 : 1)
     .background { if showsVolume { Circle().fill(.white.opacity(0.16)) } }
   }
+}
 
-  private var symbol: String {
-    if player.isEffectivelyMuted { return "speaker.slash.fill" }
-    if player.volume < 0.34 { return "speaker.wave.1.fill" }
-    return player.volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+extension PlayerController {
+  fileprivate var speakerSymbol: String {
+    if isEffectivelyMuted { return "speaker.slash.fill" }
+    if volume < 0.34 { return "speaker.wave.1.fill" }
+    return volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
   }
 }
 

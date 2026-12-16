@@ -299,6 +299,20 @@ struct ArtworkAndPresentationTests {
     #expect(!navigation.canGoForward)
   }
 
+  @Test("BP-UI-13: opened again while it closes, Now Playing lets the queue column finish before it turns round")
+  func queueColumnNeverTurnsRoundOnItsWay() async throws {
+    let presentation = NowPlayingPresentationController()
+    presentation.updateContext(
+      window: nil, isApplicationActive: true, hasEstablishedConnection: true, playbackKey: "album:a", isPlaying: false)
+    presentation.present()
+    #expect(presentation.coversQueueColumn)
+    presentation.dismiss(isUserDismissal: false)
+    #expect(!presentation.isPresented)
+    #expect(presentation.coversQueueColumn)
+    for _ in 0..<100 where presentation.coversQueueColumn { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(!presentation.coversQueueColumn)
+  }
+
   @Test("pausing keeps an active now playing presentation visible")
   func pausingKeepsAnActiveNowPlayingPresentationVisible() {
     let presentation = NowPlayingPresentationController()

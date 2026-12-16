@@ -44,6 +44,10 @@ struct AlbumsView: View {
     .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction { reloads += 1 })
     .task(id: PageRead(resetToken: resetToken, reloads: reloads + session.libraryChanges, kind: kind)) { await load() }
     .afterPlays { if kind == .recentlyPlayed { reloads += 1 } }
+    // "Today" is another day now.
+    .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+      if kind == .recentlyAdded || kind == .recentlyPlayed { reloads += 1 }
+    }
     .onChange(of: session.albumChanges) {
       if !session.isUpdatingAlbums, kind == .topRated || kind == .favourites { reloads += 1 }
     }

@@ -49,13 +49,8 @@ struct BrowserFactsTests {
     #expect(BrowserFacts.titleKey(RemoteAlbum(id: "5", name: "The C", sortName: "Zed")) == "Zed")
   }
 
-  @Test("REQ-LIB-5: albums stand under months, years, stars or letters, in the server's order")
+  @Test("REQ-LIB-5: albums stand under dates, years, stars or letters, in the server's order")
   func albumHeadings() {
-    let dates = ["2026-11-10T08:00:00Z", "2026-11-01", "2026-10-31T23:30:00.123Z", "2025-11-03", "garbage", nil]
-    #expect(
-      titles(dates.enumerated().map { RemoteAlbum(id: "\($0.offset)", name: "A", created: $0.element) }, .recentlyAdded)
-        == ["November", "November 2025", "Undated"])
-    #expect(titles([RemoteAlbum(id: "1", name: "A", played: "2026-10-03")], .recentlyPlayed) == ["October"])
     #expect(
       titles([2020, 2020, 1994, nil].enumerated().map { RemoteAlbum(id: "\($0.offset)", name: "A", year: $0.element) }, .recentReleases)
         == ["2020", "1994", "Undated"])
@@ -64,6 +59,30 @@ struct BrowserFactsTests {
         == ["★★★★★", "★★★"])
     #expect(titles([RemoteAlbum(id: "1", name: "A"), RemoteAlbum(id: "2", name: "B")], .favourites) == [""])
     #expect(titles(["The Alpha", "Ärger", "Beta"].map { RemoteAlbum(id: $0, name: $0) }, .alphabetical) == ["A", "B"])
+  }
+
+  @Test("REQ-LIB-5, BP-UI-11: dates stand under days, this week from Monday, this month, months and years")
+  func dateHeadings() {
+    func albums(_ dates: [String?], _ kind: AlbumCollectionKind) -> [String] {
+      titles(
+        dates.enumerated().map {
+          RemoteAlbum(id: "\($0.offset)", name: "A", created: $0.element, played: $0.element)
+        }, kind)
+    }
+    let dates = [
+      "2026-11-13T09:00:00Z", "2026-11-11T23:00:00Z", "2026-11-11T22:59:59.5Z", "2026-11-10T23:00:00Z",
+      "2026-11-10T22:59:59Z", "2026-11-08T23:00:00Z", "2026-11-08T22:59:59Z", "2026-11-01", "2026-10-31T22:59:59.123Z",
+      "2026-01-02", "2025-12-31", "2019-05-05", "garbage", nil,
+    ]
+    let older = ["Earlier in November", "October", "January", "2025", "2019", "Unknown date"]
+    #expect(albums(dates, .recentlyPlayed) == ["Today", "Yesterday", "This week"] + older)
+    #expect(albums(dates, .recentlyAdded) == ["This week"] + older)
+    // A week that began last month.
+    let wednesday = Self.calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 9))!
+    let spanning = ["2026-11-30", "2026-11-29"].map { RemoteAlbum(id: $0, name: "A", created: $0) }
+    #expect(
+      BrowserFacts.albumSections(spanning, kind: .recentlyAdded, now: wednesday, calendar: Self.calendar).map(\.title)
+        == ["This week", "November"])
   }
 
   private let artists = ["2Pac", "The Ataris", "Björk", "Beatles", "東京"].map { RemoteArtist(id: $0, name: $0) }

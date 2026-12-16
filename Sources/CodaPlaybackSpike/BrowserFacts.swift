@@ -77,7 +77,7 @@ enum BrowserFacts {
 
   // MARK: Albums
 
-  /// The server's order, under the months, years, ratings or letters it is sorted by.
+  /// The server's order, under the dates, years, ratings or letters it is sorted by.
   static func albumSections(
     _ albums: [RemoteAlbum], kind: AlbumCollectionKind, now: Date = .now, calendar: Calendar = .current
   ) -> [BrowserSection<RemoteAlbum>] {
@@ -85,8 +85,8 @@ enum BrowserFacts {
       albums.map { album in
         let title =
           switch kind {
-          case .recentlyAdded: month(album.created, now: now, calendar: calendar)
-          case .recentlyPlayed: month(album.played, now: now, calendar: calendar)
+          case .recentlyAdded: date(album.created, now: now, calendar: calendar)
+          case .recentlyPlayed: date(album.played, now: now, calendar: calendar, namesDays: true)
           // The year the server sorts by, else the one Coda shows.
           case .recentReleases: (album.year ?? album.releaseYear).flatMap { $0 > 0 ? String($0) : nil } ?? "Undated"
           case .topRated: stars(album.userRating ?? 0)
@@ -99,19 +99,22 @@ enum BrowserFacts {
 
   static func stars(_ rating: Int) -> String { String(repeating: "★", count: max(0, rating)) }
 
-  /// "November" in this year, "November 2025" before it.
-  private static func month(_ value: String?, now: Date, calendar: Calendar) -> String {
-    guard let date = ServerDate.parse(value) else { return "Undated" }
-    var calendar = calendar
-    if calendar.identifier != .gregorian {
-      let timeZone = calendar.timeZone
-      calendar = Calendar(identifier: .gregorian)
-      calendar.timeZone = timeZone
+  /// "This week" (from Monday), "Earlier in November", the months before it in this year, then years, as Coda Android
+  /// has them. With `namesDays`, "Today" and "Yesterday" come first.
+  private static func date(_ value: String?, now: Date, calendar: Calendar, namesDays: Bool = false) -> String {
+    guard let date = ServerDate.parse(value, timeZone: calendar.timeZone) else { return "Unknown date" }
+    var weeks = Calendar(identifier: .iso8601)
+    weeks.timeZone = calendar.timeZone
+    let today = weeks.startOfDay(for: now)
+    if namesDays {
+      if date >= today { return "Today" }
+      if let yesterday = weeks.date(byAdding: .day, value: -1, to: today), date >= yesterday { return "Yesterday" }
     }
-    let parts = calendar.dateComponents([.year, .month], from: date)
-    guard let year = parts.year, let month = parts.month else { return "Undated" }
-    let name = englishMonths[month - 1]
-    return year == calendar.component(.year, from: now) ? name : "\(name) \(year)"
+    if let week = weeks.dateInterval(of: .weekOfYear, for: now), date >= week.start { return "This week" }
+    let parts = weeks.dateComponents([.year, .month], from: date)
+    let current = weeks.dateComponents([.year, .month], from: now)
+    guard let year = parts.year, let month = parts.month, year == current.year else { return String(parts.year ?? 0) }
+    return month == current.month ? "Earlier in \(englishMonths[month - 1])" : englishMonths[month - 1]
   }
 
   private static let englishMonths: [String] = {

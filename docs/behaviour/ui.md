@@ -9,7 +9,7 @@ These rules hold on every page. Their sizes, type, colours and motion values are
   content does nothing.
 - Back closes Now Playing first and leaves the page beneath it as it was.
 - A step in the library changes the page beneath Now Playing without motion. Now Playing then fades
-  out over the new page.
+  out over the new page. Opening the search is such a step.
 
 ## BP-UI-2 Motion between pages
 
@@ -21,6 +21,11 @@ These rules hold on every page. Their sizes, type, colours and motion values are
 - A page keeps arriving while its content loads. The first results of a search fade in; later ones
   replace them at once.
 - The toolbar, the playback controls and the queue stay still.
+- Now Playing opens and closes in one motion: it and the page cross-fade while the queue column, if it
+  is shown, slides out or in and the page widens or narrows with it. The player glides between the
+  page's middle and its place beside Up Next, which fades with it. Without room for Up Next it only
+  fades. Whichever is being shown takes clicks at once. Opened or closed again on the way, it turns round at
+  once, and the queue column follows when it has come to rest.
 
 ## BP-UI-3 Exceptions to system controls
 
@@ -143,8 +148,10 @@ is listed here, with its reason also beside the code.
 - Letters typed in Artists go to the first name that starts with them. Within a second of a letter,
   Space belongs to the name and doesn't pause. The filter finds them
   anywhere in a name, without regard to accents.
-- Albums remembers its sort. The server orders the albums, and the headings name the month, year,
+- Albums remembers its sort. The server orders the albums, and the headings name the date, year,
   rating or letter of that order. Favourites has no headings.
+- Recently Added stands under "This week", which starts on Monday, "Earlier in" the current month, the
+  year's other months, then whole years. Recently Played has "Today" and "Yesterday" before these.
 - Top Rated lists rated albums only.
 - Home, Artists and Albums read again after ⌘R, after a play that changes them, and when Coda comes
   to the front after the server has scanned its music.
@@ -168,8 +175,9 @@ is listed here, with its reason also beside the code.
 ## BP-UI-13 Now Playing and Up Next
 
 - Now Playing takes the whole window. The queue column and the controls at the page's foot step aside
-  and come back as they were. The toolbar stays and gains the speaker. Show Queue goes back to the
-  library with the column open.
+  and come back as they were. The toolbar stays and gains the speaker, in one group with
+  the queue's button. The volume opens to the left of both, which stay in place. Show Queue goes back to
+  the library with the column open.
 - It opens with ⌘E or from the controls (BP-UI-4), and by itself after a minute without input while
   music plays. BP-UI-1 says how it closes.
 - The player stands on the left, Up Next on the right. Without room for both the player stands alone,

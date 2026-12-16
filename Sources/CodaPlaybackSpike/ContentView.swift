@@ -8,6 +8,8 @@ enum CodaWindowMetrics {
   static let queueMaximumWidth: CGFloat = 330
   /// Below this the section switch shows symbols, unless the queue's column takes the toolbar's trailing items.
   static let sectionWordsMinimumWidth: CGFloat = 760
+  /// Narrower, the sections make room for Now Playing's volume.
+  static let nowPlayingSectionsMinimumWidth: CGFloat = 700
   /// Under everything, where the backdrop doesn't reach: `#090B0D`.
   static let base = Color(red: 9 / 255, green: 11 / 255, blue: 13 / 255)
 }
@@ -30,6 +32,7 @@ struct ContentView: View {
   @State private var pageWidth: CGFloat = 1_280
   /// The volume in the capsule, or in Now Playing's toolbar.
   @State private var showsVolume = false
+  @State private var speakerIsHovered = false
 
   var body: some View {
     ZStack {
@@ -40,7 +43,6 @@ struct ContentView: View {
       Group {
         if session.hasEstablishedConnection {
           library
-          NowPlayingLayer()
         } else {
           ConnectionView()
             .windowMinimum()
@@ -64,7 +66,11 @@ struct ContentView: View {
       .opacity(0)
       .accessibilityHidden(true)
     }
-    .onChange(of: nowPlayingPresentation.isPresented) { showsVolume = false }
+    .onChange(of: nowPlayingPresentation.isPresented) {
+      showsVolume = false
+      // The speaker goes without a last word from the pointer.
+      speakerIsHovered = false
+    }
     .task(id: session.activeSessionID) { await session.checkForLibraryChanges() }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       Task { await session.checkForLibraryChanges() }
@@ -110,7 +116,7 @@ struct ContentView: View {
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
       .toolbar { pageToolbar }
       .inspector(isPresented: queueIsPresented) {
-        QueueColumnContent()
+        QueueColumnContent(showsVolume: $showsVolume, speakerIsHovered: $speakerIsHovered)
           .inspectorColumnWidth(
             min: CodaWindowMetrics.queueMinimumWidth,
             ideal: CodaWindowMetrics.queueMinimumWidth,
@@ -128,11 +134,13 @@ struct ContentView: View {
       SectionSwitch(
         isCompact: !queueIsPresented.wrappedValue && pageWidth < CodaWindowMetrics.sectionWordsMinimumWidth)
     }
+    .hidden(nowPlayingPresentation.isPresented && pageWidth < CodaWindowMetrics.nowPlayingSectionsMinimumWidth)
     ToolbarSpacer(.flexible)
     // Hidden, not left out or empty, here and below: an item that comes or goes leaves others in », or the open search
     // field wider than the queue column.
-    ToolbarItem { NowPlayingVolume(showsVolume: $showsVolume) }
-      .hidden(!nowPlayingPresentation.isPresented)
+    // Left of the speaker, which is in the queue column's part: that part is too narrow for both once the column is gone.
+    ToolbarItem { NowPlayingVolumeSlider(showsVolume: $showsVolume, speakerIsHovered: speakerIsHovered) }
+      .hidden(!nowPlayingPresentation.isPresented || !showsVolume)
     ToolbarItem { ContinueFromButton(queue: queueHandoff.continueQueue) }
       .hidden(queueHandoff.continueQueue == nil)
     // Beside the open search field, which fills the queue column's part of the toolbar and would push it into ».
@@ -143,14 +151,17 @@ struct ContentView: View {
   /// Now Playing takes the whole window, and the column comes back as it was.
   private var queueIsPresented: Binding<Bool> {
     Binding(
-      get: { !nowPlayingPresentation.isPresented && queueColumn.isShown },
-      // The inspector also reports its own collapse while Now Playing comes and goes; only the user's counts.
-      set: { if nowPlayingPresentation.phase == .hidden { queueColumn.isShown = $0 } })
+      get: { !nowPlayingPresentation.coversQueueColumn && queueColumn.isShown },
+      // Stepping aside for Now Playing is no choice of the user's.
+      set: {
+        if !nowPlayingPresentation.coversQueueColumn, !nowPlayingPresentation.movesQueueColumn { queueColumn.isShown = $0 }
+      })
   }
 }
 
 /// The toolbar's search field and its results over the page (BP-UI-12).
 private struct ToolbarSearch: ViewModifier {
+  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   @Environment(LibraryNavigation.self) private var navigation
   @Environment(LibrarySearch.self) private var search
   @FocusState private var fieldIsFocused: Bool
@@ -161,7 +172,11 @@ private struct ToolbarSearch: ViewModifier {
       .searchable(text: $search.query, placement: .toolbar, prompt: "Search")
       .searchFocused($fieldIsFocused)
       .onSubmit(of: .search) { search.submit() }
-      .onChange(of: fieldIsFocused) { search.fieldIsFocused = fieldIsFocused }
+      .onChange(of: fieldIsFocused) {
+        search.fieldIsFocused = fieldIsFocused
+        // A search is a step in the library (REQ-UI-3).
+        if fieldIsFocused, nowPlayingPresentation.isPresented { nowPlayingPresentation.closeAfterLibraryStep() }
+      }
       .onChange(of: search.focusRequests) { fieldIsFocused = true }
       .onChange(of: search.ends) { fieldIsFocused = false }
       .onChange(of: search.query) {
@@ -180,7 +195,7 @@ private struct ToolbarSearch: ViewModifier {
   }
 }
 
-/// The page with the playback controls floating at the bottom.
+/// The page with the playback controls floating at the bottom, and Now Playing over it.
 private struct PageColumn: View {
   @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
   @Environment(LibraryNavigation.self) private var navigation
@@ -188,58 +203,35 @@ private struct PageColumn: View {
 
   var body: some View {
     @Bindable var navigation = navigation
-    NavigationStack(path: $navigation.stackPath) {
-      RootContentView()
-        .id(navigation.rootToken)
-        .navigationDestination(for: LibraryRoute.self) { route in
-          RouteContentView(route: route)
-        }
-    }
-    // Also for a page that is smaller, so the capsule stays at the foot.
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    // The pages scroll under the capsule and end above it. It goes with them under Now Playing.
-    .safeAreaBar(edge: .bottom) {
-      PlaybackCapsule(showsVolume: $showsVolume)
-        .padding(.bottom, PlaybackCapsuleMetrics.bottomInset)
-    }
-    .scrollEdgeEffectStyle(.soft, for: .bottom)
-    .opacity(nowPlayingPresentation.isPresented ? 0 : 1)
-    .animation(
-      .easeInOut(duration: NowPlayingPresentationMotion.duration),
-      value: nowPlayingPresentation.isPresented
-    )
-    .allowsHitTesting(nowPlayingPresentation.phase.browsingIsInteractive)
-    .accessibilityHidden(!nowPlayingPresentation.phase.browsingIsInteractive)
-  }
-}
+    let showsNowPlaying = nowPlayingPresentation.isPresented
+    ZStack {
+      NavigationStack(path: $navigation.stackPath) {
+        RootContentView()
+          .id(navigation.rootToken)
+          .navigationDestination(for: LibraryRoute.self) { route in
+            RouteContentView(route: route)
+          }
+      }
+      // Also for a page that is smaller, so the capsule stays at the foot.
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      // The pages scroll under the capsule and end above it. It goes with them under Now Playing.
+      .safeAreaBar(edge: .bottom) {
+        PlaybackCapsule(showsVolume: $showsVolume)
+          .padding(.bottom, PlaybackCapsuleMetrics.bottomInset)
+      }
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
+      .opacity(showsNowPlaying ? 0 : 1)
+      .allowsHitTesting(!showsNowPlaying)
+      .accessibilityHidden(showsNowPlaying)
+      // Out of the keyboard's reach too.
+      .disabled(showsNowPlaying)
 
-/// Beside the pages, not in them: it has the whole window from the start, while the queue column steps aside.
-private struct NowPlayingLayer: View {
-  @EnvironmentObject private var nowPlayingPresentation: NowPlayingPresentationController
-
-  var body: some View {
-    ZStack(alignment: .bottom) {
+      // In the page's column, so it widens with the page as the queue column steps aside.
       NowPlayingView()
-        .opacity(nowPlayingPresentation.isPresented ? 1 : 0)
-        .offset(
-          y: nowPlayingPresentation.isPresented
-            ? 0 : NowPlayingPresentationMotion.verticalOffset
-        )
-        .allowsHitTesting(
-          nowPlayingPresentation.phase.presentationIsInteractive
-        )
-        .accessibilityHidden(
-          !nowPlayingPresentation.phase.presentationIsInteractive
-        )
-        .animation(
-          .easeInOut(duration: NowPlayingPresentationMotion.duration),
-          value: nowPlayingPresentation.isPresented
-        )
-
-      Color.clear
-        .contentShape(Rectangle())
-        .onTapGesture {}
-        .allowsHitTesting(nowPlayingPresentation.phase.isTransitioning)
+        .opacity(showsNowPlaying ? 1 : 0)
+        .allowsHitTesting(showsNowPlaying)
+        .accessibilityHidden(!showsNowPlaying)
+        .disabled(!showsNowPlaying)
     }
   }
 }

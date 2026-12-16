@@ -41,9 +41,11 @@ struct QueueColumnContent: View {
   @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
   @Environment(LibrarySearch.self) private var search
   @Environment(QueueColumn.self) private var queueColumn
+  @Binding var showsVolume: Bool
+  @Binding var speakerIsHovered: Bool
   @State private var width = CodaWindowMetrics.queueMinimumWidth
-  /// Room for the magnifier and the button, too little for a field.
-  private static let roomForButtons: CGFloat = 185
+  /// Room for the magnifier and the buttons, too little for a field.
+  private var roomForButtons: CGFloat { nowPlaying.coversQueueColumn ? 225 : 185 }
 
   var body: some View {
     QueueList()
@@ -56,10 +58,14 @@ struct QueueColumnContent: View {
       // In the column's part of the toolbar, also while the column is hidden: without room there for a field the system
       // shows the search as a magnifier. The empty item takes that room, as `.searchToolbarBehavior` is for iOS only.
       .toolbar {
-        ToolbarItem { Color.clear.frame(width: max(0, width - Self.roomForButtons), height: 1).accessibilityHidden(true) }
+        ToolbarItem { Color.clear.frame(minWidth: 0, maxWidth: max(0, width - roomForButtons)).frame(height: 1).accessibilityHidden(true) }
           .sharedBackgroundVisibility(.hidden)
-          .hidden(search.fieldIsOpen || !queueColumn.isShown || nowPlaying.isPresented)
+          .hidden(search.fieldIsOpen || !queueColumn.isShown)
         ToolbarSpacer(.flexible)
+        // One group with the queue's button, in the same place whether the column is shown or not. It comes and goes with
+        // the column: the toolbar, too, loses an item that turns round on its way.
+        ToolbarItem { NowPlayingSpeakerButton(showsVolume: $showsVolume, isHovered: $speakerIsHovered) }
+          .hidden(search.fieldIsOpen || !nowPlaying.coversQueueColumn)
         ToolbarItem { QueueColumnToggle() }
           .hidden(search.fieldIsOpen)
       }

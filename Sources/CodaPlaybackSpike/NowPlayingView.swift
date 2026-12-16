@@ -54,13 +54,12 @@ struct NowPlayingView: View {
   var body: some View {
     // Measured: the cover takes the room the window leaves.
     GeometryReader { geometry in
-      // Nothing to lay out while the library covers it.
-      if let entry = player.currentEntry, let run, presentation.phase != .hidden {
+      if let entry = player.currentEntry, let run {
         page(entry, run: run, layout: NowPlayingLayout(size: geometry.size))
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .contentShape(Rectangle())
-          // Goes with the page: a hidden view still takes drops, and this one lies over the queue column.
-          .dropDestination(for: QueueDropItem.self) { items, _ in playNext(items) }
+          // Hidden, it still lies over the page.
+          .dropDestination(for: QueueDropItem.self, isEnabled: presentation.isPresented) { items, _ in playNext(items) }
           .playbackFailureNote(bottomPadding: 4)
       }
     }
@@ -112,7 +111,8 @@ struct NowPlayingView: View {
           .frame(height: 112, alignment: .bottom)
       }
       .frame(width: layout.coverSize)
-      if let width = layout.upNextWidth {
+      // Only while it is open: the player glides from the page's middle to its place beside the list, and back.
+      if let width = layout.upNextWidth, presentation.isPresented {
         UpNext(run: run, album: album) { navigation.open(.album($0)) }
           .frame(width: width, height: layout.coverSize + NowPlayingLayout.underCover)
       }
@@ -120,7 +120,7 @@ struct NowPlayingView: View {
   }
 
   private func playNext(_ items: [QueueDropItem]) {
-    guard presentation.isPresented, let currentIndex = player.currentIndex else { return }
+    guard let currentIndex = player.currentIndex else { return }
     let order = player.queueEntryIDs
     let dragged = queueDraggedEntryIDs(items, order: order)
     guard dragged.isEmpty else { return player.playNext(entryIDs: dragged) }

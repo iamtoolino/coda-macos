@@ -20,7 +20,7 @@ System font (SF Pro).
 | `detail` | 12 regular (13 in detail-page header lines) | secondary | subtitles ("artist · year"), genres, lengths (`.monospacedDigit()`) |
 | `small` | 11 regular | tertiary | track numbers, totals, year under a shelf |
 | `caps` | 11 semibold, uppercase, tracking 1.1 | secondary; a count in quaternary | shelf and section headings ("RECENTLY PLAYED"); Up Next's heading (ALBUM, EP, LIVE…, PLAYLIST, UP NEXT) |
-| `caps.index` | as `caps` | `text` accent | index headings: letters (Artists), months, years, stars (Albums) |
+| `caps.index` | as `caps` | `text` accent | index headings: letters (Artists), dates, years, stars (Albums) |
 
 Ink (`CodaInk`, white on the window): primary 92 %, secondary 60 %, tertiary 42 %, quaternary 28 % (counts, empty
 stars, bar tracks; it never carries information alone).
@@ -32,7 +32,7 @@ stars, bar tracks; it never carries information alone).
   to the nearest minute, at least "1m": "38m", "1h 11m" (`formatCollectionDuration`). VoiceOver hears it in words
   ("1 hour 11 minutes"). It is rounded once, from the server's length of the album or the songs' lengths added up, never
   from rounded parts, so one album reads the same on its page, in Now Playing and in the queue.
-- `caps.index` is one rule for letters, months, years and stars, so the Artists, Albums and Artist page headings match.
+- `caps.index` is one rule for letters, dates, years and stars, so the Artists, Albums and Artist page headings match.
 
 ## BP-DL-2 Spacing and rows
 
@@ -190,8 +190,9 @@ System controls first (ADR-0006). The ones of Coda's own are listed with their r
 | heart | 10 after the stars, wherever they can be clicked (BP-UI-6): 14, filled in `raw` when on, outlined in quaternary when off, in secondary under the pointer; click area 26 × 23 | `Toggle`, `.toggleStyle(.button)`, `.buttonStyle(.plain)` |
 | pager ‹ › | circle 26, white 7 % fill, chevron 13 semibold at 65 %; the unusable one without fill at 20 % | `Button`, `.buttonStyle(.plain)`, disabled |
 | Albums sort | pills while all six labels fit beside the count, else one pop-up button | `Picker(.segmented)` → `Picker(.menu)`, decided once per width bucket |
-| Home, Artists, Albums | words, or symbols when the page is under 760 and the queue hidden; nothing lit in search and Now Playing | `Picker(.segmented)` at `.principal` |
+| Home, Artists, Albums | words, or symbols when the page is under 760 and the queue hidden; nothing lit in search and Now Playing, where they go under 700 | `Picker(.segmented)` at `.principal` |
 | Show/Hide Queue | toolbar button `sidebar.trailing`, never lit: the column shows the state | `Button` with `Label("Show Queue"/"Hide Queue")`, not a toggle |
+| Volume in Now Playing | speaker (`speaker.wave.1…3.fill`, `speaker.slash.fill` muted) in one glass group with Show/Hide Queue; the 110 slider opens in a group of its own to the left | `Button` with `Label`, `Slider` |
 | Search | a magnifier; open, a field as wide as the queue at its default width | `.searchable` (BP-UI-3) |
 | Continue from another device | toolbar button `laptopcomputer.and.iphone` with a small dot, only while there is an offer | `Button` with `Label`, `.badge`, `.popover` |
 | Artist page order | one arrow that turns with the order (`arrow.down` oldest first, `arrow.up` newest first) in `CodaInk.secondary`; tooltip "Oldest First" / "Newest First" | `Button`, `.buttonStyle(.plain)` |
@@ -264,11 +265,12 @@ Type-select works in every list of names.
 | a root starting over, a search's first results | fade only, 0.18 s (`Motion.sectionFade`) |
 | a step less than 150 ms after the one before | instant |
 | shelf paging | 0.26 s slide |
+| Now Playing opening and closing | 0.34 s ease-in-out for everything it changes (`NowPlayingPresentationMotion`) |
 | accent change | 0.35 s cross-fade of the backdrop |
 | Reduce Motion | fades only, same durations |
 
 Only opacity and position move: no blur, no scale on big images, no `matchedGeometryEffect` across pages, nothing that
-animates layout. A new step drops the running one; nothing queues.
+animates layout but the system's own queue column, which the page follows. A new step drops the running one; nothing queues.
 
 ## BP-DL-11 Empty, loading and error states
 
