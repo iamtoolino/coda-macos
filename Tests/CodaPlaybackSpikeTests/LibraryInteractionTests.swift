@@ -284,6 +284,5 @@ struct LibraryInteractionTests {
     #expect(queueGroup.showsDiscHeadings)
     #expect(queueGroup.discSections.last?.subtitle == "Bonus")
     #expect(queueGroup.discSections.last?.durationSeconds == 180)
-    #expect(trackLabel(queueEntries[2]) == "1")
   }
 }

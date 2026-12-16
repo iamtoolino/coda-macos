@@ -273,6 +273,8 @@ final class NowPlayingPresentationController: ObservableObject {
 
 }
 
+/// Tells when the user last did something in the window. A bridge with an event monitor: macOS doesn't report idle time
+/// inside a window.
 struct NowPlayingActivityObserver: NSViewRepresentable {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController

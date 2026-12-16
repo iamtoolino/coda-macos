@@ -64,7 +64,7 @@ struct HomeTests {
     let coordinator = AlbumResumeCoordinator(
       session: session, player: PlayerController(backend: TestPlaybackBackend()))
     await coordinator.refresh()
-    for _ in 0..<300 where coordinator.places.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+    await waitUntil { !coordinator.places.isEmpty }
     #expect(coordinator.places["a"]?.point.index == 1)
     #expect(coordinator.places["a"]?.point.progress == 0.5)
   }

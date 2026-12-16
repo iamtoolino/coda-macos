@@ -104,10 +104,6 @@ struct LibraryPlaybackTests {
   private let answer = StubServer.Answer.fields(
     #""album":{"id":"a","name":"A","song":[{"id":"1","title":"1"},{"id":"2","title":"2"},{"id":"3","title":"3"}]}"#)
 
-  private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
-  }
-
   @Test("BP-AR-1: an unfinished album goes on from its saved song")
   func resumes() async {
     let session = await StubServer.connectedSession(["getAlbum": answer])

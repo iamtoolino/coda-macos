@@ -123,23 +123,17 @@ final class ScrobbleCoordinator: ObservableObject {
   ) -> Task<Void, Never> {
     Task { @MainActor [weak self] in
       defer { completion?() }
-      do {
-        try await retryScrobble {
-          guard await MainActor.run(body: {
-            self?.session.activeSessionID == request.sessionID
-          }) else {
-            throw CancellationError()
-          }
-          try await request.client.scrobble(
-            songID: request.songID,
-            submission: submission,
-            timeMilliseconds: timeMilliseconds
-          )
+      try? await retryScrobble {
+        guard await MainActor.run(body: {
+          self?.session.activeSessionID == request.sessionID
+        }) else {
+          throw CancellationError()
         }
-      } catch is CancellationError {
-        return
-      } catch {
-        return
+        try await request.client.scrobble(
+          songID: request.songID,
+          submission: submission,
+          timeMilliseconds: timeMilliseconds
+        )
       }
     }
   }

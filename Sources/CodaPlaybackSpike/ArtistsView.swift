@@ -30,7 +30,6 @@ struct ArtistsView: View {
   @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
   @Environment(LibraryNavigation.self) private var navigation
   @Environment(LibrarySearch.self) private var search
-  let resetToken: UUID?
 
   @State private var lists: ArtistLists?
   @State private var filter = ""
@@ -54,7 +53,7 @@ struct ArtistsView: View {
     }
     .navigationTitle("Artists")
     .refreshes(page: nil) { reloads += 1 }
-    .task(id: PageRead(resetToken: resetToken, reloads: reloads + session.libraryChanges)) { await load() }
+    .task(id: reloads + session.libraryChanges) { await load() }
     .afterPlays { await loadRecent() }
   }
 
@@ -265,7 +264,6 @@ struct ArtistRow: View {
   @EnvironmentObject private var session: AppSession
   let artist: RemoteArtist
   let isPlaying: Bool?
-  @State private var isHovered = false
 
   var body: some View {
     ArtistButton(artist: artist, isPlaying: isPlaying) {
@@ -281,8 +279,7 @@ struct ArtistRow: View {
       }
       .frame(height: 56)
     }
-    .hoverPlate(isHovered)
-    .onHover { isHovered = $0 }
+    .hoverPlate()
   }
 }
 
@@ -320,7 +317,7 @@ private struct ArtistButton<Label: View>: View {
           Divider()
           showArtist
         }
-        .artistDragSource(artist.id)
+        .libraryDragSource(.artist(artist.id))
     }
   }
 

@@ -13,10 +13,6 @@ struct QueuePlaylistSaveTests {
       cover: nil)
   }
 
-  private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
-  }
-
   @Test("BP-UI-14: the name comes from the albums, the line says what is saved")
   func words() throws {
     let two = [entry("1", album: "Omega"), entry("2", album: "Alpha"), entry("3", album: "Omega")]

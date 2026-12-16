@@ -10,6 +10,14 @@ import Testing
 @Suite("Artwork and presentation")
 @MainActor
 struct ArtworkAndPresentationTests {
+  private func writePicture(to url: URL, width: Int) throws {
+    let bitmap = try #require(
+      NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: width, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    try #require(bitmap.representation(using: .png, properties: [:])).write(to: url)
+  }
+
   @Test("Now Playing dismiss hint stops after three user dismissals")
   func nowPlayingDismissHintStopsAfterThreeUserDismissals() {
     #expect(NowPlayingPresentationController.dismissHintIsDue(userDismissals: 0))
@@ -44,11 +52,7 @@ struct ArtworkAndPresentationTests {
   func invalidationDuringALoad() async throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("CodaTests-\(UUID().uuidString).png")
     defer { try? FileManager.default.removeItem(at: url) }
-    let bitmap = try #require(
-      NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-        isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-    try #require(bitmap.representation(using: .png, properties: [:])).write(to: url)
+    try writePicture(to: url, width: 8)
     let cache = ArtworkImageCache()
     let load = Task { await cache.image(for: url) }
     await Task.yield()
@@ -61,16 +65,9 @@ struct ArtworkAndPresentationTests {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("CodaTests-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    /// Covers are told apart by their width.
-    func write(_ name: String, width: Int) throws {
-      let bitmap = try #require(
-        NSBitmapImageRep(
-          bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: width, bitsPerSample: 8, samplesPerPixel: 4,
-          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-      try #require(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name))
-    }
     func artwork(_ name: String) -> ArtworkImage { ArtworkImage(url: folder.appendingPathComponent(name), size: 40) }
-    try write("other", width: 8)
+    // Covers are told apart by their width.
+    try writePicture(to: folder.appendingPathComponent("other"), width: 8)
     let view = NSHostingView(rootView: artwork("late"))
     // Never ordered in, so nothing shows on the screen.
     let window = NSWindow(
@@ -94,7 +91,7 @@ struct ArtworkAndPresentationTests {
     view.rootView = artwork("other")
     await waitUntil { width() == 8 }
     try #require(width() == 8)
-    try write("late", width: 4)
+    try writePicture(to: folder.appendingPathComponent("late"), width: 4)
     view.rootView = artwork("late")
     await waitUntil { width() == 4 }
     #expect(width() == 4)
@@ -194,25 +191,13 @@ struct ArtworkAndPresentationTests {
 
   @Test("REQ-UI-4: a decoded cover is available synchronously until it is invalidated")
   func decodedCoverIsAvailableSynchronously() async throws {
-    let responseCache = URLCache(memoryCapacity: 1 * 1_024 * 1_024, diskCapacity: 0)
-    let cache = ArtworkImageCache(
-      responseCache: responseCache,
-      session: ArtworkURLCachePolicy.makeSession(cache: responseCache)
-    )
-    let url = try #require(URL(string: "https://music.example.test/decoded?size=472"))
-    let bitmap = try #require(NSBitmapImageRep(
-      bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
-      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-    let png = try #require(bitmap.representation(using: .png, properties: [:]))
-    let response = try #require(HTTPURLResponse(
-      url: url, statusCode: 200, httpVersion: nil,
-      headerFields: ["Cache-Control": "max-age=3600", "Content-Type": "image/png"]))
-    responseCache.storeCachedResponse(
-      CachedURLResponse(response: response, data: png),
-      for: ArtworkURLCachePolicy.request(for: url))
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("CodaTests-\(UUID().uuidString).png")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try writePicture(to: url, width: 2)
+    let cache = ArtworkImageCache()
 
     #expect(cache.cachedImage(for: url) == nil)
-    let image = await cache.image(for: url)
+    let image = try #require(await cache.image(for: url))
     #expect(cache.cachedImage(for: url) === image)
     await cache.invalidate(urls: [url])
     #expect(cache.cachedImage(for: url) == nil)

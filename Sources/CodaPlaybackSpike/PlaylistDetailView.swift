@@ -49,7 +49,7 @@ struct PlaylistDetailView: View {
 
   private func picture(_ playlist: RemotePlaylist, size: CGFloat) -> some View {
     DetailPageCover(artworkID: playlist.coverArt, name: playlist.name, size: size)
-      .playlistDragSource(playlist.id)
+      .libraryDragSource(.playlist(playlist.id))
       .contextMenu { PlaylistMenuItems { perform($0, playlist) }.disabled(playlist.songs.isEmpty) }
   }
 
@@ -137,8 +137,7 @@ private struct PlaylistSongList: View {
       .notesPointer(pointer, index)
       .accessibilityAction(named: "Play") { play(from: index) }
       // The list drags every selected row, so each carries only itself and its place.
-      .draggable(QueueDropItem.library(.song(song.id, listIndex: index)))
-      .dragConfiguration(.codaInternal())
+      .libraryDragSource(.song(song.id, listIndex: index))
       .listRowInsets(EdgeInsets())
     }
     .detailPageList(rowHeight: Self.rowHeight)

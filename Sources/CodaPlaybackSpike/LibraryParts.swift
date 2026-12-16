@@ -40,13 +40,6 @@ struct LibraryPage<Content: View>: View {
   }
 }
 
-/// What a page reads for: another value reads again.
-struct PageRead: Equatable {
-  let resetToken: UUID?
-  let reloads: Int
-  var kind: AlbumCollectionKind?
-}
-
 extension View {
   /// A message where a page's list would be.
   func insteadOfList() -> some View { frame(maxWidth: .infinity, minHeight: 360) }
@@ -315,7 +308,7 @@ struct AlbumCoverButton: View {
       pointerRest($0)
     }
     .contextMenu { AlbumContextMenu(album: album) }
-    .albumDragSource(album.id)
+    .libraryDragSource(.album(album.id))
   }
 
   private func open() {
@@ -348,7 +341,7 @@ struct AlbumTile: View {
       .contentShape(Rectangle())
       .onTapGesture { session.open(album, in: navigation) }
       .contextMenu { AlbumContextMenu(album: album) }
-      .albumDragSource(album.id)
+      .libraryDragSource(.album(album.id))
       // The cover is the album's button.
       .accessibilityHidden(true)
     }
@@ -415,18 +408,9 @@ extension Collection {
 }
 
 extension View {
-  func artistDragSource(_ artistID: String) -> some View {
-    draggable(QueueDropItem.library(.artist(artistID)))
-      .dragConfiguration(.codaInternal())
-  }
-
-  func playlistDragSource(_ playlistID: String) -> some View {
-    draggable(QueueDropItem.library(.playlist(playlistID)))
-      .dragConfiguration(.codaInternal())
-  }
-
-  func albumDragSource(_ albumID: String) -> some View {
-    draggable(QueueDropItem.library(.album(albumID)))
+  /// Music from the library, to drop on the queue.
+  func libraryDragSource(_ item: LibraryQueueDragItem) -> some View {
+    draggable(QueueDropItem.library(item))
       .dragConfiguration(.codaInternal())
   }
 }

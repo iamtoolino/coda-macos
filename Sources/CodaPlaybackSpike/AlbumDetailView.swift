@@ -61,7 +61,7 @@ struct AlbumDetailView: View {
   private var isCurrent: Bool { player.currentEntry?.albumID == albumID }
 
   private func resumePoint(in page: AlbumPage) -> AlbumResumePoint? {
-    albumResume.items.first { $0.album.id == albumID }.flatMap { AlbumResumePoint($0, in: page) }
+    albumResume.item(ofAlbum: albumID).flatMap { AlbumResumePoint($0, in: page) }
   }
 
   @ViewBuilder
@@ -137,8 +137,7 @@ struct AlbumDetailView: View {
 
   private func neighbour(_ offset: Int) -> RemoteAlbum? {
     guard let index = artistAlbums.firstIndex(where: { $0.id == albumID }) else { return nil }
-    let neighbour = index + offset
-    return artistAlbums.indices.contains(neighbour) ? artistAlbums[neighbour] : nil
+    return artistAlbums[safe: index + offset]
   }
 
   private func step(by offset: Int) -> (@MainActor () -> Void)? {
@@ -217,7 +216,7 @@ private struct AlbumCover: View {
 
   var body: some View {
     DetailPageCover(artworkID: album.artworkID, name: album.name, size: size)
-      .albumDragSource(album.id)
+      .libraryDragSource(.album(album.id))
       .contextMenu {
         AlbumMenuItems(album: album, showsMarks: false, play: play, playNext: playNext, addToQueue: addToQueue)
       }
@@ -300,8 +299,7 @@ private struct AlbumSongList: View {
     .padding(.top, disc.number == page.discSections.first?.number ? 0 : 10)
     .frame(maxWidth: .infinity)
     .contentShape(Rectangle())
-    .draggable(QueueDropItem.library(.albumDisc(page.album.id, discNumber: disc.number)))
-    .dragConfiguration(.codaInternal())
+    .libraryDragSource(.albumDisc(page.album.id, discNumber: disc.number))
     .contextMenu { QueueAddItems(playNext: { playNext(disc.songs) }, addToQueue: { addToQueue(disc.songs) }) }
     .listRowInsets(EdgeInsets())
     .selectionDisabled()
@@ -318,10 +316,7 @@ private struct AlbumSongList: View {
     .notesPointer(pointer, song.id)
     .accessibilityAction(named: "Play") { play(song.id) }
     // The list drags every selected row, so each carries only itself and its place.
-    .draggable(
-      QueueDropItem.library(
-        .song(song.id, listIndex: page.songs.firstIndex(of: song))))
-    .dragConfiguration(.codaInternal())
+    .libraryDragSource(.song(song.id, listIndex: page.songs.firstIndex(of: song)))
     .listRowInsets(EdgeInsets())
     .tag(song.id)
   }

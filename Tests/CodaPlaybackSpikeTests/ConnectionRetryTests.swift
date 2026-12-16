@@ -21,10 +21,6 @@ struct ConnectionRetryTests {
     await session.logIn(server: "http://music.local", username: "listener", password: "secret")
   }
 
-  private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
-  }
-
   @Test("REQ-SRV-5: an unreachable server is tried quietly until it answers, then the login is saved")
   func retriesUntilTheServerAnswers() async {
     RetryServerProtocol.reset(.unreachable)

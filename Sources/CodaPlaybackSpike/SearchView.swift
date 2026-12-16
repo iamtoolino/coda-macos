@@ -260,7 +260,6 @@ private struct AlbumRow: View {
   @Environment(ThemeModel.self) private var theme
   let album: RemoteAlbum
   let isMatch: Bool
-  @State private var isHovered = false
   @State private var showsPlay = false
 
   var body: some View {
@@ -293,14 +292,12 @@ private struct AlbumRow: View {
     .overlay(alignment: .leading) {
       if showsPlay {
         SmallCoverPlayButton(coverSize: Self.coverSize, help: "Play \(album.name)", action: play)
-          .accessibilityHidden(true)
       }
     }
-    .hoverPlate(isHovered)
-    .onHover { isHovered = $0 }
+    .hoverPlate()
     .onPointerRest { showsPlay = $0 }
     .contextMenu { AlbumContextMenu(album: album) }
-    .albumDragSource(album.id)
+    .libraryDragSource(.album(album.id))
   }
 
   private func play() { session.perform(.play, albums: [album], in: player) }
@@ -313,15 +310,13 @@ private struct SongResultRow: View {
   @EnvironmentObject private var player: PlayerController
   let song: RemoteSong
   let isMatch: Bool
-  @State private var isHovered = false
 
   var body: some View {
     SongRow(
       song: song, coverURL: session.artworkURL(id: song.albumArtworkID, purpose: .small), height: 40, coverSize: 30,
       isMatch: isMatch, isPlaying: player.currentEntry?.sourceID == song.id ? player.isPlaying : nil, play: play
     )
-    .hoverPlate(isHovered)
-    .onHover { isHovered = $0 }
+    .hoverPlate()
     .onTapGesture(count: 2, perform: play)
     .focusable(interactions: .activate)
     .focusEffectDisabled(false)
@@ -338,8 +333,7 @@ private struct SongResultRow: View {
         session.append(songs: [song], to: player)
       }
     }
-    .draggable(QueueDropItem.library(.song(song.id)))
-    .dragConfiguration(.codaInternal())
+    .libraryDragSource(.song(song.id))
   }
 
   private func play() { session.playAlbum(from: song, in: player) }

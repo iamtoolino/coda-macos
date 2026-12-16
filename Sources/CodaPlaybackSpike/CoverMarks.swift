@@ -167,19 +167,28 @@ struct SmallCoverPlayButton: View {
     }
     .buttonStyle(.plain)
     .help(help)
-    .accessibilityLabel(help)
+    // Its row has a Play action of its own.
+    .accessibilityHidden(true)
   }
 }
 
 extension View {
   /// The plate behind a row under the pointer.
-  func hoverPlate(_ isShown: Bool) -> some View {
-    background {
-      if isShown {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-          .fill(.white.opacity(0.06))
-          .padding(.horizontal, -6)
+  func hoverPlate() -> some View { modifier(HoverPlate()) }
+}
+
+private struct HoverPlate: ViewModifier {
+  @State private var isHovered = false
+
+  func body(content: Content) -> some View {
+    content
+      .background {
+        if isHovered {
+          RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(.white.opacity(0.06))
+            .padding(.horizontal, -6)
+        }
       }
-    }
+      .onHover { isHovered = $0 }
   }
 }

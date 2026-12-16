@@ -4,7 +4,7 @@ import Foundation
 enum ConnectionState: Equatable, Sendable {
   case disconnected
   case connecting
-  case connected(String)
+  case connected
   case failed(String)
 }
 
@@ -36,7 +36,7 @@ final class AppSession: ObservableObject {
   @Published private(set) var activeSessionID: UUID?
   @Published private(set) var connectionState: ConnectionState = .disconnected
   @Published private(set) var serverDetails: ServerDetails?
-  @Published private(set) var handledPlayQueueIdentity: String?
+  private var handledPlayQueueIdentity: String?
   @Published private var albumRatingOverrides: [String: Int] = [:]
   @Published private(set) var isUpdatingAlbumRating = false
   @Published private var albumFavouriteOverrides: [String: Bool] = [:]
@@ -281,8 +281,7 @@ final class AppSession: ObservableObject {
     connectionAttemptID = nil
     stopRetryingConnection()
     artworkURLs.removeAll()
-    let serverURL = client.configuration.serverURL
-    connectionState = .connected(serverURL.host ?? serverURL.absoluteString)
+    connectionState = .connected
   }
 
   private func prepareForConnection(
@@ -702,10 +701,6 @@ final class AppSession: ObservableObject {
     } catch {
       player.report(error: error)
     }
-  }
-
-  func append(libraryItems: [LibraryQueueDragItem], to player: PlayerController) async {
-    await insert(libraryItems: libraryItems, before: nil, into: player)
   }
 
   func insert(

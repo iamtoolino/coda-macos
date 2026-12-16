@@ -24,7 +24,6 @@ struct HomeView: View {
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var queueHandoff: QueueHandoffCoordinator
   @EnvironmentObject private var albumResume: AlbumResumeCoordinator
-  let resetToken: UUID?
 
   @State private var lists: HomeLists?
   @State private var errorMessage: String?
@@ -53,7 +52,7 @@ struct HomeView: View {
       Task { await queueHandoff.refreshRemoteQueue() }
       Task { await albumResume.refresh() }
     }
-    .task(id: PageRead(resetToken: resetToken, reloads: session.libraryChanges)) { await load() }
+    .task(id: session.libraryChanges) { await load() }
     .onChange(of: session.savedPlaylistCount) { Task { await loadPlaylists() } }
     .onChange(of: session.albumChanges) {
       if !session.isUpdatingAlbums { Task { await loadFavourites() } }
@@ -253,7 +252,6 @@ private struct PlaylistRow: View {
   @EnvironmentObject private var player: PlayerController
   @Environment(LibraryNavigation.self) private var navigation
   let playlist: RemotePlaylist
-  @State private var isHovered = false
   @State private var showsPlay = false
 
   var body: some View {
@@ -283,14 +281,12 @@ private struct PlaylistRow: View {
     .overlay(alignment: .leading) {
       if showsPlay {
         SmallCoverPlayButton(coverSize: Self.coverSize, help: "Play \(playlist.name)") { perform(.play) }
-          .accessibilityHidden(true)
       }
     }
-    .hoverPlate(isHovered)
-    .onHover { isHovered = $0 }
+    .hoverPlate()
     .onPointerRest { showsPlay = $0 }
     .contextMenu { PlaylistMenuItems(perform: perform) }
-    .playlistDragSource(playlist.id)
+    .libraryDragSource(.playlist(playlist.id))
   }
 
   private func perform(_ action: QueueAction) { session.perform(action, playlistID: playlist.id, in: player) }

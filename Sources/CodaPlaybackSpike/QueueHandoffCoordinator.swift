@@ -106,8 +106,6 @@ final class QueueHandoffCoordinator: ObservableObject {
   private var scheduledSaveTask: Task<Void, Never>?
   private var saveWorkerTask: Task<Void, Never>?
   private var refreshTask: Task<Void, Never>?
-  private var periodicSaveTask: Task<Void, Never>?
-  private var periodicRefreshTask: Task<Void, Never>?
   private var lifecycleRefreshTask: Task<Void, Never>?
   private var pendingRequest: SaveRequest?
   private var saveGeneration = UUID()
@@ -329,7 +327,7 @@ final class QueueHandoffCoordinator: ObservableObject {
   }
 
   private func startPeriodicSaves() {
-    periodicSaveTask = Task { @MainActor [weak self] in
+    Task { @MainActor [weak self] in
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(15))
         guard !Task.isCancelled, let self else { return }
@@ -341,7 +339,7 @@ final class QueueHandoffCoordinator: ObservableObject {
   }
 
   private func startPeriodicRefreshes() {
-    periodicRefreshTask = Task { @MainActor [weak self] in
+    Task { @MainActor [weak self] in
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(60))
         guard !Task.isCancelled, let self else { return }
@@ -374,9 +372,7 @@ final class QueueHandoffCoordinator: ObservableObject {
     guard !player.isPlaying else { return }
     lifecycleRefreshTask?.cancel()
     lifecycleRefreshTask = Task { @MainActor [weak self] in
-      if delay > .zero {
-        try? await Task.sleep(for: delay)
-      }
+      try? await Task.sleep(for: delay)
       guard !Task.isCancelled, let self, !self.player.isPlaying else { return }
       await self.refreshRemoteQueue()
     }

@@ -66,7 +66,7 @@ struct ArtistDetailView: View {
       picture
     } else {
       picture
-        .artistDragSource(artistID)
+        .libraryDragSource(.artist(artistID))
         .contextMenu {
           Button("Play", systemImage: "play") { session.perform(.play, albums: albums, in: player) }
             .disabled(albums.isEmpty)
@@ -224,7 +224,6 @@ private struct ArtistAlbumRow: View {
   let album: RemoteAlbum
   let pageArtistID: String
   let namesArtist: Bool
-  @State private var isHovered = false
   @State private var showsPlay = false
 
   var body: some View {
@@ -253,7 +252,7 @@ private struct ArtistAlbumRow: View {
       .frame(height: Self.height)
       .contentShape(Rectangle())
       // On the label: around the button, a list gives the drag to the button.
-      .albumDragSource(album.id)
+      .libraryDragSource(.album(album.id))
     }
     .buttonStyle(.plain)
     .focusEffectDisabled(false)
@@ -267,8 +266,7 @@ private struct ArtistAlbumRow: View {
       .padding(.leading, Self.yearWidth + Self.spacing)
       .padding(.bottom, (Self.height - Self.coverSize) / 2)
     }
-    .hoverPlate(isHovered)
-    .onHover { isHovered = $0 }
+    .hoverPlate()
     .onPointerRest { showsPlay = $0 }
     .contextMenu { AlbumContextMenu(album: album, pageArtistID: pageArtistID) }
   }

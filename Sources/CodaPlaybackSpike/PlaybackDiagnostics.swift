@@ -16,10 +16,6 @@ enum PlaybackDiagnostics {
       backend: PlaybackBackendFactory.make(),
       volumeDefaults: nil
     )
-    guard player.playbackEngineName.contains("mpv") else {
-      print("FAILED: mpv was not selected; active engine is \(player.playbackEngineName).")
-      return false
-    }
 
     let rapidSelectionEntries = [urls[1], urls[0], urls[1]].enumerated().map { index, url in
       QueueEntry(

@@ -377,20 +377,11 @@ struct AlbumPage: Hashable, Sendable {
   init(album: RemoteAlbum, songs: [RemoteSong]) {
     self.album = album
     self.songs = songs
-    discSections = Self.discSections(album: album, songs: songs)
+    discSections = Self.discSections(songs)
     showsDiscHeadings = discSections.count > 1 || discSections.contains { $0.subtitle != nil }
   }
 
-  private static func discSections(
-    album: RemoteAlbum,
-    songs: [RemoteSong]
-  ) -> [AlbumDiscSection] {
-    let subtitles = Dictionary(
-      (album.discTitles ?? []).map {
-        (max(1, $0.disc), $0.title.trimmingCharacters(in: .whitespacesAndNewlines))
-      },
-      uniquingKeysWith: { first, _ in first }
-    )
+  private static func discSections(_ songs: [RemoteSong]) -> [AlbumDiscSection] {
     var sections: [AlbumDiscSection] = []
     for song in songs {
       let number = max(1, song.discNumber ?? 1)
@@ -400,7 +391,7 @@ struct AlbumPage: Hashable, Sendable {
         sections.append(
           AlbumDiscSection(
             number: number,
-            subtitle: subtitles[number]?.nonEmpty ?? song.discSubtitle?.nonEmpty,
+            subtitle: song.discSubtitle?.nonEmpty,
             songs: [song]
           )
         )

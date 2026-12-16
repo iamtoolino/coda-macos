@@ -146,15 +146,8 @@ final class PlayerController: ObservableObject {
   var position: Double { timeline.position }
   var duration: Double { timeline.duration }
 
-  var currentEntry: QueueEntry? {
-    guard let currentIndex, queue.indices.contains(currentIndex) else { return nil }
-    return queue[currentIndex]
-  }
-
-  var nextEntry: QueueEntry? {
-    guard let currentIndex, queue.indices.contains(currentIndex + 1) else { return nil }
-    return queue[currentIndex + 1]
-  }
+  var currentEntry: QueueEntry? { currentIndex.flatMap { queue[safe: $0] } }
+  var nextEntry: QueueEntry? { currentIndex.flatMap { queue[safe: $0 + 1] } }
 
   /// Play always has an effect on a queue with songs: a finished queue starts again from its first (REQ-PLAY-7).
   var canPlay: Bool { !queue.isEmpty }
@@ -165,10 +158,7 @@ final class PlayerController: ObservableObject {
     currentIndex != nil
   }
 
-  var canGoNext: Bool {
-    guard let currentIndex else { return false }
-    return queue.indices.contains(currentIndex + 1)
-  }
+  var canGoNext: Bool { nextEntry != nil }
 
   private(set) var volume: Double {
     get { sound.level }

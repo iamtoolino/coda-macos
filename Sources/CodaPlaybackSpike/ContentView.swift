@@ -298,11 +298,11 @@ private struct RootContentView: View {
     Group {
       switch navigation.root {
       case .home:
-        HomeView(resetToken: navigation.rootToken)
+        HomeView()
       case .artists:
-        ArtistsView(resetToken: navigation.rootToken)
+        ArtistsView()
       case .albums:
-        AlbumsView(resetToken: navigation.rootToken)
+        AlbumsView()
       }
     }
     .modifier(LibraryPageFrame(page: nil))
@@ -344,11 +344,6 @@ private struct RouteContentView: View {
     .id(route)
     .modifier(LibraryPageFrame(page: route))
   }
-}
-
-func trackLabel(_ entry: QueueEntry) -> String {
-  guard let track = entry.trackNumber else { return "–" }
-  return String(track)
 }
 
 func formatDuration(_ seconds: Int) -> String {

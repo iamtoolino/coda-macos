@@ -94,7 +94,7 @@ struct CodaPlaybackSpikeApp: App {
       CodaPlaybackCommands(session: session, player: player, playlistSaver: playlistSaver)
     }
 
-    Window(codaStatusWindowTitle, id: "coda-status") {
+    Window("Coda Status", id: "coda-status") {
       CodaStatusView()
         .preferredColorScheme(.dark)
         .environmentObject(session)
@@ -105,9 +105,6 @@ struct CodaPlaybackSpikeApp: App {
   }
 
 }
-
-/// The status window's title, also used to exclude it from main-window behavior.
-let codaStatusWindowTitle = "Coda Status"
 
 /// The Save sheet or an alert covers the window: its commands wait until it is gone (REQ-PLAT-2).
 @MainActor
@@ -461,7 +458,6 @@ private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
   weak var queueHandoff: QueueHandoffCoordinator?
   weak var nowPlayingPresentation: NowPlayingPresentationController?
   private var terminationSignalSource: DispatchSourceSignal?
-  private var mouseNavigationMonitor: Any?
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     // One window, never tabs: SwiftUI has no setting for macOS's automatic window tabbing.
@@ -479,13 +475,6 @@ private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
 
     installMouseNavigationMonitor()
     installGracefulTerminationSignalHandler()
-  }
-
-  func applicationWillTerminate(_ notification: Notification) {
-    if let mouseNavigationMonitor {
-      NSEvent.removeMonitor(mouseNavigationMonitor)
-      self.mouseNavigationMonitor = nil
-    }
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -511,8 +500,7 @@ private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
   /// A swipe and the mouse's side buttons are ‹ and › (`HistoryStep`, REQ-PLAT-2). An event monitor because SwiftUI has
   /// no command for a trackpad swipe or an extra mouse button.
   private func installMouseNavigationMonitor() {
-    guard mouseNavigationMonitor == nil else { return }
-    mouseNavigationMonitor = NSEvent.addLocalMonitorForEvents(
+    _ = NSEvent.addLocalMonitorForEvents(
       matching: [.swipe, .otherMouseDown]
     ) { [weak self] event in
       guard let self,

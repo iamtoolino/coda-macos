@@ -47,8 +47,10 @@ struct QueueGroup: Identifiable {
   var albumTitle: String { entries.first?.album.nonEmpty ?? "Unknown Album" }
   var artist: String { entries.first?.albumArtistName.nonEmpty ?? "Unknown Artist" }
 
+  /// The year is the album's own, so none shows until the album's data is known: a song's year can differ (BP-QG-3).
   func detail(album: RemoteAlbum?) -> String {
-    albumGroupDetail(album: album, durationSeconds: durationSeconds)
+    [album?.releaseYear.map(String.init), formatCollectionDuration(durationSeconds).nonEmpty]
+      .compactMap { $0 }.joined(separator: " · ")
   }
 }
 
@@ -56,10 +58,4 @@ func queueGroups(_ entries: [QueueEntry]) -> [QueueGroup] {
   AlbumSequenceResolver.groups(albumIDs: entries.map(\.albumID)).map { group in
     QueueGroup(id: entries[group.range.lowerBound].id, entries: Array(entries[group.range]))
   }
-}
-
-/// The year is the album's own, so none shows until the album's data is known: a song's year can differ (BP-QG-3).
-private func albumGroupDetail(album: RemoteAlbum?, durationSeconds: Int) -> String {
-  [album?.releaseYear.map(String.init), formatCollectionDuration(durationSeconds).nonEmpty]
-    .compactMap { $0 }.joined(separator: " · ")
 }

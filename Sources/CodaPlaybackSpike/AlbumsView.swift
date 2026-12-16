@@ -16,12 +16,17 @@ struct AlbumList: Equatable, Sendable {
 
 struct AlbumsView: View {
   @EnvironmentObject private var session: AppSession
-  let resetToken: UUID?
 
   @AppStorage("albums-sort") private var kind = AlbumCollectionKind.recentlyAdded
   @State private var shown: AlbumList?
   @State private var errorMessage: String?
   @State private var reloads = 0
+
+  /// What the page reads for: another value reads again.
+  private struct Read: Equatable {
+    let reloads: Int
+    let kind: AlbumCollectionKind
+  }
 
   var body: some View {
     // Coming back, the list is there at once (REQ-LIB-7). Another sort's would be the wrong answer.
@@ -42,7 +47,7 @@ struct AlbumsView: View {
     }
     .navigationTitle("Albums")
     .refreshes(page: nil) { reloads += 1 }
-    .task(id: PageRead(resetToken: resetToken, reloads: reloads + session.libraryChanges, kind: kind)) { await load() }
+    .task(id: Read(reloads: reloads + session.libraryChanges, kind: kind)) { await load() }
     .afterPlays { if kind == .recentlyPlayed { reloads += 1 } }
     // "Today" is another day now.
     .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in

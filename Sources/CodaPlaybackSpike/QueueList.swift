@@ -332,7 +332,7 @@ private struct QueueSongRow: View {
         if let marker {
           CurrentTrackGlyph(isPlaying: marker.isPlaying).foregroundStyle(ink(marker.accent.fill))
         } else {
-          Text(trackLabel(entry)).foregroundStyle(ink(CodaInk.tertiary))
+          Text(entry.trackNumber.map(String.init) ?? "–").foregroundStyle(ink(CodaInk.tertiary))
         }
       }
       .font(.system(size: isLarge ? 12 : 11).monospacedDigit())

@@ -365,8 +365,7 @@ struct NavidromeClient: Sendable {
       uniquingKeysWith: { first, _ in first }
     )
     let songs = (detail.song ?? []).map { source in
-      var song = source
-      song = song.applyingAlbum(detail.summary)
+      var song = source.applyingAlbum(detail.summary)
       song.discSubtitle = discSubtitles[max(1, song.discNumber ?? 1)]
       return song
     }.sorted {

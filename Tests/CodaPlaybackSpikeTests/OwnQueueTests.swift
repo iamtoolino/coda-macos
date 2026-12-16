@@ -187,8 +187,10 @@ struct OwnQueueTests {
     #expect(after.player.queue.count == 3)
     let undo = UndoManager()
     after.player.clearQueue(undoManager: undo)
-    await settle()
-    #expect(OwnQueueStore(url: url).load(account: OwnQueue.account(session.configuration!)) == nil)
+    // Another store doesn't wait for the delete on its way in this one.
+    let account = OwnQueue.account(session.configuration!)
+    await waitUntil { OwnQueueStore(url: url).load(account: account) == nil }
+    #expect(OwnQueueStore(url: url).load(account: account) == nil)
     after.coordinator.keepOwnQueueBeforeQuitting()
     #expect(!FileManager.default.fileExists(atPath: url.path))
     undo.undo()
