@@ -166,7 +166,7 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
   }
 }
 
-struct RemoteSong: Decodable, Identifiable, Hashable, Sendable {
+struct RemoteSong: Codable, Identifiable, Hashable, Sendable {
   let id: String
   let title: String
   var album: String? = nil

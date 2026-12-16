@@ -35,7 +35,7 @@ struct CodaPlaybackSpikeApp: App {
     _playlistSaver = StateObject(
       wrappedValue: QueuePlaylistSaveCoordinator(session: session)
     )
-    let queueHandoff = QueueHandoffCoordinator(session: session, player: player)
+    let queueHandoff = QueueHandoffCoordinator(session: session, player: player, ownQueues: OwnQueueStore())
     _queueHandoff = StateObject(wrappedValue: queueHandoff)
     _albumResume = StateObject(
       wrappedValue: AlbumResumeCoordinator(session: session, player: player)
@@ -454,6 +454,7 @@ private final class CodaAppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    queueHandoff?.keepOwnQueueBeforeQuitting()
     if let save = queueHandoff?.prepareTerminationSave() {
       waitForTerminationOperation(timeout: 1) {
         await save.perform()

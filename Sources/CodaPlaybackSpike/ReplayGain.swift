@@ -1,7 +1,7 @@
 import Foundation
 
 @propertyWrapper
-struct LossyReplayGain: Decodable, Hashable, Sendable {
+struct LossyReplayGain: Codable, Hashable, Sendable {
   var wrappedValue: ReplayGainMetadata?
 
   init(wrappedValue: ReplayGainMetadata?) { self.wrappedValue = wrappedValue }
@@ -9,6 +9,8 @@ struct LossyReplayGain: Decodable, Hashable, Sendable {
   init(from decoder: any Decoder) throws {
     wrappedValue = try? ReplayGainMetadata(from: decoder)
   }
+
+  func encode(to encoder: any Encoder) throws { try wrappedValue.encode(to: encoder) }
 }
 
 extension KeyedDecodingContainer {
@@ -19,7 +21,7 @@ extension KeyedDecodingContainer {
 
 /// OpenSubsonic values describe the original recording. Invalid individual fields are absent,
 /// rather than making an otherwise playable song fail decoding.
-struct ReplayGainMetadata: Decodable, Hashable, Sendable {
+struct ReplayGainMetadata: Codable, Hashable, Sendable {
   var trackGain: Double? = nil
   var albumGain: Double? = nil
   var trackPeak: Double? = nil

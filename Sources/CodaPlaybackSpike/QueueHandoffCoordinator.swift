@@ -72,6 +72,7 @@ struct QueueHandoffTerminationSave: Sendable {
   }
 }
 
+/// Keeps this Mac's queue, here and on the server, and offers another client's (ADR-0008).
 @MainActor
 final class QueueHandoffCoordinator: ObservableObject {
   private enum Ownership: Equatable {
@@ -95,6 +96,12 @@ final class QueueHandoffCoordinator: ObservableObject {
 
   private let session: AppSession
   private let player: PlayerController
+  /// Nil where nothing is kept on disk, as in tests.
+  private let ownQueues: OwnQueueStore?
+  /// The connected account, and the last one while there is no connection.
+  private var account: String?
+  /// The queue put there when connecting, whose arrival in the player is not an edit.
+  private var restoredEntryIDs: [UUID]?
   private var cancellables: Set<AnyCancellable> = []
   private var scheduledSaveTask: Task<Void, Never>?
   private var saveWorkerTask: Task<Void, Never>?
@@ -112,13 +119,39 @@ final class QueueHandoffCoordinator: ObservableObject {
   /// A newer queue from another client, offered in the toolbar (REQ-QUEUE-4).
   @Published private(set) var continueQueue: RemotePlayQueue?
 
-  init(session: AppSession, player: PlayerController) {
+  init(session: AppSession, player: PlayerController, ownQueues: OwnQueueStore? = nil) {
     self.session = session
     self.player = player
+    self.ownQueues = ownQueues
     observePlayback()
     observeApplicationLifecycle()
     startPeriodicSaves()
     startPeriodicRefreshes()
+  }
+
+  func keepOwnQueueBeforeQuitting() {
+    keepOwnQueue()
+    ownQueues?.finishWriting()
+  }
+
+  /// Writes the queue to disk whoever owns the server's. An account's queue has been put back before, so an empty one
+  /// was emptied here.
+  private func keepOwnQueue() {
+    guard let ownQueues, let account, !session.isSigningOut else { return }
+    ownQueues.save(OwnQueue(account: account, player: player))
+  }
+
+  /// Puts back the queue this Mac had, paused, before the server is asked. It stays this Mac's alone until it is played
+  /// or edited, so the server still holds another client's queue to offer.
+  private func restoreOwnQueue() {
+    guard player.queue.isEmpty, let account, let kept = ownQueues?.load(account: account),
+      var entries = try? session.queueEntries(for: kept.entries.map(\.song))
+    else { return }
+    for index in entries.indices { entries[index].albumContinuationID = kept.entries[index].albumContinuationID }
+    restoredEntryIDs = entries.map(\.id)
+    player.replaceQueue(
+      entries, startAt: kept.currentIndex, positionSeconds: kept.positionSeconds, startsPlaying: false,
+      playlistName: kept.playlistName)
   }
 
   func prepareTerminationSave() -> QueueHandoffTerminationSave? {
@@ -181,10 +214,12 @@ final class QueueHandoffCoordinator: ObservableObject {
       }
       self.refreshID = nil
       self.refreshTask = nil
+      // Without an answer the next read may still restore the queue.
+      guard case .success(let queue) = result else { return }
       if allowsOwnedQueueRestore, self.ownership == .awaitingInitialQueue(sessionID) {
         self.ownership = .none
       }
-      guard case .success(let queue) = result, !self.player.isPlaying,
+      guard !self.player.isPlaying,
         !self.pauseSavePending
       else { return }
       self.applyRemoteQueue(queue, allowsOwnedQueueRestore: allowsOwnedQueueRestore)
@@ -201,6 +236,9 @@ final class QueueHandoffCoordinator: ObservableObject {
       .sink { [weak self] _ in
         Task { @MainActor [weak self] in
           guard let self else { return }
+          guard self.restoredEntryIDs != self.player.queueEntryIDs else { return }
+          self.restoredEntryIDs = nil
+          self.keepOwnQueue()
           self.takeLocalQueueOwnership()
           self.scheduleSave(
             after: self.player.isPlaying ? .milliseconds(250) : .zero,
@@ -215,7 +253,9 @@ final class QueueHandoffCoordinator: ObservableObject {
       .dropFirst()
       .sink { [weak self] _ in
         Task { @MainActor [weak self] in
-          guard let self, self.ownership == .local, self.player.isPlaying else { return }
+          guard let self else { return }
+          self.keepOwnQueue()
+          guard self.ownership == .local, self.player.isPlaying else { return }
           self.scheduleSave(after: .milliseconds(500))
         }
       }
@@ -227,6 +267,7 @@ final class QueueHandoffCoordinator: ObservableObject {
       .sink { [weak self] isPlaying in
         Task { @MainActor [weak self] in
           guard let self else { return }
+          self.keepOwnQueue()
           if isPlaying {
             self.pauseSavePending = false
             self.takeLocalQueueOwnership()
@@ -245,6 +286,15 @@ final class QueueHandoffCoordinator: ObservableObject {
       .dropFirst()
       .sink { [weak self] _ in
         Task { @MainActor [weak self] in self?.invalidateForSessionChange() }
+      }
+      .store(in: &cancellables)
+
+    // The queue goes with the login, also while the server doesn't answer (BP-UI-14).
+    session.$isSigningOut
+      .filter { $0 }
+      .sink { [weak self] _ in
+        self?.account = nil
+        self?.ownQueues?.save(nil)
       }
       .store(in: &cancellables)
   }
@@ -282,9 +332,9 @@ final class QueueHandoffCoordinator: ObservableObject {
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(15))
         guard !Task.isCancelled, let self else { return }
-        if self.ownership == .local, self.player.isPlaying {
-          self.scheduleSave(after: .zero)
-        }
+        guard self.player.isPlaying else { continue }
+        self.keepOwnQueue()
+        if self.ownership == .local { self.scheduleSave(after: .zero) }
       }
     }
   }
@@ -407,6 +457,14 @@ final class QueueHandoffCoordinator: ObservableObject {
       return
     }
     ownership = .awaitingInitialQueue(sessionID)
+    let previousAccount = account
+    account = session.configuration.map(OwnQueue.account)
+    // Another account's songs don't play here.
+    if previousAccount != nil, previousAccount != account {
+      restoredEntryIDs = []
+      player.clear()
+    }
+    restoreOwnQueue()
     scheduleRefresh(after: .milliseconds(250))
   }
 

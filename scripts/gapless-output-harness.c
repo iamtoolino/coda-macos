@@ -53,6 +53,6 @@ int main(int argc, char **argv) {
     }
     dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC));
   }
-  coda_mpv_destroy(engine);
+  mpv_terminate_destroy(engine->handle);
   return started == count && ended == count ? 0 : 16;
 }

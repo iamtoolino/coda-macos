@@ -57,10 +57,12 @@ linked from each area.
   list every song on its own.
 - **REQ-QUEUE-3** The queue is a column beside the page. Only the user shows or hides it, and Coda
   remembers that.
-- **REQ-QUEUE-4** Coda restores the saved queue on launch and supports OpenSubsonic queue handoff
-  with other clients. A place saved at the very end of a song resumes just before that end. A queue
+- **REQ-QUEUE-4** Coda supports OpenSubsonic queue handoff with other clients. A queue
   from another client is offered by a toolbar button that shows only while there is an offer. Coda
   never changes the page, scrolls or closes Now Playing for it.
+- **REQ-QUEUE-5** Coda keeps its own queue on this Mac and restores it on launch, paused at its
+  place, whatever other clients saved ([ADR-0008](adr/0008-own-queue-on-disk.md)). A place saved at
+  the very end of a song resumes just before that end.
 
 ## Playback (PLAY)
 
@@ -105,3 +107,5 @@ linked from each area.
 - **REQ-PRIV-2** Logs, errors and diagnostics never contain credentials, the server address or
   library contents.
 - **REQ-PRIV-3** Artwork is cached in memory only ([ADR-0003](adr/0003-memory-only-artwork-cache.md)).
+- **REQ-PRIV-4** The queue's file on this Mac holds no credentials or server address. Only the user
+  can read it, and signing out deletes it.

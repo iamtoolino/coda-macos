@@ -79,6 +79,9 @@ CodaMPV *coda_mpv_create(void) {
     {"input-vo-keyboard", "no"},
     {"ytdl", "no"},
     {"idle", "yes"},
+    // Until something plays: the first report of `pause` reaches Coda after the first load, and a queue that was put
+    // back paused would seem to play (REQ-QUEUE-5).
+    {"pause", "yes"},
     {"ao", "coreaudio"},
     {"gapless-audio", "weak"},
     {"prefetch-playlist", "yes"},

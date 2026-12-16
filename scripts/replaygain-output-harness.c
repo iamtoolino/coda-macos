@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
         if (mpv_get_property(engine->handle, "volume-gain", MPV_FORMAT_DOUBLE, &actual) < 0 ||
             fabs(actual - current) > 0.00001) {
           fprintf(stderr, "Initial gain %.6f, expected %.6f\n", actual, current);
-          coda_mpv_destroy(engine);
+          mpv_terminate_destroy(engine->handle);
           return 15;
         }
         if (scenario == 2) {
@@ -49,6 +49,6 @@ int main(int argc, char **argv) {
     }
     usleep(1000);
   }
-  coda_mpv_destroy(engine);
+  mpv_terminate_destroy(engine->handle);
   return ended == 2 ? 0 : 16;
 }

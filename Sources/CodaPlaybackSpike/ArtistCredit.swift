@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-struct RemoteArtistReference: Decodable, Hashable, Sendable, Identifiable {
+struct RemoteArtistReference: Codable, Hashable, Sendable, Identifiable {
   let id: String
   let name: String
 }

@@ -134,12 +134,7 @@ enum CredentialStore {
 
   #if DEBUG
     private static var developmentLoginURL: URL {
-      FileManager.default.urls(
-        for: .applicationSupportDirectory,
-        in: .userDomainMask
-      )[0]
-      .appendingPathComponent("Coda", isDirectory: true)
-      .appendingPathComponent("DevelopmentLogin.json", isDirectory: false)
+      .codaSupportDirectory.appending(path: "DevelopmentLogin.json")
     }
 
     private static func loadDevelopmentLogin() throws -> StoredLogin? {
@@ -154,19 +149,8 @@ enum CredentialStore {
     }
 
     private static func saveDevelopmentLogin(_ login: StoredLogin) throws {
-      let url = developmentLoginURL
       do {
-        try FileManager.default.createDirectory(
-          at: url.deletingLastPathComponent(),
-          withIntermediateDirectories: true,
-          attributes: [.posixPermissions: NSNumber(value: 0o700)]
-        )
-        let data = try JSONEncoder().encode(login)
-        try data.write(to: url, options: .atomic)
-        try FileManager.default.setAttributes(
-          [.posixPermissions: NSNumber(value: 0o600)],
-          ofItemAtPath: url.path
-        )
+        try JSONEncoder().encode(login).writePrivately(to: developmentLoginURL)
       } catch {
         throw CredentialStoreError.developmentStorage(error.localizedDescription)
       }
