@@ -55,6 +55,7 @@ To build from source, see [Developing Coda](docs/development.md).
 - Behaviour rules, with `BP` ids: [ReplayGain](docs/behaviour/replaygain.md),
   [queue and playlist grouping](docs/behaviour/queue-grouping.md),
   [album resume](docs/behaviour/album-resume.md), [interface behaviour](docs/behaviour/ui.md),
+  [design language](docs/behaviour/design-language.md),
   [colours from covers](docs/behaviour/colours.md) and the
   [Album Resume Bookmark protocol](docs/behaviour/album-resume-bookmarks.md).
 - [Architecture decisions](docs/adr/), with `ADR` ids.

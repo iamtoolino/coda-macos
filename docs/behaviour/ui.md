@@ -1,6 +1,7 @@
 # Interface behaviour
 
-These rules hold on every page. Sizes and layouts live in the code.
+These rules hold on every page. Their sizes, type, colours and motion values are in the
+[design language](design-language.md).
 
 ## BP-UI-1 Closing Now Playing
 
