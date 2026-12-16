@@ -81,6 +81,33 @@ struct LibraryInteractionTests {
     #expect(!TextFieldKeys.typeSpace(in: nil))
   }
 
+  @Test("REQ-PLAT-2: Space goes to an input method that is composing")
+  func spaceConfirmsComposedText() throws {
+    final class TextView: NSTextView {
+      var interpreted: [NSEvent] = []
+      override func interpretKeyEvents(_ events: [NSEvent]) { interpreted += events }
+    }
+    let space = try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+        characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+    let textView = TextView()
+    textView.setMarkedText(
+      "ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: 0, length: 0))
+    #expect(TextFieldKeys.typeSpace(in: textView, event: space))
+    #expect(textView.interpreted == [space])
+    #expect(textView.string == "ni")
+  }
+
+  @Test("BP-UI-5: Show Album and Show Artist need songs that all share one")
+  func sharedByASelection() {
+    #expect(["a", "a"].shared { $0 } == "a")
+    #expect(["a", "b"].shared { $0 } == nil)
+    #expect(["a", nil].shared { $0 } == nil)
+    #expect([String?.none, nil].shared { $0 } == nil)
+    #expect([String]().shared { $0 } == nil)
+  }
+
   @Test("album pages accept a trustworthy server total")
   func albumPageAcceptsTrustworthyServerTotal() {
     #expect(

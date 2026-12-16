@@ -91,7 +91,7 @@ struct CodaPlaybackSpikeApp: App {
         nowPlayingPresentation: nowPlayingPresentation,
         playlistSaver: playlistSaver
       )
-      CodaPlaybackCommands(player: player)
+      CodaPlaybackCommands(session: session, player: player, playlistSaver: playlistSaver)
     }
 
     Window(codaStatusWindowTitle, id: "coda-status") {
@@ -284,19 +284,37 @@ enum VolumeStep {
   }
 }
 
+/// Space for the name typed in Artists (BP-UI-11): set while its list has the keyboard.
+struct TypeSelectSpace {
+  /// False when no name is being typed.
+  let type: @MainActor () -> Bool
+}
+
+extension FocusedValues {
+  @Entry var typeSelectSpace: TypeSelectSpace?
+}
+
 private struct CodaPlaybackCommands: Commands {
+  @ObservedObject var session: AppSession
   @ObservedObject var player: PlayerController
+  @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
+  @FocusedValue(\.typeSelectSpace) private var typeSelectSpace
 
   var body: some Commands {
+    let isBlocked = windowIsBlocked(session, playlistSaver)
     CommandMenu("Playback") {
+      let playIsOff = !player.canPlay || isBlocked
       Button(player.isPlaying ? "Pause" : "Play") {
-        if !TextFieldKeys.typeSpace(in: TextFieldKeys.editedText) { player.togglePlayback() }
+        if !TextFieldKeys.typeSpace(in: TextFieldKeys.editedText), typeSelectSpace?.type() != true {
+          player.togglePlayback()
+        }
       }
-      .keyboardShortcut(.space, modifiers: [])
-      .disabled(!player.canPlay)
+      .keyboardShortcut(shortcut(.space, modifiers: [], isOff: playIsOff))
+      .disabled(playIsOff)
 
       Divider()
 
+      let previousIsOff = !player.canGoPrevious || isBlocked
       Button("Previous Track") {
         if let textView = TextFieldKeys.editedText {
           textView.moveToBeginningOfLine(nil)
@@ -304,8 +322,9 @@ private struct CodaPlaybackCommands: Commands {
           player.previous()
         }
       }
-        .keyboardShortcut(.leftArrow, modifiers: [.command])
-        .disabled(!player.canGoPrevious)
+        .keyboardShortcut(shortcut(.leftArrow, isOff: previousIsOff))
+        .disabled(previousIsOff)
+      let nextIsOff = !player.canGoNext || isBlocked
       Button("Next Track") {
         if let textView = TextFieldKeys.editedText {
           textView.moveToEndOfLine(nil)
@@ -313,18 +332,21 @@ private struct CodaPlaybackCommands: Commands {
           player.next()
         }
       }
-        .keyboardShortcut(.rightArrow, modifiers: [.command])
-        .disabled(!player.canGoNext)
+        .keyboardShortcut(shortcut(.rightArrow, isOff: nextIsOff))
+        .disabled(nextIsOff)
 
       Divider()
 
       // ⌘↑ is Library ▸ Up a Level, so the volume keys take ⌥ as well.
       Button("Volume Up") { player.setVolume(VolumeStep.up(from: player.volume)) }
         .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+        .disabled(isBlocked)
       Button("Volume Down") { player.setVolume(VolumeStep.down(from: player.volume)) }
         .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+        .disabled(isBlocked)
       Button(player.isEffectivelyMuted ? "Unmute" : "Mute") { player.toggleMute() }
         .keyboardShortcut("m", modifiers: [.command, .option])
+        .disabled(isBlocked)
 
       Divider()
 
@@ -333,14 +355,22 @@ private struct CodaPlaybackCommands: Commands {
         set: { player.setReplayGainEnabled($0) }
       ))
       .help("Match playback loudness using ReplayGain tags, preserving album dynamics for consecutive tracks from the same album.")
+      .disabled(isBlocked)
 
       Divider()
 
+      let clearIsOff = player.queue.isEmpty || isBlocked
       Button("Clear Queue", systemImage: "trash", role: .destructive) {
         clearQueueOrEditText()
       }
-      .keyboardShortcut(.delete, modifiers: [.command])
+      .keyboardShortcut(shortcut(.delete, isOff: clearIsOff))
+      .disabled(clearIsOff)
     }
+  }
+
+  /// A disabled item still takes its key. These keys also belong to text, lists and alerts, so off, it goes without.
+  private func shortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command, isOff: Bool) -> KeyboardShortcut? {
+    isOff ? nil : KeyboardShortcut(key, modifiers: modifiers)
   }
 
   private func clearQueueOrEditText() {
@@ -366,9 +396,14 @@ enum TextFieldKeys {
   }
 
   /// Types a space into `textView`; false when there is nothing to type into.
-  static func typeSpace(in textView: NSTextView?) -> Bool {
+  static func typeSpace(in textView: NSTextView?, event: NSEvent? = NSApp?.currentEvent) -> Bool {
     guard let textView else { return false }
-    textView.insertText(" ", replacementRange: textView.selectedRange())
+    if textView.hasMarkedText(), let event {
+      // An input method is composing, and the key is its own.
+      textView.interpretKeyEvents([event])
+    } else {
+      textView.insertText(" ", replacementRange: textView.selectedRange())
+    }
     return true
   }
 }

@@ -164,6 +164,7 @@ private struct PlaybackCapsuleRow: View {
       PlaybackSeekBar(
         timeline: player.timeline,
         finishedLength: finishedLength,
+        isShown: !nowPlaying.isPresented,
         isPlaying: player.isPlaying,
         isBuffering: player.isBuffering,
         songID: player.currentEntry?.id,
@@ -188,7 +189,7 @@ private struct PlaybackCapsuleCover: View {
   let showsOpener: Bool
 
   var body: some View {
-    ArtworkImage(url: url)
+    ArtworkImage(url: url, size: PlaybackCapsuleMetrics.cover)
       .overlay {
         if showsOpener {
           CodaCover.shape(for: PlaybackCapsuleMetrics.cover)
@@ -201,7 +202,6 @@ private struct PlaybackCapsuleCover: View {
             .transition(.opacity)
         }
       }
-      .frame(width: PlaybackCapsuleMetrics.cover, height: PlaybackCapsuleMetrics.cover)
       .animation(.easeOut(duration: 0.15), value: showsOpener)
   }
 }

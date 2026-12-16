@@ -21,8 +21,8 @@ struct AlbumDetailView: View {
     let album = page?.album ?? session.openedAlbum(id: albumID)
     Group {
       if let album {
-        DetailPageFrame(kind: .album) {
-          AlbumCover(album: album, play: { play(page, from: 0) }, playNext: { playNext(page) }, addToQueue: { append(page) })
+        DetailPageFrame(kind: .album) { size in
+          AlbumCover(album: album, size: size, play: { play(page, from: 0) }, playNext: { playNext(page) }, addToQueue: { append(page) })
           FactsAndTags(tags: album.genreNames, facts: page.map { AlbumFacts.facts($0) } ?? [])
         } header: {
           AlbumHeader(album: album, showArtist: { navigation.open(.artist($0)) }) { primaryControls(page) }
@@ -48,7 +48,7 @@ struct AlbumDetailView: View {
       navigation.path.last == .album(albumID)
         ? AlbumPageActions(
           album: album, previousAlbum: step(by: -1), nextAlbum: step(by: 1), upALevel: upALevel(from: album)) : nil)
-    .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction(perform: refresh))
+    .refreshes(page: .album(albumID), refresh)
     .task(id: albumID) { await load() }
   }
 
@@ -169,18 +169,23 @@ struct AlbumDetailView: View {
         artistAlbums = Discography(page, newestFirst: newestFirst).own
       }
     }
-    if let album = session.openedAlbum(id: albumID) { await showTheme(of: album) }
+    // The colours wait for the cover, the songs don't wait for them.
+    async let openedTheme: Void = showTheme(of: session.openedAlbum(id: albumID))
     do {
       guard let loaded = try await session.readAlbumPage(id: albumID) else { return }
       if page != loaded { page = loaded }
+      // One after the other: the last cover asked for gives the colours.
+      await openedTheme
       await showTheme(of: loaded.album)
       await loadNeighbours(of: loaded.album)
     } catch {
       errorMessage = error.localizedDescription
     }
+    await openedTheme
   }
 
-  private func showTheme(of album: RemoteAlbum) async {
+  private func showTheme(of album: RemoteAlbum?) async {
+    guard let album else { return }
     await theme.showPage(.album(albumID), cover: session.cover(id: album.artworkID))
   }
 
@@ -205,12 +210,13 @@ struct AlbumDetailView: View {
 private struct AlbumCover: View {
   @EnvironmentObject private var session: AppSession
   let album: RemoteAlbum
+  let size: CGFloat
   let play: () -> Void
   let playNext: () -> Void
   let addToQueue: () -> Void
 
   var body: some View {
-    DetailPageCover(artworkID: album.artworkID, name: album.name)
+    DetailPageCover(artworkID: album.artworkID, name: album.name, size: size)
       .albumDragSource(album.id)
       .contextMenu {
         AlbumMenuItems(album: album, showsMarks: false, play: play, playNext: playNext, addToQueue: addToQueue)

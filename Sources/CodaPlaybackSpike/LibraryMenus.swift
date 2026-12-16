@@ -108,8 +108,8 @@ struct SongMenuItems: View {
     if !songs.isEmpty {
       Button("Play", systemImage: "play", action: play)
       QueueAddItems(playNext: playNext, addToQueue: addToQueue)
-      let albumID = showsAlbum ? shared { $0.albumId?.nonEmpty } : nil
-      let artistID = shared { $0.artistCredit.artists.first?.id }
+      let albumID = showsAlbum ? songs.shared { $0.albumId?.nonEmpty } : nil
+      let artistID = songs.shared { $0.artistCredit.artists.first?.id }
       if albumID != nil || artistID != nil { Divider() }
       if let albumID {
         Button("Show Album", systemImage: "square.stack") { navigation.open(.album(albumID)) }
@@ -119,10 +119,12 @@ struct SongMenuItems: View {
       }
     }
   }
+}
 
-  /// What all the songs have in common.
-  private func shared(_ value: (RemoteSong) -> String?) -> String? {
-    guard let first = songs.first.flatMap(value), songs.allSatisfy({ value($0) == first }) else { return nil }
+extension Array {
+  /// What all songs of a selection have in common.
+  func shared(_ value: (Element) -> String?) -> String? {
+    guard let first = first.flatMap(value), allSatisfy({ value($0) == first }) else { return nil }
     return first
   }
 }

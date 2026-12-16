@@ -41,7 +41,7 @@ struct AlbumsView: View {
       .onChange(of: kind) { proxy.scrollTo("top", anchor: .top) }
     }
     .navigationTitle("Albums")
-    .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction { reloads += 1 })
+    .refreshes(page: nil) { reloads += 1 }
     .task(id: PageRead(resetToken: resetToken, reloads: reloads + session.libraryChanges, kind: kind)) { await load() }
     .afterPlays { if kind == .recentlyPlayed { reloads += 1 } }
     // "Today" is another day now.

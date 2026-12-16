@@ -23,7 +23,8 @@ struct DetailPageLayout: Equatable {
 /// The cover and its facts at the left; the header above the list beside them.
 struct DetailPageFrame<Cover: View, Header: View, Content: View>: View {
   let kind: DetailPageLayout.Kind
-  @ViewBuilder let cover: Cover
+  /// Told its size.
+  @ViewBuilder let cover: (CGFloat) -> Cover
   @ViewBuilder let header: Header
   @ViewBuilder let content: Content
 
@@ -32,7 +33,7 @@ struct DetailPageFrame<Cover: View, Header: View, Content: View>: View {
     GeometryReader { geometry in
       let layout = DetailPageLayout(kind, size: geometry.size)
       HStack(alignment: .top, spacing: layout.margin) {
-        VStack(alignment: .leading, spacing: 24) { cover }
+        VStack(alignment: .leading, spacing: 24) { cover(layout.coverSize) }
           .frame(width: layout.coverSize)
           .padding(.leading, layout.margin)
         VStack(alignment: .leading, spacing: 8) {
@@ -82,13 +83,13 @@ struct DetailPageCover: View {
   @EnvironmentObject private var session: AppSession
   let artworkID: String?
   let name: String
+  let size: CGFloat
   var missingSymbol = "music.note"
 
   var body: some View {
     ArtworkImage(
-      url: session.artworkURL(id: artworkID, purpose: .hero), interimURL: session.artworkURL(id: artworkID),
+      url: session.artworkURL(id: artworkID, purpose: .hero), size: size, interimURL: session.artworkURL(id: artworkID),
       missingSymbol: missingSymbol)
-      .aspectRatio(1, contentMode: .fit)
       .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
       .accessibilityElement()
       .accessibilityLabel(name)

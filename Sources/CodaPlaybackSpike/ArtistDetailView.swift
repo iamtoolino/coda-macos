@@ -23,8 +23,8 @@ struct ArtistDetailView: View {
           page ?? ArtistPage(artist: artist, albums: []),
           appearances: appearances.isEmpty ? session.cachedAppearances(artistID: artistID) : appearances,
           newestFirst: newestFirst)
-        DetailPageFrame(kind: .artist) {
-          photo(artist, albums: discography.own)
+        DetailPageFrame(kind: .artist) { size in
+          photo(artist, albums: discography.own, size: size)
           if !artist.isVariousArtists {
             FactsAndTags(
               tags: ArtistFacts.genres(discography.own),
@@ -48,7 +48,7 @@ struct ArtistDetailView: View {
       }
     }
     .navigationTitle(artist?.name ?? "Artist")
-    .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction(perform: refresh))
+    .refreshes(page: .artist(artistID), refresh)
     .task { await load() }
   }
 
@@ -57,9 +57,9 @@ struct ArtistDetailView: View {
   }
 
   @ViewBuilder
-  private func photo(_ artist: RemoteArtist, albums: [RemoteAlbum]) -> some View {
+  private func photo(_ artist: RemoteArtist, albums: [RemoteAlbum], size: CGFloat) -> some View {
     let picture = DetailPageCover(
-      artworkID: artist.coverArt, name: artist.name,
+      artworkID: artist.coverArt, name: artist.name, size: size,
       missingSymbol: artist.isVariousArtists ? "square.stack" : "person.fill")
     // Nobody plays all of the library's compilations at once.
     if artist.isVariousArtists {
@@ -113,14 +113,20 @@ struct ArtistDetailView: View {
     do {
       guard let loaded = try await session.readArtistPage(id: artistID) else { return }
       if page != loaded { page = loaded }
-      async let loadedTheme: Void = showTheme(of: loaded.artist)
-      let found = await session.appearances(of: loaded)
-      if !Task.isCancelled, appearances != found { appearances = found }
-      await loadedTheme
+      async let appearances: Void = readAppearances(of: loaded)
+      // One after the other: the last cover asked for gives the colours.
+      await knownTheme
+      await showTheme(of: loaded.artist)
+      await appearances
     } catch {
       errorMessage = error.localizedDescription
     }
     await knownTheme
+  }
+
+  private func readAppearances(of page: ArtistPage) async {
+    let found = await session.appearances(of: page)
+    if !Task.isCancelled, appearances != found { appearances = found }
   }
 
   private func showTheme(of artist: RemoteArtist?) async {
@@ -230,8 +236,7 @@ private struct ArtistAlbumRow: View {
           .font(.system(size: 13, weight: .semibold).monospacedDigit())
           .foregroundStyle(theme.page.text)
           .frame(width: Self.yearWidth, alignment: .leading)
-        ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: .small))
-          .frame(width: Self.coverSize, height: Self.coverSize)
+        ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: .small), size: Self.coverSize)
           .coverMarks(size: Self.coverSize, rating: session.rating(for: album), chip: showsPlay ? nil : chip)
         VStack(alignment: .leading, spacing: 2) {
           Text(album.name)

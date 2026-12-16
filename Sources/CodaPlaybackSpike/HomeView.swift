@@ -48,14 +48,11 @@ struct HomeView: View {
       }
     }
     .navigationTitle("Home")
-    .focusedSceneValue(
-      \.codaRefreshAction,
-      CodaRefreshAction {
-        Task { await load() }
-        Task { await queueHandoff.refreshRemoteQueue() }
-        Task { await albumResume.refresh() }
-      }
-    )
+    .refreshes(page: nil) {
+      Task { await load() }
+      Task { await queueHandoff.refreshRemoteQueue() }
+      Task { await albumResume.refresh() }
+    }
     .task(id: PageRead(resetToken: resetToken, reloads: session.libraryChanges)) { await load() }
     .onChange(of: session.savedPlaylistCount) { Task { await loadPlaylists() } }
     .onChange(of: session.albumChanges) {
@@ -264,8 +261,7 @@ private struct PlaylistRow: View {
       navigation.open(.playlist(playlist.id))
     } label: {
       HStack(spacing: 12) {
-        ArtworkImage(url: session.artworkURL(id: playlist.coverArt, purpose: .small))
-          .frame(width: Self.coverSize, height: Self.coverSize)
+        ArtworkImage(url: session.artworkURL(id: playlist.coverArt, purpose: .small), size: Self.coverSize)
         VStack(alignment: .leading, spacing: 2) {
           Text(playlist.name)
             .font(.system(size: 15))

@@ -163,8 +163,7 @@ private struct ContinueFromOffer: View {
     let song = queue.songs[safe: queue.resolvedCurrentIndex]
     VStack(alignment: .leading, spacing: 14) {
       HStack(spacing: 12) {
-        ArtworkImage(url: session.artworkURL(id: song?.albumArtworkID, purpose: .small))
-          .frame(width: 50, height: 50)
+        ArtworkImage(url: session.artworkURL(id: song?.albumArtworkID, purpose: .small), size: 50)
         VStack(alignment: .leading, spacing: 2) {
           Text(queue.continueTitle).font(.headline)
           if let song {

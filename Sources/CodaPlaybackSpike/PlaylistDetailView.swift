@@ -14,8 +14,8 @@ struct PlaylistDetailView: View {
     let playlist = loaded ?? session.openedPlaylist(id: playlistID)
     Group {
       if let playlist {
-        DetailPageFrame(kind: .playlist) {
-          picture(playlist)
+        DetailPageFrame(kind: .playlist) { size in
+          picture(playlist, size: size)
           if let madeBy = PlaylistFacts.madeBy(playlist) {
             Text(madeBy)
               .font(.system(size: 12))
@@ -39,7 +39,7 @@ struct PlaylistDetailView: View {
       }
     }
     .navigationTitle(playlist?.name ?? "Playlist")
-    .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction(perform: refresh))
+    .refreshes(page: .playlist(playlistID), refresh)
     .task(id: session.savedPlaylistCount) { await load() }
   }
 
@@ -47,8 +47,8 @@ struct PlaylistDetailView: View {
     PagePlaceholder(name: "Playlist", errorMessage: errorMessage) { Task { await load() } }
   }
 
-  private func picture(_ playlist: RemotePlaylist) -> some View {
-    DetailPageCover(artworkID: playlist.coverArt, name: playlist.name)
+  private func picture(_ playlist: RemotePlaylist, size: CGFloat) -> some View {
+    DetailPageCover(artworkID: playlist.coverArt, name: playlist.name, size: size)
       .playlistDragSource(playlist.id)
       .contextMenu { PlaylistMenuItems { perform($0, playlist) }.disabled(playlist.songs.isEmpty) }
   }

@@ -8,6 +8,8 @@ struct PlaybackSeekBar: View {
   @ObservedObject var timeline: PlaybackTimeline
   /// Set after the queue's end, when there is nothing to seek in.
   let finishedLength: Double?
+  /// The page's and Now Playing's lines are both always there; the hidden one doesn't run.
+  let isShown: Bool
   let isPlaying: Bool
   /// No sound yet, so the line waits.
   let isBuffering: Bool
@@ -30,7 +32,7 @@ struct PlaybackSeekBar: View {
     // Measured: the pointer's place on the line is a place in the song.
     GeometryReader { geometry in
       let width = max(geometry.size.width, 1)
-      let isRunning = isPlaying && !isBuffering && previewPosition == nil && canSeek
+      let isRunning = isShown && isPlaying && !isBuffering && previewPosition == nil && canSeek
       let position = isRunning ? timeline.playingPosition() : position
       let fraction = duration > 0 ? min(max((previewPosition ?? position) / duration, 0), 1) : 0
       ZStack(alignment: .topLeading) {
@@ -153,7 +155,8 @@ private final class SeekBarLayerView: NSView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
   func setLook(fill: NSColor, opacity: Float, trackOpacity: CGFloat, thickness: CGFloat) {
-    track.backgroundColor = .init(gray: 1, alpha: trackOpacity)
+    let trackColor = CGColor(gray: 1, alpha: trackOpacity)
+    if track.backgroundColor != trackColor { track.backgroundColor = trackColor }
     if bar.backgroundColor != fill.cgColor {
       CATransaction.begin()
       CATransaction.setAnimationDuration(ThemeModel.crossFadeDuration)

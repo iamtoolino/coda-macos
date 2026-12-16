@@ -2,6 +2,7 @@ import AppKit
 import AudioToolbox
 import Combine
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import CodaPlaybackSpike
@@ -53,6 +54,50 @@ struct ArtworkAndPresentationTests {
     await Task.yield()
     await cache.invalidate(urls: [url])
     #expect(await load.value != nil)
+  }
+
+  @Test("REQ-UI-4: a cover that failed once shows when the view comes back to it and it loads")
+  func failedCoverComesBack() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("CodaTests-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    /// Covers are told apart by their width.
+    func write(_ name: String, width: Int) throws {
+      let bitmap = try #require(
+        NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: width, bitsPerSample: 8, samplesPerPixel: 4,
+          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+      try #require(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name))
+    }
+    func artwork(_ name: String) -> ArtworkImage { ArtworkImage(url: folder.appendingPathComponent(name), size: 40) }
+    try write("other", width: 8)
+    let view = NSHostingView(rootView: artwork("late"))
+    // Never ordered in, so nothing shows on the screen.
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: [], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    /// Of the picture on show.
+    func width() -> Int? {
+      window.displayIfNeeded()
+      func find(_ layer: CALayer) -> Int? {
+        if let contents = layer.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
+          return (contents as! CGImage).width
+        }
+        return layer.sublayers?.lazy.compactMap(find).first
+      }
+      return view.layer.flatMap(find)
+    }
+    _ = width()
+    // Long enough to ask for the cover and be refused.
+    try await Task.sleep(for: .milliseconds(300))
+    view.rootView = artwork("other")
+    await waitUntil { width() == 8 }
+    try #require(width() == 8)
+    try write("late", width: 4)
+    view.rootView = artwork("late")
+    await waitUntil { width() == 4 }
+    #expect(width() == 4)
   }
 
   @Test("artwork uses an ephemeral session with bounded memory-only caches")

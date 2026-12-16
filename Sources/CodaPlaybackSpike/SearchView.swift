@@ -43,7 +43,7 @@ struct SearchView: View {
       }
     }
     .navigationTitle("Search")
-    .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction { reloads += 1 })
+    .refreshes(page: .search) { reloads += 1 }
     .task(id: Read(text: search.text, reloads: reloads)) { await load() }
     .onChange(of: search.submits) {
       guard navigation.path.last == .search else { return }
@@ -177,7 +177,8 @@ struct SearchResultsView: View {
       }
     }
     .navigationTitle("\(kind.title): \(query)")
-    .task(id: reloads) { if results.isEmpty { await loadMore() } }
+    .refreshes(page: .searchResults(kind, query)) { Task { await load(after: .empty) } }
+    .task(id: reloads) { if results.isEmpty { await load(after: results) } }
   }
 
   @ViewBuilder
@@ -210,21 +211,23 @@ struct SearchResultsView: View {
       ProgressView()
         .controlSize(.small)
         .frame(maxWidth: .infinity, minHeight: 60)
-        .task(id: results.count) { await loadMore() }
+        .task(id: results.count) { await load(after: results) }
     }
   }
 
-  private func loadMore() async {
+  /// The page after `known`; after none, it takes the place of what is shown.
+  private func load(after known: LibrarySearchResults) async {
     guard let request = session.sessionRequestContext() else { return }
     errorMessage = nil
     func count(_ other: SearchKind) -> Int { kind == other ? Self.pageSize : 0 }
     do {
       let page = try await request.client.search(
         query, artistCount: count(.artists), albumCount: count(.albums), songCount: count(.songs),
-        artistOffset: results.artists.count, albumOffset: results.albums.count, songOffset: results.songs.count)
-      guard !Task.isCancelled, session.isCurrent(request) else { return }
-      let longer = results.adding(page)
-      hasMore = page.count == Self.pageSize && longer.count > results.count
+        artistOffset: known.artists.count, albumOffset: known.albums.count, songOffset: known.songs.count)
+      // A refresh in the meantime has another end to go on from.
+      guard !Task.isCancelled, session.isCurrent(request), known.isEmpty || known.count == results.count else { return }
+      let longer = known.adding(page)
+      hasMore = page.count == Self.pageSize && longer.count > known.count
       withAnimation(results.isEmpty ? Motion.sectionFade.animation : nil) { results = longer }
     } catch {
       guard !Task.isCancelled, session.isCurrent(request) else { return }
@@ -266,8 +269,7 @@ private struct AlbumRow: View {
       session.open(album, in: navigation)
     } label: {
       HStack(spacing: 12) {
-        ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: .small))
-          .frame(width: Self.coverSize, height: Self.coverSize)
+        ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: .small), size: Self.coverSize)
         VStack(alignment: .leading, spacing: 2) {
           PlayingTitle(
             title: album.name, isPlaying: isPlaying, size: 15,

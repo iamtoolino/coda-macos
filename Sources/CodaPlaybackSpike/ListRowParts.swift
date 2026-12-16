@@ -141,8 +141,7 @@ struct SongRow: View {
   var body: some View {
     let ink = RowInk(isSelected: isSelected)
     HStack(spacing: 12) {
-      ArtworkImage(url: coverURL)
-        .frame(width: coverSize, height: coverSize)
+      ArtworkImage(url: coverURL, size: coverSize)
         .overlay {
           if showsPlay { SmallCoverPlayButton(coverSize: coverSize, help: "Play from \(song.title)", action: play) }
         }

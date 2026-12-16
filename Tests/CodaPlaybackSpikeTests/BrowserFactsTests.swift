@@ -100,6 +100,19 @@ struct BrowserFactsTests {
     #expect(BrowserFacts.typed("zz", in: sections) == nil)
   }
 
+  @Test("BP-UI-11: Space belongs to a name only within a second of its last letter")
+  func typedNames() {
+    let start = Date(timeIntervalSinceReferenceDate: 0)
+    var typed = TypeSelect()
+    func type(_ characters: String, after seconds: TimeInterval) -> Bool { typed.type(characters, at: start + seconds) }
+    let taken = [type(" ", after: 0), type("p", after: 0), type("i", after: 0.9), type(" ", after: 1.8), type("f", after: 2.7)]
+    #expect(taken == [false, true, true, true, true])
+    #expect(typed.text == "pi f")
+    let afterAPause = [type(" ", after: 3.8), type("b", after: 3.9), type("", after: 4)]
+    #expect(afterAPause == [false, true, false])
+    #expect(typed.text == "b")
+  }
+
   @Test("the recent albums' artists, each once, also when two share a name, without compilations")
   func recentArtists() {
     let artists = [("artist-1", "Shared Name"), ("artist-2", "shared name"), ("artist-3", "Other"), ("va", "Various Artists")]

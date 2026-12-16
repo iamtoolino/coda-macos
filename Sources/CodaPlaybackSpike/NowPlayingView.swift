@@ -84,8 +84,7 @@ struct NowPlayingView: View {
     let album = album?.id == entry.albumID ? album : nil
     return HStack(alignment: .top, spacing: NowPlayingLayout.gap) {
       VStack(alignment: .leading, spacing: 0) {
-        NowPlayingCover(entry: entry)
-          .frame(width: layout.coverSize, height: layout.coverSize)
+        NowPlayingCover(entry: entry, size: layout.coverSize)
         VStack(alignment: .leading, spacing: 4) {
           Text(entry.title)
             .font(.system(size: 26, weight: .bold))
@@ -131,6 +130,7 @@ private struct NowPlayingCover: View {
   @Environment(ThemeModel.self) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let entry: QueueEntry
+  let size: CGFloat
 
   var body: some View {
     Button { presentation.dismiss() } label: { cover }
@@ -143,12 +143,12 @@ private struct NowPlayingCover: View {
   private var cover: some View {
     ZStack {
       if let artwork = theme.nowPlayingArtwork {
-        CoverPicture(image: artwork)
+        CoverPicture(image: artwork, size: size)
           .id(ObjectIdentifier(artwork))
           .transition(.opacity)
       } else {
         // Until the theme is ready, and when there is no cover.
-        ArtworkImage(url: entry.cover?.nowPlayingURL)
+        ArtworkImage(url: entry.cover?.nowPlayingURL, size: size)
       }
     }
     .fadesWithTheme(theme.playing)
@@ -215,13 +215,15 @@ private struct NowPlayingCredit: View {
 /// The seek line as wide as the cover, the times beneath it, and ⏮ ⏯ ⏭.
 private struct NowPlayingControls: View {
   @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var presentation: NowPlayingPresentationController
   @Environment(ThemeModel.self) private var theme
   @State private var previewPosition: Double?
 
   var body: some View {
     VStack(spacing: 0) {
       PlaybackSeekBar(
-        timeline: player.timeline, finishedLength: nil, isPlaying: player.isPlaying, isBuffering: player.isBuffering,
+        timeline: player.timeline, finishedLength: nil, isShown: presentation.isPresented, isPlaying: player.isPlaying,
+        isBuffering: player.isBuffering,
         songID: player.currentEntry?.id, accent: theme.nowPlaying, previewPosition: $previewPosition,
         seek: player.seek, lineCentre: 12, thickness: 4
       )

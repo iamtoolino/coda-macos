@@ -175,3 +175,23 @@ enum BrowserFacts {
     return String(first).uppercased()
   }
 }
+
+/// Letters typed within a second of each other make one name; a space counts inside one (BP-UI-11).
+struct TypeSelect {
+  private(set) var text = ""
+  private var last = Date.distantPast
+
+  /// False when `characters` belong to no name.
+  mutating func type(_ characters: String, at now: Date) -> Bool {
+    let goesOn = !text.isEmpty && now.timeIntervalSince(last) < 1
+    guard !characters.isEmpty,
+      characters.unicodeScalars.allSatisfy({
+        CharacterSet.alphanumerics.contains($0)
+          || (goesOn && CharacterSet.whitespaces.union(.punctuationCharacters).contains($0))
+      })
+    else { return false }
+    text = goesOn ? text + characters : characters
+    last = now
+    return true
+  }
+}

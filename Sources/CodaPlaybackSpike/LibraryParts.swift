@@ -51,8 +51,24 @@ extension View {
   /// A message where a page's list would be.
   func insteadOfList() -> some View { frame(maxWidth: .infinity, minHeight: 360) }
 
+  /// What ⌘R does on `page`, nil for a root. The pages beneath are alive too, and only the one on show answers.
+  func refreshes(page: LibraryRoute?, _ perform: @escaping @MainActor () -> Void) -> some View {
+    modifier(PageRefresh(page: page, perform: perform))
+  }
+
   /// Runs `read` once the server has heard of a new play. A run of skipped songs asks once.
   func afterPlays(_ read: @escaping () async -> Void) -> some View { modifier(AfterPlays(read: read)) }
+}
+
+private struct PageRefresh: ViewModifier {
+  @Environment(LibraryNavigation.self) private var navigation
+  let page: LibraryRoute?
+  let perform: @MainActor () -> Void
+
+  func body(content: Content) -> some View {
+    content.focusedSceneValue(
+      \.codaRefreshAction, navigation.path.last == page ? CodaRefreshAction(perform: perform) : nil)
+  }
 }
 
 private struct AfterPlays: ViewModifier {
@@ -281,8 +297,7 @@ struct AlbumCoverButton: View {
     let chip: CoverChip? = isCurrent ? .playing(player.isPlaying) : place.map { .unfinished($0.point.progress) }
     let rating = session.rating(for: album)
     Button(action: open) {
-      ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: size > 96 ? .standard : .small))
-        .frame(width: size, height: size)
+      ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: size > 96 ? .standard : .small), size: size)
         .coverMarks(size: size, rating: rating, chip: showsPlay ? nil : chip)
     }
     .buttonStyle(.plain)

@@ -247,22 +247,21 @@ struct QueueList: View {
     let header = pointer.row == nil ? rows.header(standingFor: ids) : nil
     if case .album(let group) = header?.content {
       Button("Play Album Now", systemImage: "play") { play(group.entryIDs[0]) }
-      showButtons(albumID: group.albumID, artist: albumArtist(of: group))
+      showButtons(albumID: group.albumID, artistID: albumArtist(of: group)?.id)
       Divider()
       Button("Remove Album from Queue", systemImage: "trash", role: .destructive) { remove(songs) }
     } else if header != nil {
       Button("Remove Disc from Queue", systemImage: "trash", role: .destructive) { remove(songs) }
     } else if let first = player.queue.first(where: { $0.id == songs.first }) {
       let picked = Set(songs)
-      let isOneAlbum = Set(player.queue.filter { picked.contains($0.id) }.map(\.albumID)).count == 1
+      let entries = player.queue.filter { picked.contains($0.id) }
+      let albumID = entries.shared { AlbumSequenceResolver.normalizedAlbumID($0.albumID) }
+      let artistID = entries.shared { $0.artistCredit.artists.first?.id }
       Button("Play Now", systemImage: "play") { play(first.id) }
       Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(entryIDs: songs) }
         .disabled(player.currentEntry == nil || songs == [player.currentEntry?.id])
-      if isOneAlbum {
-        Divider()
-        showButtons(
-          albumID: AlbumSequenceResolver.normalizedAlbumID(first.albumID), artist: first.artistCredit.artists.first)
-      }
+      if albumID != nil || artistID != nil { Divider() }
+      showButtons(albumID: albumID, artistID: artistID)
       Divider()
       Button("Remove from Queue", systemImage: "trash", role: .destructive) { remove(songs) }
         .keyboardShortcut(.delete, modifiers: [])
@@ -270,12 +269,12 @@ struct QueueList: View {
   }
 
   @ViewBuilder
-  private func showButtons(albumID: String?, artist: RemoteArtistReference?) -> some View {
+  private func showButtons(albumID: String?, artistID: String?) -> some View {
     if let albumID {
       Button("Show Album", systemImage: "square.stack") { navigation.open(.album(albumID)) }
     }
-    if let artist {
-      Button("Show Artist", systemImage: "person") { navigation.open(.artist(artist.id)) }
+    if let artistID {
+      Button("Show Artist", systemImage: "person") { navigation.open(.artist(artistID)) }
     }
   }
 
@@ -301,8 +300,7 @@ private struct QueueAlbumHeaderRow: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      ArtworkImage(url: group.entries[0].cover?.thumbnailURL)
-        .frame(width: 44, height: 44)
+      ArtworkImage(url: group.entries[0].cover?.thumbnailURL, size: 44)
       VStack(alignment: .leading, spacing: 2) {
         Text(group.albumTitle)
           .font(.system(size: 13, weight: .semibold))
@@ -365,8 +363,7 @@ private struct QueueLooseSongRow: View {
   var body: some View {
     let coverSize: CGFloat = isLarge ? 32 : 30
     HStack(spacing: isLarge ? 10 : 8) {
-      ArtworkImage(url: entry.cover?.thumbnailURL)
-        .frame(width: coverSize, height: coverSize)
+      ArtworkImage(url: entry.cover?.thumbnailURL, size: coverSize)
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 4) {
           if let marker {
