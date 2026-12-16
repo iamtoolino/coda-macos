@@ -138,11 +138,11 @@ struct ContentView: View {
     // field wider than the queue column.
     ToolbarItem { ContinueFromButton(queue: queueHandoff.continueQueue) }
       .hidden(queueHandoff.continueQueue == nil)
-    // Beside the open search field, as long as the system pushes the column's own button into ».
-    ToolbarItem { QueueColumnToggle() }
-      .hidden(!search.fieldIsOpen || buttonFitsBesideField)
     ToolbarItem { NowPlayingVolume(showsVolume: $showsVolume, sliderWidth: pageWidth < 1_000 ? 88 : 120) }
       .hidden(!nowPlayingPresentation.coversQueueColumn)
+    // Beside the open search field, where the system would push the column's own button into ».
+    ToolbarItem { QueueColumnToggle() }
+      .hidden(!search.fieldIsOpen || (buttonFitsBesideField && !nowPlayingPresentation.coversQueueColumn))
   }
 
   /// Now Playing takes the whole window, and the column comes back as it was.

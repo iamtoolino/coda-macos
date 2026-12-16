@@ -14,7 +14,7 @@ System font (SF Pro).
 | --- | --- | --- | --- |
 | `display` | 40 bold, tracking −0.015 em, on Album, 44 on Artist: one line, scales to 28, then 2 lines; 30 on Playlist: up to 3 lines, then smaller down to 22 | primary | detail-page titles |
 | `title` | 26 bold, one line, cut (the whole title as tooltip) | primary | Now Playing song title |
-| `title2` | 20 semibold | `text` accent | artist link under a title; Now Playing artist |
+| `title2` | 20 semibold | `text` accent | artist link under a title (17 in Now Playing) |
 | `row` | 15 regular (14 for search song titles) | primary | song rows, artist rows, search rows, Playlists, discography (its year 13 semibold) |
 | `body` | 13 regular; 13 medium under covers | primary | queue, popovers, menus, names under covers |
 | `detail` | 12 regular (13 in detail-page header lines) | secondary | subtitles ("artist · year"), genres, lengths (`.monospacedDigit()`) |
@@ -83,7 +83,7 @@ and the length are in the header line. The first song sits 18 under the header.
 | Album, Playlist picture | `clamp(min(0.42 × page, height − 290), 210, 400)` (224 at the 600 minimum page column) | 10 |
 | Artist photo | `clamp(min(0.36 × page, height − 300), 210, 360)` | 10, square on its own page |
 | Now Playing beside Up Next | `min(height − 264, page − 480, 600)`; Up Next 336–440 wide, beside the cover only while the cover gets 360 | 10 |
-| Now Playing alone (window under 840, centred) | `clamp(min(page − 80, height − 264), 180, 480)` | 10 |
+| Now Playing alone (window under 840, centred) | `clamp(min(page − 80, height − 264), 180, 600)` | 10 |
 | artist circles | 104 (Artists' Recently Played, gaps from 24, filling the row), 88 (search), 44 (Artists list) | circle |
 
 - **No stacked layout:** the page column is never under 600, so picture and header always stand side by side (at 600:

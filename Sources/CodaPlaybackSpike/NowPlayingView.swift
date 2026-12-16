@@ -88,22 +88,23 @@ struct NowPlayingView: View {
         NowPlayingCover(entry: entry)
           .frame(width: layout.coverSize, height: layout.coverSize)
         VStack(alignment: .leading, spacing: 4) {
-          Text(entry.title)
-            .font(.system(size: 26, weight: .bold))
-            .foregroundStyle(CodaInk.primary)
-            .lineLimit(1)
-            .help(entry.title)
-            .frame(height: 31)
-            .accessibilityAddTraits(.isHeader)
           HStack(alignment: .firstTextBaseline, spacing: 12) {
-            NowPlayingCredit(
-              entry: entry,
-              // Beside Up Next the album's name is in its heading.
-              namesAlbum: layout.upNextWidth == nil || run.kind != .album,
-              year: layout.upNextWidth == nil ? album?.releaseYear : nil)
+            Text(entry.title)
+              .font(.system(size: 26, weight: .bold))
+              .foregroundStyle(CodaInk.primary)
+              .lineLimit(1)
+              .help(entry.title)
               .frame(maxWidth: .infinity, alignment: .leading)
+              .accessibilityAddTraits(.isHeader)
+            // Beside Up Next they are in its heading.
             if layout.upNextWidth == nil, entry.albumID != nil { AlbumMarks(album: album, accent: theme.nowPlaying) }
           }
+          .frame(height: 31)
+          NowPlayingCredit(
+            entry: entry,
+            // Beside Up Next the album's name is in its heading.
+            namesAlbum: layout.upNextWidth == nil || run.kind != .album,
+            year: layout.upNextWidth == nil ? album?.releaseYear : nil)
           .frame(height: 21)
         }
         .padding(.top, 16)

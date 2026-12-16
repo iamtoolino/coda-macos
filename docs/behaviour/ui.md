@@ -182,7 +182,8 @@ is listed here, with its reason also beside the code.
 - It opens with ⌘E or from the controls (BP-UI-4), and by itself after a minute without input while
   music plays. BP-UI-1 says how it closes.
 - The player stands on the left, Up Next on the right. Without room for both the player stands alone,
-  with the album, its year, its stars and its heart under the title.
+  with the album's stars and heart after the song title, which is cut before them, and the album and its
+  year after the artist.
 - Up Next lists what plays, with the songs already played:
   - a playlist, from when it is started until another queue starts or songs are added after its end.
     It keeps its name through other edits;

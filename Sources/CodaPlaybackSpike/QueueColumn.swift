@@ -59,6 +59,7 @@ struct QueueColumnContent: View {
           .ignoresSafeArea()
       }
       .onChange(of: width) { limitSearchField() }
+      .onChange(of: search.fieldIsOpen) { if nowPlaying.coversQueueColumn { letGoOfField() } }
       .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { minX in
         guard nowPlaying.coversQueueColumn, let window = nowPlaying.playbackWindow else { return }
         if window.frame.width - minX < Self.roomForButtons { letGoOfField() }
@@ -79,11 +80,16 @@ struct QueueColumnContent: View {
         }
         ToolbarSpacer(.flexible)
         ToolbarItem { QueueColumnToggle() }
-          .hidden(search.fieldIsOpen && !buttonFitsBesideField)
+          .hidden(search.fieldIsOpen && (!buttonFitsBesideField || nowPlaying.coversQueueColumn))
       }
   }
 
   private func letGoOfField() {
+    // Beside an open field the empty item stays, and the column's button would go into » from then on.
+    guard !search.fieldIsOpen else {
+      if holdsField { buttonFitsBesideField = false }
+      return
+    }
     holdsField = false
     // With a wider field the page's button stays in use.
     buttonFitsBesideField = limitSearchField()
