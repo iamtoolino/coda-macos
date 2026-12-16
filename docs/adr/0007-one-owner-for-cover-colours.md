@@ -4,7 +4,8 @@
 
 `ThemeModel` decides every colour that comes from a cover, and prepares the pictures that go with
 it: the blurred backdrop and Now Playing's cover. Views read the page's, the window's or Now
-Playing's theme by role, such as fill or text. They never pick, derive or store an accent.
+Playing's theme by role, such as fill or text. They never pick or derive an accent;
+Home's big cover asks the theme for its own glow colour.
 
 `CoverThemes` makes a cover's theme once, from its small rendition, and keeps it in memory by cover
 id. The rules are in [colours](../behaviour/colours.md).

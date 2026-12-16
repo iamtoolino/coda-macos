@@ -74,12 +74,17 @@ is listed here, with its reason also beside the code.
 ## BP-UI-5 Menus
 
 - Album: Play, Play Next, Add to Queue, Rating, Favourite, Show Artist. Favourite is a switch.
-- Artist: Play, Play Newest, Play Best Rated, Shuffle, Play Next, Add to Queue. An artist plays the
-  albums of their own in the page's order, without appearances.
+- Artist: Play, Play Newest, Shuffle, Play Next, Add to Queue, Show Artist. The button on the page
+  adds Play Best Rated. Play Newest is left out for an artist with one album. Various Artists has
+  only Show Artist. An artist plays the albums of their own in the page's order, without
+  appearances.
 - Playlist: Play, Play Next, Add to Queue. The button on its page adds Shuffle.
 - Song: Play, Play Next, Add to Queue, Show Album, Show Artist. With several songs selected the menu
   acts on all of them; Play starts with the first. Show Album and Show Artist need songs that share
   one.
+- In the queue and in Up Next a song has Play Now, Play Next, Show Album, Show Artist and Remove
+  from Queue. An album's header has Play Album Now, Show Album, Show Artist and Remove Album from
+  Queue. A disc has Remove Disc from Queue.
 - A menu leaves out what its page already shows: the album page has no Rating, no Favourite and no
   Show Album, an artist's page no Show Artist for that artist.
 - Play Next puts songs after the current one. Without a current song they go to the queue's end.
@@ -181,7 +186,8 @@ is listed here, with its reason also beside the code.
   the queue's button. A click on it slides the volume in on its left, in the same glass, and no other
   button moves. Show Queue goes back to the library with the column open.
 - It opens with ⌘E or from the controls (BP-UI-4), and by itself after a minute without input while
-  music plays. BP-UI-1 says how it closes.
+  music plays, or 15 seconds after another app comes to the front. View ▸ Automatically Show Now
+  Playing turns that off. BP-UI-1 says how it closes.
 - The player stands on the left, Up Next on the right. Without room for both the player stands alone,
   with the album and its year after the artist and without stars and heart. The menus still rate and mark
   the album.

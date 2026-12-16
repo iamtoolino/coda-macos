@@ -68,8 +68,8 @@ judge reliably:
   the field; it should receive input. Clearing the field should bring back the page beneath.
 - In Now Playing, switch between albums with different colors and ratings without moving the
   pointer over the background. The background should update with the cover; only changed star
-  fills should fade. If rating metadata takes more than 500 ms, stars hide until it arrives while
-  the label stays visible. A loaded, unrated album shows five empty stars.
+  fills should fade. Until the album is known, stars and heart show empty and can't be
+  clicked. A loaded, unrated album shows five empty stars. A narrow window has none.
 - Check ratings, artwork changes, window resizing, inactive-window appearance, and keyboard/media
   shortcuts.
 

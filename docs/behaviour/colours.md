@@ -1,7 +1,7 @@
 # Colours from covers
 
-Two colours are never mixed. The app accent, a graphite set in the asset catalog, marks selection,
-focus and default buttons. The album accent comes from a cover.
+Two colours are never mixed. The app accent, a graphite set in the asset catalog, marks selection
+and focus. The album accent comes from a cover.
 
 ## BP-COL-1 Which accent applies
 

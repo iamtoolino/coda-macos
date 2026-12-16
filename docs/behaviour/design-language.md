@@ -12,13 +12,13 @@ System font (SF Pro).
 
 | Role | Size / weight | Ink | Used for |
 | --- | --- | --- | --- |
-| `display` | 40 bold, tracking −0.015 em, on Album, 44 on Artist: one line, scales to 28, then 2 lines; 30 on Playlist: up to 3 lines, then smaller down to 22 | primary | detail-page titles |
+| `display` | 40 bold, tracking −0.015 em, on Album, 44 on Artist: one line, scales to 28, then 2 lines; 30 on Playlist: up to 3 lines, then cut | primary | detail-page titles |
 | `title` | 26 bold, one line, cut (the whole title as tooltip) | primary | Now Playing song title |
 | `title2` | 20 semibold | `text` accent | artist link under a title (17 in Now Playing) |
-| `row` | 15 regular (14 for search song titles) | primary | song rows, artist rows, search rows, Playlists, discography (its year 13 semibold) |
+| `row` | 15 regular | primary | song rows, artist rows, search rows, Playlists, discography (its year 13 semibold) |
 | `body` | 13 regular; 13 medium under covers | primary | queue, popovers, menus, names under covers |
 | `detail` | 12 regular (13 in detail-page header lines) | secondary | subtitles ("artist · year"), genres, lengths (`.monospacedDigit()`) |
-| `small` | 11 regular | tertiary | track numbers, totals, year under a shelf |
+| `small` | 11 regular | tertiary | track numbers, totals |
 | `caps` | 11 semibold, uppercase, tracking 1.1 | secondary; a count in quaternary | shelf and section headings ("RECENTLY PLAYED"); Up Next's heading (ALBUM, EP, LIVE…, PLAYLIST, UP NEXT) |
 | `caps.index` | as `caps` | `text` accent | index headings: letters (Artists), dates, years, stars (Albums) |
 
@@ -72,28 +72,30 @@ and the length are in the header line. The first song sits 18 under the header.
 | Where | Size | Radius |
 | --- | --- | --- |
 | queue, search songs, capsule | 30–44 (capsule 32) | 4 |
-| Home Playlists rows, the Continue popover | 50 | 4 |
+| Home Playlists rows, the Continue popover | 50 | 6 |
 | search albums | 52 | 6 |
 | Artist discography | 64 | 6 |
 | Home Recently Played wall | 76, 12 between; the wall adds columns up to 10, then its covers grow with the big cover up to 104, then columns come again | 6 |
-| Home New in Library | up to 160, 20 between, filling the row (134 at 1280 × 860 with the queue) | 8 |
+| Home New in Library | up to 160, 20 between, filling the row (140 at 1280 wide with the queue column) | 8 |
 | Home Favourites | up to 104, 16 between columns, 12 between rows, two rows (one when all fit in it), at least four columns | 6 |
 | Albums grid | 128–180 | 8 |
 | Home last-played album | `2 × wall tile + 48` (200 at the wall's 76), bottom-aligned with the wall | 8 |
-| Album, Playlist picture | `clamp(min(0.42 × page, height − 290), 210, 400)` (224 at the 600 minimum page column) | 10 |
-| Artist photo | `clamp(min(0.36 × page, height − 300), 210, 360)` | 10, square on its own page |
-| Now Playing beside Up Next | `min(height − 264, page − 480, 600)`; Up Next 336–440 wide, beside the cover only while the cover gets 360 | 10 |
-| Now Playing alone (window under 840, centred) | `clamp(min(page − 80, height − 264), 180, 600)` | 10 |
+| Album, Playlist picture | `clamp(min(0.42 × (page − both margins), height − 290), 210, 400)`, in steps of 8 (224 at the 600 minimum page column) | 10 (8 under 300) |
+| Artist photo | `clamp(min(0.36 × page, height − 300), 210, 360)`, in steps of 8 | 10 (8 under 300), square on its own page |
+| Now Playing beside Up Next | `min(height − 264, page − 480, 600)`, at least 180; Up Next 336–440 wide, beside the cover from a window width of 840, whatever the height | 10 (8 under 300) |
+| Now Playing alone (window under 840 wide, centred, whatever the height) | `clamp(min(page − 80, height − 264), 180, 600)` | 10 (8 under 300) |
 | artist circles | 104 (Artists' Recently Played, gaps from 24, filling the row), 88 (search), 44 (Artists list) | circle |
 
 - **No stacked layout:** the page column is never under 600, so picture and header always stand side by side (at 600:
   picture 224, text column 304).
 - **Radius steps:** under 48 → 4, under 120 → 6, under 300 → 8, else 10; continuous corners. Artists are circles
   everywhere except on their own page.
-- **Presence:** a flat 0.5 edge in white 14 % on every cover, so black covers show on the black window. Shelf covers add
-  a contact shadow (black 45 %, radius 4, y 3) and a glow in the album's `raw` accent at 22 % (radius 14, y 8), drawn
-  from plain shapes under the cover.
-- **Missing cover:** the system `music.note` symbol on a quaternary square; a row never has an empty slot (REQ-UI-4).
+- **Presence:** a flat 0.5 edge in white 14 % on every cover, so black covers show on the black window. Shelf covers
+  have no shadow. Home's big cover has a glow in the album's `raw` accent (45 %, radius 32, y 14) and a black shadow
+  (55 %, radius 14, y 10), drawn from plain shapes under the cover. An Album or Playlist picture has a black shadow (45 %,
+  radius 18, y 10), Now Playing's cover one at 40 % (radius 22, y 12).
+- **Missing cover:** the system `music.note` symbol on a quaternary square (`person.fill` for an artist, `square.stack` on
+  the Various Artists page); a row never has an empty slot (REQ-UI-4).
 - **Repetition:** a cover appears once per window where it can. The playing album is never hidden in a shelf, grid,
   discography or search; it is marked (BP-DL-6). Home's Recently Played wall and big cover leave it out (BP-UI-10). The
   queue shows a cover once per album block, the capsule its 32 one (hidden under Now Playing), Now Playing the one big
@@ -105,16 +107,17 @@ Two colours, never mixed ([colours from covers](colours.md)):
 
 - **App accent, Graphite** `#6C6C71` (build-time `AccentColor`, sRGB): grey plates with white text and quiet grey rings,
   so the album colour stays the only hue. It applies while System Settings' accent is Multicolor. The system draws it:
-  selection, focus rings, the search field ring, default buttons, the menu highlight, the drop line.
+  selection, focus rings, the search field ring, the menu highlight, the drop line. Sign In and the Save sheet's buttons
+  are filled with the window's album accent instead.
 - **Album accent:** each role is read from the theme ([ADR-0007](../adr/0007-one-owner-for-cover-colours.md)), never
   picked by a view. Which album's accent a page takes is [BP-COL-1](colours.md#bp-col-1-which-accent-applies); the
   numbers are [BP-COL-2](colours.md#bp-col-2-palette).
 
 | Role | Use | Examples |
 | --- | --- | --- |
-| `raw` (fill) | fills and symbols | ▶ glyph, stars, hearts, the speaker glyph, seek line, backdrop glows, shelf glow |
+| `raw` (fill) | fills and symbols | ▶ glyph, stars, hearts, the speaker glyph, seek line, backdrop glows, the big cover's glow |
 | `text` | any text in the accent | artist link, playing song title, index headings, exact search match |
-| `onAccent` | a glyph on a `raw` fill | reserved: no fill carries a glyph yet |
+| `onAccent` | text or a glyph on a `raw` fill | the Sign In label |
 
 - No tile uses its own accent for text on a page whose backdrop has another accent. Fills may use a tile's own `raw`.
 - **The capsule's glass** is tinted, not clear: the palette's glass colour at 40 %, so it reads calm over any page,
@@ -146,7 +149,7 @@ Which covers carry which mark is [BP-UI-7](ui.md#bp-ui-7-marks-on-album-covers).
 
 | Cover size | Rating badge | Playing marker |
 | --- | --- | --- |
-| under 64 (rows, search, Playlists, queue) | none, and no rating in the text line either; rate from the context menu | none on the cover: speaker glyph (11, `text` accent) before the title |
+| under 64 (rows, search, Playlists, queue) | none, and no rating in the text line either; rate from the context menu | none on the cover: speaker glyph (11, `raw` fill) before the title |
 | 64–159 (Home wall 76, Favourites up to 104, Albums grid, discography 64) | 16 square, number 10, inset 5 | round chip 16, bottom-left, white glyph on dark glass |
 | 160–299 (Home's big cover, large Albums grid) | 20 square, number 12, inset 7 | round chip 20, bottom-left |
 | Album, Playlist and Artist page, Now Playing | none: an album's stars and heart are in the header, in Now Playing in Up Next's heading | none: the song row shows it |
@@ -170,9 +173,9 @@ One vocabulary for what the listener has done:
 | playing now | the speaker glyph, no word | everywhere |
 
 - "Unfinished" text is always secondary grey, never the accent.
-- **The pie:** a white pie (92 % on white 20 %) to the saved song's place in the album, 10 inside a 16 dark-glass
-  circle (12 in 20 on covers from 160), in the cover's chip slot, the same on every cover and in no album colour. Only
-  unfinished albums carry it; finished ones look like any cover. It comes from the album-resume bookmarks
+- **The pie:** a white pie (94 % on a quarter of that) to the saved song's place in the album, 10 inside a 16 dark-glass
+  circle (13 in 20 on covers from 160), in the cover's chip slot, the same on every cover and in no album colour. The
+  saved song's row carries one of 12 in `raw`. Only unfinished albums carry it; finished ones look like any cover. It comes from the album-resume bookmarks
   ([BP-AR-1](album-resume.md#bp-ar-1-product-behavior)); the Mac never infers it. It is a trimmed `Circle`: the system's
   circular gauge draws a ring far larger than 16.
 - No progress bars under covers, and none in the Albums grid.
@@ -199,36 +202,39 @@ System controls first (ADR-0006). The ones of Coda's own are listed with their r
 | link | text in the `text` accent, underlined under the pointer | `.buttonStyle(.plain)` |
 | ▶ on a cover | glass circle 28 (36 on covers from 180), bottom-left, BP-DL-10 | `Button` in an overlay |
 
-- Plain, glass and toolbar buttons draw no focus ring of their own (`.focusEffectDisabled()`); text fields keep theirs.
+- The window's buttons draw no focus ring, except covers, rows, Play ▾, stars, the heart, pagers, the order button and Show
+  All; text fields keep theirs.
 - Menus, context menus, popovers, sheets and alerts are the system's, unstyled. Their items are
   [BP-UI-5](ui.md#bp-ui-5-menus). There is no Get Info: an album's facts are on its page.
 
 ## BP-DL-9 Lists, tiles and shelves
 
-- **Lists** (queue, songs, artists, discography, search, Playlists): no rules between rows; hover plate white 6 %,
-  radius 8; selection is the system's (Graphite, white text). The playing row gets no band, only its glyph and its title
-  in the `text` accent.
-- **Tiles** (New in Library, Albums grid): the cover, then the name (`body` medium) and "artist · year" (`detail`), one
-  line each, cut at the end. No text over covers except badges and chips. Home's wall and Favourites have no text: the
-  heading line names the cover the pointer rests on (BP-UI-10).
+- **Lists** (queue, songs, artists, discography, search, Playlists): no rules between rows; selection is the system's
+  (Graphite, white text). The hover plate (white 6 %, radius 8) is on the Artists list, the discography, search albums
+  and songs and Home Playlists, not on album songs, playlist songs, the queue or Up Next. The playing row gets no band,
+  only its glyph and its title in the `text` accent; a playing artist's name stays white.
+- **Tiles** (New in Library, Albums grid): the cover, then the name (`body` medium) and a `detail` line with the artist
+  in New in Library and "artist · year" in the Albums grid, one line each, cut at the end. No text over covers except
+  badges and chips. Home's wall and Favourites have no text: the heading line names the cover the pointer rests on (BP-UI-10).
 - **Shelves:** pages of whole covers, ‹ › at the heading's right, a 0.26 s slide; never a cut-off cover at rest.
 - **Hairlines:** only the inspector's divider (the system's).
 
 ## BP-DL-10 Interaction
 
-- **Objects:** every album, artist, playlist and song opens on a click, plays on ▶, drags and has a context menu
-  (REQ-UI-6). A single click never starts playback except on ▶.
+- **Objects:** albums, artists and playlists open on a click; a song is selected. Covers of albums, playlists and songs
+  play on ▶, except in the queue; everything drags and has a context menu (REQ-UI-6). A single click never starts
+  playback except on ▶.
 - **Hover:** nothing lifts. Covers from 64 show ▶ bottom-left only (28 glass circles, 36 on covers from 180; inset 4
   under 96, 8 from 96). A row with a cover under 64 shows the hover plate and dims that cover (black 45 %)
   with `play.fill` centred on it (white semibold, about 0.28 × the cover, never under 11): a click on the cover plays, a
   click on the text still opens or selects. That holds for search albums (plays the album) and songs, Home Playlists
   (plays the playlist) and playlist songs (plays from that song). Not on artist circles, queue rows, page pictures or Now
-  Playing. Rows without a cover keep ▶ in the number column. Keyboard focus shows the same controls.
+  Playing. Keyboard focus shows a ring, not ▶; Return opens the item or plays the song.
 - **Rest:** ▶ comes once the pointer has rested on the cover or its row for 300 ms, and fades in. With it comes the name in
   the heading line, and the chip in its corner goes. All of it fades back as soon as the pointer leaves. A pointer that only
   passes changes nothing but a row's plate, which has no wait. Until ▶ shows, a click there opens or selects.
 - **The capsule's cover** never shows ▶: under the pointer the cover and song line dim the cover (black 42 %, 55 % with
-  Increase Contrast) under `arrow.up.left.and.arrow.down.right`, fading in 0.12 s and out 0.18 s; a click opens Now
+  Increase Contrast) under `arrow.up.left.and.arrow.down.right`, fading in 0.15 s, out the same; a click opens Now
   Playing.
 - **Drag:** `.draggable` with the server's ids; the preview is the cover at 64 with a count. Drop targets: the queue
   column (the system's insertion line) and Now Playing (BP-UI-13).
@@ -240,7 +246,7 @@ System controls first (ADR-0006). The ones of Coda's own are listed with their r
 | Keys | Command |
 | --- | --- |
 | Space | Play/Pause |
-| ⌘← ⌘→ | Previous, Next song |
+| ⌘← ⌘→ | Previous Track, Next Track |
 | ⌃⌘← ⌃⌘→ | Previous, Next album of the artist (Album page) |
 | Return | opens or plays the selection |
 | ⌘↑ | Up a Level (Album → Artist) |
@@ -290,7 +296,7 @@ The rules are [BP-UI-14](ui.md#bp-ui-14-connection-messages-and-empty-states). T
 | empty library | "No Albums Yet", "Add music to your server, then press ⌘R." |
 | empty Albums sort | Top Rated: "No Rated Albums", "Rate an album and it shows up here."; Favourites: "No Favourites", "Click the heart on an album’s page." |
 | empty playlist | "No Songs", "Save a queue as a playlist to fill it." |
-| loading | the page draws what navigation already carries (title, cover, accent) at once; a bare `ProgressView` only after 0.5 s and only with nothing to draw |
+| loading | the page draws what navigation already carries (title, cover, accent) at once; a `ProgressView` with a label only after 0.5 s and only with nothing to draw |
 | failed page | "Couldn't Load Album" with Try Again; a page that has content keeps it |
 | failed action | one system alert named after the action ("Couldn't Save Playlist", "Couldn't Save Favourite"), the reason, OK and Try Again |
 | missing value | left out, or a plain default; never a stand-in made up by the client |
@@ -318,7 +324,9 @@ hiding the queue, opening Now Playing and live-resizing the window. Every page i
 | Use | pt | px at 2× | Rendition |
 | --- | --- | --- | --- |
 | rows, queue, search, capsule | 30–52 | 60–104 | 192 |
-| Home wall, Favourites | 66–104 | 132–208 | 192 |
+| Home wall, Favourites | 66–96 | 132–192 | 192 |
+| Home wall, Favourites | above 96 | above 192 | 472 |
+| artist circles | 44–104 | 88–208 | 192 |
 | Albums grid, New in Library | 120–180 | 240–360 | 472 |
 | backdrop | – | blurred | 192 |
 | Album, Artist and Playlist picture | 210–400 | 420–800 | 960 |
