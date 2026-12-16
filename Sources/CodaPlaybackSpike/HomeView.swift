@@ -4,13 +4,13 @@ import SwiftUI
 struct HomeLists: Equatable {
   var recent: [RemoteAlbum]?
   var newest: [RemoteAlbum]?
-  var bestNew: [RemoteAlbum]?
+  var favourites: [RemoteAlbum]?
   var playlists: [RemotePlaylist]?
 
-  var isComplete: Bool { recent != nil && newest != nil && bestNew != nil && playlists != nil }
+  var isComplete: Bool { recent != nil && newest != nil && favourites != nil && playlists != nil }
 
   var isEmpty: Bool {
-    [recent, newest, bestNew].allSatisfy { $0?.isEmpty == true } && playlists?.isEmpty == true
+    [recent, newest, favourites].allSatisfy { $0?.isEmpty == true } && playlists?.isEmpty == true
   }
 }
 
@@ -18,6 +18,7 @@ struct HomeView: View {
   /// Two pages and more of Recently Played, with the big cover and the playing album.
   private static let recentLimit = 40
   private static let newestLimit = 24
+  private static let favouriteLimit = 48
 
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
@@ -57,9 +58,8 @@ struct HomeView: View {
     )
     .task(id: PageRead(resetToken: resetToken, reloads: session.libraryChanges)) { await load() }
     .onChange(of: session.savedPlaylistCount) { Task { await loadPlaylists() } }
-    // A new rating changes Best New.
-    .onChange(of: session.isUpdatingAlbumRating) {
-      if !session.isUpdatingAlbumRating { Task { await loadBestNew() } }
+    .onChange(of: session.albumChanges) {
+      if !session.isUpdatingAlbums { Task { await loadFavourites() } }
     }
     .afterPlays { await loadRecent() }
   }
@@ -73,7 +73,9 @@ struct HomeView: View {
         RecentlyPlayed(last: last, earlier: Array(recent.dropFirst()), layout: layout)
       }
       if let newest = lists.newest, !newest.isEmpty { NewInLibrary(albums: newest, layout: layout) }
-      if let bestNew = lists.bestNew, !bestNew.isEmpty { BestNew(albums: bestNew, layout: layout) }
+      // One that loses its mark leaves at once; a new one comes once the server has it.
+      let favourites = (lists.favourites ?? []).filter(session.isFavourite)
+      if !favourites.isEmpty { Favourites(albums: favourites, layout: layout) }
       if let playlists = lists.playlists, !playlists.isEmpty { Playlists(playlists: playlists, layout: layout) }
     }
   }
@@ -85,9 +87,9 @@ struct HomeView: View {
     errorMessage = nil
     async let recent: Void = loadRecent()
     async let newest: Void = loadNewest()
-    async let bestNew: Void = loadBestNew()
+    async let favourites: Void = loadFavourites()
     async let playlists: Void = loadPlaylists()
-    _ = await (recent, newest, bestNew, playlists)
+    _ = await (recent, newest, favourites, playlists)
     if !Task.isCancelled { hasRead = true }
   }
 
@@ -99,29 +101,35 @@ struct HomeView: View {
     await read(\.newest) { try await $0.albums(.recentlyAdded, size: Self.newestLimit) }
   }
 
-  private func loadBestNew() async {
-    await read(\.bestNew) { try await $0.bestNewAlbums() }
+  private func loadFavourites() async {
+    let changes = session.albumChanges
+    let albums = await read(\.favourites) { try await $0.albums(.favourites, size: Self.favouriteLimit) }
+    if let albums { session.takeMarks(of: albums, since: changes) }
   }
 
   private func loadPlaylists() async {
     await read(\.playlists) { try await $0.playlists() }
   }
 
+  /// The server's answer; nil when there is none or a newer one is there.
+  @discardableResult
   private func read<Item: Equatable & Sendable>(
     _ list: WritableKeyPath<HomeLists, [Item]?>, _ read: (NavidromeClient) async throws -> [Item]
-  ) async {
-    guard let request = session.sessionRequestContext() else { return }
+  ) async -> [Item]? {
+    guard let request = session.sessionRequestContext() else { return nil }
     let number = reads[list, default: (0, 0)].began + 1
     reads[list, default: (0, 0)].began = number
     do {
       let items = try await read(request.client)
-      guard !Task.isCancelled, session.isCurrent(request), number > reads[list, default: (0, 0)].answered else { return }
+      guard !Task.isCancelled, session.isCurrent(request), number > reads[list, default: (0, 0)].answered else { return nil }
       reads[list, default: (0, 0)].answered = number
       session.homeLists[keyPath: list] = items
       if lists != session.homeLists { lists = session.homeLists }
+      return items
     } catch {
-      guard !Task.isCancelled, session.isCurrent(request) else { return }
+      guard !Task.isCancelled, session.isCurrent(request) else { return nil }
       errorMessage = error.localizedDescription
+      return nil
     }
   }
 }
@@ -194,25 +202,25 @@ private struct NewInLibrary: View {
   }
 }
 
-/// Two rows of small covers without text or badges: each album is rated 4 or 5.
-private struct BestNew: View {
+/// Two rows of small covers without text, the newest mark first (REQ-LIB-9).
+private struct Favourites: View {
   let albums: [RemoteAlbum]
   let layout: HomeLayout
   @State private var hoveredID: String?
 
   var body: some View {
     PagedSection(
-      title: "Best New", readout: albums.first { $0.id == hoveredID }.map(HomeFacts.bestNewReadout), count: albums.count,
-      pageSize: layout.bestNewColumns * HomeLayout.bestNewRows
+      title: "Favourites", readout: albums.first { $0.id == hoveredID }.map(HomeFacts.favouriteReadout), count: albums.count,
+      pageSize: layout.favouriteColumns * HomeLayout.favouriteRows
     ) { range in
       CoverRows(
         // Turning a page never moves what is under it.
-        items: albums[range], rows: albums.count > layout.bestNewColumns ? HomeLayout.bestNewRows : 1,
-        columns: layout.bestNewColumns, size: layout.bestNewCover, columnGap: HomeLayout.bestNewColumnGap,
-        rowGap: HomeLayout.bestNewRowGap
+        items: albums[range], rows: albums.count > layout.favouriteColumns ? HomeLayout.favouriteRows : 1,
+        columns: layout.favouriteColumns, size: layout.favouriteCover, columnGap: HomeLayout.favouriteColumnGap,
+        rowGap: HomeLayout.favouriteRowGap
       ) { album in
         AlbumCoverButton(
-          album: album, size: layout.bestNewCover, showsRating: false,
+          album: album, size: layout.favouriteCover,
           spokenDetail: album.releaseYear.map(String.init) ?? ""
         ) { isInside in
           if isInside { hoveredID = album.id } else if hoveredID == album.id { hoveredID = nil }

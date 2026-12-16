@@ -16,7 +16,7 @@ struct HomeTests {
       #expect(layout.heroSize == 24 + 12 + 2 * layout.wallTile + HomeLayout.wallGap)
       #expect((110...160).contains(layout.shelfCover))
       #expect(CGFloat(layout.shelfColumns) * (layout.shelfCover + HomeLayout.shelfGap) - HomeLayout.shelfGap <= width)
-      #expect((70...104).contains(layout.bestNewCover))
+      #expect((70...104).contains(layout.favouriteCover))
     }
     #expect(HomeLayout(contentWidth: 552).wallColumns == 3)
     #expect(HomeLayout(contentWidth: 552).playlistColumns == 1)
@@ -33,19 +33,25 @@ struct HomeTests {
     let point = try #require(AlbumResumePoint(item, in: AlbumPage(album: album, songs: songs)))
     #expect(HomeFacts.readout(album, place: .init(item: item, point: point), now: now) == "Sunset Mission · today · 2/8")
     #expect(HomeFacts.readout(album, place: nil, now: now) == "Sunset Mission · today")
-    #expect(HomeFacts.bestNewReadout(album) == "Sunset Mission · Bohren · 2000")
+    #expect(HomeFacts.favouriteReadout(album) == "Sunset Mission · Bohren · 2000")
     #expect(
       HomeFacts.spokenReadout(album, place: .init(item: item, point: point), now: now) == "Played today, Song 2 of 8")
   }
 
-  @Test("REQ-LIB-9: Best New has the albums rated 4 or 5, newest release first")
-  func bestNew() async throws {
+  @Test("REQ-LIB-9: a favourite loses its mark at once, and gets it back when another app sets it")
+  func favourites() async throws {
     let session = await StubServer.connectedSession([
       "getAlbumList2": .fields(
-        #""albumList2":{"album":[{"id":"old5","name":"A","userRating":5,"year":1990},{"id":"new4","name":"B","userRating":4,"year":2020},{"id":"new3","name":"C","userRating":3,"year":2024}]}"#)
+        #""albumList2":{"album":[{"id":"b","name":"B","starred":"2026-12-02T00:00:00Z"},{"id":"a","name":"A","starred":"2026-12-01T00:00:00Z"}]}"#)
     ])
     let request = try #require(session.sessionRequestContext())
-    #expect(try await request.client.bestNewAlbums().map(\.id) == ["new4", "old5"])
+    let albums = try await request.client.albums(.favourites, size: 48)
+    #expect(albums.filter(session.isFavourite).map(\.id) == ["b", "a"])
+    await session.setFavourite(false, album: albums[0])
+    #expect(albums.filter(session.isFavourite).map(\.id) == ["a"])
+    session.takeMarks(of: albums, since: session.albumChanges)
+    #expect(albums.filter(session.isFavourite).map(\.id) == ["b", "a"])
+    #expect(!session.favourite(nil).wrappedValue)
   }
 
   @Test("REQ-LIB-6: an unfinished album's place is known once its songs are")

@@ -44,9 +44,9 @@ linked from each area.
 - **REQ-LIB-7** Pages come back as they were left and refresh in the background without flashing.
 - **REQ-LIB-8** Search shows results from the first letter. Return opens the best match and never
   plays.
-- **REQ-LIB-9** Home shows Best New: albums rated 4 or 5, newest release first.
-- **REQ-LIB-10** Albums can be marked as favourites and found in Albums. Songs and artists have no
-  favourites.
+- **REQ-LIB-9** Home shows Favourites: the albums marked as favourites, newest mark first.
+- **REQ-LIB-10** Albums can be marked as favourites on their page, in Now Playing and in their menu,
+  and found on Home and in Albums. Songs and artists have no favourites.
 
 ## Queue (QUEUE)
 

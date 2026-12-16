@@ -291,19 +291,12 @@ struct NavidromeClient: Sendable {
     )
   }
 
-  /// The albums rated 4 or 5, newest release first. The server sorts by rating, so they are the first ones.
-  func bestNewAlbums(limit: Int = 32) async throws -> [RemoteAlbum] {
-    let rated = try await allAlbums(.topRated, while: { ($0.userRating ?? 0) >= 4 })
-    return Array(rated.byReleaseDate(newestFirst: true).prefix(limit))
-  }
-
-  /// The whole list, or up to the first album that doesn't belong. `firstPage` hears of the first albums, with the
+  /// The whole list; Top Rated up to the first album without a rating. `firstPage` hears of the first albums, with the
   /// server's count, while the rest is being read.
   func allAlbums(
-    _ kind: AlbumCollectionKind, while belongs: ((RemoteAlbum) -> Bool)? = nil,
+    _ kind: AlbumCollectionKind,
     firstPage: @MainActor ([RemoteAlbum], Int?) async -> Void = { _, _ in }
   ) async throws -> [RemoteAlbum] {
-    let belongs = belongs ?? { kind != .topRated || ($0.userRating ?? 0) > 0 }
     var result: [RemoteAlbum] = []
     // An album can move to a later page while the list is read.
     var seen: Set<String> = []
@@ -311,7 +304,7 @@ struct NavidromeClient: Sendable {
     while true {
       let size = offset == 0 ? 120 : 500
       let page = try await albumPage(kind, size: size, offset: offset)
-      let included = page.albums.prefix(while: belongs)
+      let included = page.albums.prefix { kind != .topRated || ($0.userRating ?? 0) > 0 }
       result += included.filter { seen.insert($0.id).inserted }
       let isLast = included.count < size
       if offset == 0, !isLast { await firstPage(result, page.totalCount) }

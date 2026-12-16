@@ -172,6 +172,8 @@ private struct CodaViewCommands: Commands {
 
 /// What the Library menu asks of the album page on show.
 struct AlbumPageActions {
+  /// Nil until it is known.
+  let album: RemoteAlbum?
   /// The artist's albums around this one; nil at either end.
   let previousAlbum: (@MainActor () -> Void)?
   let nextAlbum: (@MainActor () -> Void)?
@@ -181,6 +183,8 @@ struct AlbumPageActions {
 
 extension FocusedValues {
   @Entry var albumPage: AlbumPageActions?
+  /// The current song's album, once known.
+  @Entry var nowPlayingAlbum: RemoteAlbum?
 }
 
 private struct CodaLibraryCommands: Commands {
@@ -191,6 +195,7 @@ private struct CodaLibraryCommands: Commands {
   @ObservedObject var nowPlayingPresentation: NowPlayingPresentationController
   @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
   @FocusedValue(\.albumPage) private var albumPage
+  @FocusedValue(\.nowPlayingAlbum) private var nowPlayingAlbum
 
   var body: some Commands {
     let isBlocked = windowIsBlocked(session, playlistSaver)
@@ -242,6 +247,11 @@ private struct CodaLibraryCommands: Commands {
         }
       }
       .disabled(!nowPlayingPresentation.isPresented || player.currentEntry?.albumID == nil || search.fieldIsFocused || isBlocked)
+
+      let album = nowPlayingPresentation.isPresented ? nowPlayingAlbum : albumPage?.album
+      Toggle("Favourite", isOn: session.favourite(album))
+        .keyboardShortcut("f", modifiers: [.command, .shift])
+        .disabled(album == nil || isBlocked)
 
       Divider()
 

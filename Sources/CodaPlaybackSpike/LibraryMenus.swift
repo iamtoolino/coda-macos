@@ -11,13 +11,25 @@ struct QueueAddItems: View {
   }
 }
 
+extension AppSession {
+  /// The switch of every heart and menu (REQ-LIB-10). Off without an album.
+  func favourite(_ album: RemoteAlbum?) -> Binding<Bool> {
+    Binding(
+      get: { album.map(self.isFavourite) ?? false },
+      set: { isFavourite in
+        guard let album else { return }
+        Task { await self.setFavourite(isFavourite, album: album) }
+      })
+  }
+}
+
 /// The album menu's items (BP-UI-5).
 struct AlbumMenuItems: View {
   @EnvironmentObject private var session: AppSession
   @Environment(LibraryNavigation.self) private var navigation
   let album: RemoteAlbum
-  /// The album page has the stars in sight.
-  var showsRating = true
+  /// The album page has the stars and the heart in sight.
+  var showsMarks = true
   /// The artist whose page this is on: the menu doesn't lead there.
   var pageArtistID: String?
   let play: () -> Void
@@ -27,13 +39,11 @@ struct AlbumMenuItems: View {
   var body: some View {
     Button("Play", systemImage: "play", action: play)
     QueueAddItems(playNext: playNext, addToQueue: addToQueue)
-    Divider()
-    if showsRating { ratingMenu }
-    Toggle(
-      "Favourite",
-      isOn: Binding(
-        get: { session.isFavourite(album) },
-        set: { isFavourite in Task { await session.setFavourite(isFavourite, album: album) } }))
+    if showsMarks {
+      Divider()
+      ratingMenu
+      Toggle("Favourite", isOn: session.favourite(album))
+    }
     if let artist = album.artistCredit.artists.first, artist.id != pageArtistID {
       Divider()
       Button("Show Artist", systemImage: "person") { navigation.open(.artist(artist.id)) }

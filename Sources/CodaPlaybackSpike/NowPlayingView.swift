@@ -8,7 +8,7 @@ struct NowPlayingLayout: Equatable {
   static let maximumCover: CGFloat = 600
   /// Narrower, the titles under the cover would be cut too early beside Up Next.
   static let minimumCoverBesideUpNext: CGFloat = 360
-  static let upNextWidths: ClosedRange<CGFloat> = 320...440
+  static let upNextWidths: ClosedRange<CGFloat> = 336...440
   /// Title, artist, seek line, times and buttons under the cover.
   static let underCover: CGFloat = 184
 
@@ -35,6 +35,7 @@ struct NowPlayingView: View {
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var presentation: NowPlayingPresentationController
   @Environment(LibraryNavigation.self) private var navigation
+  @Environment(ThemeModel.self) private var theme
   /// Worked out only for another queue or song, not for each change of the volume.
   @State private var run: UpNextRun?
   /// The playing album, once known.
@@ -76,6 +77,7 @@ struct NowPlayingView: View {
       let loaded = await session.albumMetadata(id: albumID)
       if !Task.isCancelled { album = loaded }
     }
+    .focusedSceneValue(\.nowPlayingAlbum, album?.id == player.currentEntry?.albumID ? album : nil)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Now Playing")
   }
@@ -100,10 +102,8 @@ struct NowPlayingView: View {
               // Beside Up Next the album's name is in its heading.
               namesAlbum: layout.upNextWidth == nil || run.kind != .album,
               year: layout.upNextWidth == nil ? album?.releaseYear : nil)
-            if layout.upNextWidth == nil, let albumID = entry.albumID {
-              Spacer(minLength: 0)
-              NowPlayingStars(albumID: albumID, album: album)
-            }
+              .frame(maxWidth: .infinity, alignment: .leading)
+            if layout.upNextWidth == nil, entry.albumID != nil { AlbumMarks(album: album, accent: theme.nowPlaying) }
           }
           .frame(height: 21)
         }

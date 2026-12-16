@@ -74,9 +74,10 @@ is listed here, with its reason also beside the code.
 - Song: Play, Play Next, Add to Queue, Show Album, Show Artist. With several songs selected the menu
   acts on all of them; Play starts with the first. Show Album and Show Artist need songs that share
   one.
-- A menu leaves out what its page already shows: the album page has no Rating and no Show Album, an
-  artist's page no Show Artist for that artist.
+- A menu leaves out what its page already shows: the album page has no Rating, no Favourite and no
+  Show Album, an artist's page no Show Artist for that artist.
 - Play Next puts songs after the current one. Without a current song they go to the queue's end.
+- Library ▸ Favourite acts on the current song's album in Now Playing, else on the open album page's.
 
 ## BP-UI-6 Album page
 
@@ -87,6 +88,8 @@ is listed here, with its reason also beside the code.
   the button does something else.
 - A double-click or Return plays the album from that song.
 - A click on a star rates; a click on the rating's own star clears it.
+- The heart after the stars marks the album as a favourite, and a click on a filled heart removes the
+  mark. It stands wherever an album's stars can be clicked, and nowhere else.
 - Last played, added, label, format, edition and genres show only when the server sends them. The
   format shows only when all songs share it.
 - Previous Album and Next Album step through the artist's own albums, in the order of the artist's
@@ -101,7 +104,7 @@ is listed here, with its reason also beside the code.
   pages mark an unfinished album there with a pie of how far it got.
 - Under the pointer ▶ takes that corner. It resumes an album marked with a pie (BP-AR-1) and plays
   any other from its start.
-- Best New shows no ratings: every album there is rated 4 or 5.
+- Covers carry no heart.
 - Smaller covers carry no marks. Where they can be played, the whole cover dims under the pointer
   and shows ▶.
 
@@ -126,7 +129,9 @@ is listed here, with its reason also beside the code.
 - The big cover is the album played last, the wall beside it the ones before. Neither shows the
   playing album, which the queue and the playback controls show already.
 - Covers without text are named in their section's heading line while the pointer is on them:
-  Recently Played with the last play and an unfinished album's song, Best New with artist and year.
+  Recently Played with the last play and an unfinished album's song, Favourites with artist and year.
+- Favourites has the newest mark first and keeps the playing album. An album leaves it at once when
+  its mark is removed, and comes first once a new mark is saved.
 - A shelf without content is left out.
 - A list the server can't answer leaves the others as they are.
 
@@ -168,12 +173,12 @@ is listed here, with its reason also beside the code.
 - It opens with ⌘E or from the controls (BP-UI-4), and by itself after a minute without input while
   music plays. BP-UI-1 says how it closes.
 - The player stands on the left, Up Next on the right. Without room for both the player stands alone,
-  with the album, its year and its stars under the title.
+  with the album, its year, its stars and its heart under the title.
 - Up Next lists what plays, with the songs already played:
   - a playlist, from when it is started until another queue starts or songs are added after its end.
     It keeps its name through other edits;
   - else the album, when at least three of its songs stand together in the queue (BP-QG-1), with its
-    year and stars;
+    year, stars and heart;
   - else the songs up to the albums before and after.
 - Up Next's songs take the queue's clicks, menus, keys and drags (BP-QG-2). A drop on the list lands
   where the line shows, and below the last song before whatever follows in the queue. A drop elsewhere

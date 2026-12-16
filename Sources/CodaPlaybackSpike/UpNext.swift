@@ -72,6 +72,8 @@ struct UpNext: View {
   /// Where the list's rows start and end.
   private static let rowInset: CGFloat = 16
   private static let headingHeight: CGFloat = 45
+  private static let factsHeight: CGFloat = 17
+  @Environment(ThemeModel.self) private var theme
   let run: UpNextRun
   let album: RemoteAlbum?
   let openAlbum: (String) -> Void
@@ -85,11 +87,11 @@ struct UpNext: View {
             .font(.system(size: 12).monospacedDigit())
             .foregroundStyle(CodaInk.secondary)
             .lineLimit(1)
-          Spacer(minLength: 0)
-          if let albumID = run.albumID {
-            NowPlayingStars(albumID: albumID, album: album)
-          }
+            .frame(maxWidth: .infinity, alignment: .leading)
+          if run.albumID != nil { AlbumMarks(album: album, accent: theme.nowPlaying) }
         }
+        // As high with the stars as without, so another run doesn't move the list (REQ-UI-7).
+        .frame(height: Self.factsHeight, alignment: .bottom)
       }
       .padding(.horizontal, Self.rowInset)
       .padding(.bottom, 12)
@@ -126,23 +128,5 @@ struct UpNext: View {
     .accessibilityActions {
       if let albumID = run.albumID { Button("Show Album") { openAlbum(albumID) } }
     }
-  }
-}
-
-/// The playing album's stars. They can't be set before its rating is known.
-struct NowPlayingStars: View {
-  @EnvironmentObject private var session: AppSession
-  @Environment(ThemeModel.self) private var theme
-  let albumID: String
-  let album: RemoteAlbum?
-
-  var body: some View {
-    RatingStars(
-      rating: album.flatMap(session.rating(for:)) ?? 0, isUpdating: session.isUpdatingAlbumRating || album == nil,
-      accent: theme.nowPlaying
-    ) { rating in
-      Task { await session.updateAlbumRating(rating, forAlbumID: albumID, fallback: album?.userRating) }
-    }
-    .fixedSize()
   }
 }

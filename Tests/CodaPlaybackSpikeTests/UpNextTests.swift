@@ -69,9 +69,9 @@ struct UpNextTests {
     let regular = NowPlayingLayout(size: CGSize(width: 1_280, height: 768))
     #expect(regular.coverSize == 504)
     #expect(regular.upNextWidth == 440)
-    #expect(NowPlayingLayout(size: CGSize(width: 824, height: 768)).upNextWidth == 320)
-    #expect(NowPlayingLayout(size: CGSize(width: 824, height: 768)).coverSize == 360)
-    #expect(NowPlayingLayout(size: CGSize(width: 823, height: 768)).upNextWidth == nil)
+    #expect(NowPlayingLayout(size: CGSize(width: 840, height: 768)).upNextWidth == 336)
+    #expect(NowPlayingLayout(size: CGSize(width: 840, height: 768)).coverSize == 360)
+    #expect(NowPlayingLayout(size: CGSize(width: 839, height: 768)).upNextWidth == nil)
     #expect(NowPlayingLayout(size: CGSize(width: 2_560, height: 1_400)).coverSize == 600)
   }
 

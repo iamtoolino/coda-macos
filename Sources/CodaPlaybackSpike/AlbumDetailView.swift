@@ -46,7 +46,8 @@ struct AlbumDetailView: View {
       \.albumPage,
       // The pages beneath are alive too, and only the one on show may answer the menu.
       navigation.path.last == .album(albumID)
-        ? AlbumPageActions(previousAlbum: step(by: -1), nextAlbum: step(by: 1), upALevel: upALevel(from: album)) : nil)
+        ? AlbumPageActions(
+          album: album, previousAlbum: step(by: -1), nextAlbum: step(by: 1), upALevel: upALevel(from: album)) : nil)
     .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction(perform: refresh))
     .task(id: albumID) { await load() }
   }
@@ -93,6 +94,7 @@ struct AlbumDetailView: View {
           .font(.system(size: 12))
           .foregroundStyle(CodaInk.secondary)
           .fixedSize()
+          .padding(.leading, 10)
         Color.clear.frame(width: 0, height: 0)
       }
     }
@@ -211,13 +213,12 @@ private struct AlbumCover: View {
     DetailPageCover(artworkID: album.artworkID, name: album.name)
       .albumDragSource(album.id)
       .contextMenu {
-        AlbumMenuItems(album: album, showsRating: false, play: play, playNext: playNext, addToQueue: addToQueue)
+        AlbumMenuItems(album: album, showsMarks: false, play: play, playNext: playNext, addToQueue: addToQueue)
       }
   }
 }
 
 private struct AlbumHeader<PrimaryControls: View>: View {
-  @EnvironmentObject private var session: AppSession
   @Environment(ThemeModel.self) private var theme
   let album: RemoteAlbum
   let showArtist: (String) -> Void
@@ -239,12 +240,10 @@ private struct AlbumHeader<PrimaryControls: View>: View {
         .foregroundStyle(CodaInk.secondary)
         .lineLimit(1)
         .padding(.top, 6)
-      HStack(spacing: 10) {
+      HStack(spacing: 0) {
         primaryControls
-        Spacer(minLength: 8)
-        RatingStars(rating: session.rating(for: album) ?? 0, isUpdating: session.isUpdatingAlbumRating) { rating in
-          Task { await session.updateAlbumRating(rating, forAlbumID: album.id, fallback: album.userRating) }
-        }
+        Spacer(minLength: 10)
+        AlbumMarks(album: album, accent: theme.page)
       }
       .padding(.top, 16)
     }

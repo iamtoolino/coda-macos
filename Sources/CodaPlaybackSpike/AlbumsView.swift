@@ -104,7 +104,7 @@ struct AlbumsView: View {
         "No Rated Albums", systemImage: "star", description: Text("Rate an album and it shows up here."))
     case .favourites:
       ContentUnavailableView(
-        "No Favourites", systemImage: "heart", description: Text("Mark an album as a favourite in its menu."))
+        "No Favourites", systemImage: "heart", description: Text("Click the heart on an album’s page."))
     default:
       EmptyLibraryView()
     }

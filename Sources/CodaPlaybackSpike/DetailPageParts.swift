@@ -200,17 +200,14 @@ struct PlayMenuButton<MenuItems: View>: View {
 /// Five stars: the pointer previews, a click rates, a click on the same star clears. SwiftUI has no rating control, and
 /// `NSLevelIndicator` sets its own size and dims unset stars, which a grey accent makes hard to tell apart (BP-UI-3).
 struct RatingStars: View {
-  @Environment(ThemeModel.self) private var theme
   let rating: Int
   let isUpdating: Bool
-  /// The page's, when nil.
-  var accent: AccentTheme?
+  let accent: AccentTheme
   let rate: (Int) -> Void
   @State private var hovered: Int?
 
   var body: some View {
     let shown = hovered ?? rating
-    let accent = accent ?? theme.page
     HStack(spacing: 0) {
       ForEach(1...5, id: \.self) { star in
         Button {
@@ -248,6 +245,53 @@ struct RatingStars: View {
       default: break
       }
     }
+  }
+}
+
+/// An album's stars and the heart after them, wherever they can be clicked (BP-UI-6). Off until the album is known.
+struct AlbumMarks: View {
+  @EnvironmentObject private var session: AppSession
+  let album: RemoteAlbum?
+  let accent: AccentTheme
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      RatingStars(
+        rating: album.flatMap(session.rating(for:)) ?? 0, isUpdating: session.isUpdatingAlbumRating, accent: accent
+      ) { rating in
+        guard let album else { return }
+        Task { await session.updateAlbumRating(rating, forAlbumID: album.id, fallback: album.userRating) }
+      }
+      FavouriteHeart(isOn: session.favourite(album), accent: accent)
+    }
+    .disabled(album == nil)
+    .fixedSize()
+  }
+}
+
+private struct FavouriteHeart: View {
+  @Binding var isOn: Bool
+  let accent: AccentTheme
+  @State private var isHovered = false
+
+  var body: some View {
+    Toggle(isOn: $isOn) {
+      Image(systemName: isOn ? "heart.fill" : "heart")
+        .font(.system(size: 14))
+        .foregroundStyle(isOn ? accent.fill : isHovered ? CodaInk.secondary : CodaInk.quaternary)
+        .fadesWithTheme(accent)
+        // A larger click area that takes no room from the row.
+        .padding(4)
+        .contentShape(Rectangle())
+    }
+    .toggleStyle(.button)
+    .buttonStyle(.plain)
+    .focusEffectDisabled(false)
+    .padding(.horizontal, -2)
+    .padding(.vertical, -4)
+    .onHover { isHovered = $0 }
+    .help(isOn ? "Remove this album from the favourites" : "Mark this album as a favourite")
+    .accessibilityLabel("Favourite album")
   }
 }
 

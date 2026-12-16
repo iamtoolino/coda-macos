@@ -265,7 +265,6 @@ struct AlbumCoverButton: View {
   @Environment(LibraryNavigation.self) private var navigation
   let album: RemoteAlbum
   let size: CGFloat
-  var showsRating = true
   /// A pie where the user left the album, and ▶ goes on from there.
   var resumes = false
   /// For VoiceOver: what the page shows of the cover under the pointer (REQ-UI-8).
@@ -283,7 +282,7 @@ struct AlbumCoverButton: View {
     Button(action: open) {
       ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: size > 96 ? .standard : .small))
         .frame(width: size, height: size)
-        .coverMarks(size: size, rating: showsRating ? rating : nil, chip: isHovered ? nil : chip)
+        .coverMarks(size: size, rating: rating, chip: isHovered ? nil : chip)
     }
     .buttonStyle(.plain)
     .focusEffectDisabled(false)

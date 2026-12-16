@@ -82,8 +82,8 @@ and the length are in the header line. The first song sits 18 under the header.
 | Home last-played album | `2 × wall tile + 48` (200 at the wall's 76), bottom-aligned with the wall | 8 |
 | Album, Playlist picture | `clamp(min(0.42 × page, height − 290), 210, 400)` (224 at the 600 minimum page column) | 10 |
 | Artist photo | `clamp(min(0.36 × page, height − 300), 210, 360)` | 10, square on its own page |
-| Now Playing beside Up Next | `min(height − 264, page − 464, 600)`; Up Next 320–440 wide, beside the cover only while the cover gets 360 | 10 |
-| Now Playing alone (window under 824, centred) | `clamp(min(page − 80, height − 264), 180, 480)` | 10 |
+| Now Playing beside Up Next | `min(height − 264, page − 480, 600)`; Up Next 336–440 wide, beside the cover only while the cover gets 360 | 10 |
+| Now Playing alone (window under 840, centred) | `clamp(min(page − 80, height − 264), 180, 480)` | 10 |
 | artist circles | 104 (Artists' Recently Played, gaps from 24, filling the row), 88 (search), 44 (Artists list) | circle |
 
 - **No stacked layout:** the page column is never under 600, so picture and header always stand side by side (at 600:
@@ -112,7 +112,7 @@ Two colours, never mixed ([colours from covers](colours.md)):
 
 | Role | Use | Examples |
 | --- | --- | --- |
-| `raw` (fill) | fills and symbols | ▶ glyph, stars, the speaker glyph, seek line, backdrop glows, shelf glow |
+| `raw` (fill) | fills and symbols | ▶ glyph, stars, hearts, the speaker glyph, seek line, backdrop glows, shelf glow |
 | `text` | any text in the accent | artist link, playing song title, index headings, exact search match |
 | `onAccent` | a glyph on a `raw` fill | reserved: no fill carries a glyph yet |
 
@@ -149,7 +149,7 @@ Which covers carry which mark is [BP-UI-7](ui.md#bp-ui-7-marks-on-album-covers).
 | under 64 (rows, search, Playlists, queue) | none, and no rating in the text line either; rate from the context menu | none on the cover: speaker glyph (11, `text` accent) before the title |
 | 64–159 (Home wall 76, Favourites up to 104, Albums grid, discography 64) | 16 square, number 10, inset 5 | round chip 16, bottom-left, white glyph on dark glass |
 | 160–299 (Home's big cover, large Albums grid) | 20 square, number 12, inset 7 | round chip 20, bottom-left |
-| Album, Playlist and Artist page, Now Playing | none: stars in the header | none: the song row shows it |
+| Album, Playlist and Artist page, Now Playing | none: stars and heart in the header | none: the song row shows it |
 
 - **Badge:** dark glass (black 78 %, a 0.5 white 14 % edge), radius 28 % of its size, top-right. Only when rated.
 - **Never the word "Playing":** a glyph scales to small covers where a word would not. Badge and chip sizes follow the
@@ -187,6 +187,7 @@ System controls first (ADR-0006). The ones of Coda's own are listed with their r
 | --- | --- | --- |
 | Play ▾ | one glass capsule 28 high: a button (▶ in `raw`, 13 semibold label), a 16 divider, a chevron menu (indicator hidden, `CodaInk.secondary`) | `Button` + `Divider` + `Menu`, `.buttonStyle(.plain)`, `.glassEffect(.regular.interactive(), in: .capsule)` |
 | stars | five stars in `raw`, outlined in quaternary when unset | five system buttons (BP-UI-3) |
+| heart | 10 after the stars, wherever they can be clicked (BP-UI-6): 14, filled in `raw` when on, outlined in quaternary when off, in secondary under the pointer; click area 26 × 23 | `Toggle`, `.toggleStyle(.button)`, `.buttonStyle(.plain)` |
 | pager ‹ › | circle 26, white 7 % fill, chevron 13 semibold at 65 %; the unusable one without fill at 20 % | `Button`, `.buttonStyle(.plain)`, disabled |
 | Albums sort | pills while all six labels fit beside the count, else one pop-up button | `Picker(.segmented)` → `Picker(.menu)`, decided once per width bucket |
 | Home, Artists, Albums | words, or symbols when the page is under 760 and the queue hidden; nothing lit in search and Now Playing | `Picker(.segmented)` at `.principal` |
@@ -242,6 +243,7 @@ System controls first (ADR-0006). The ones of Coda's own are listed with their r
 | ⌘[ ⌘] | Back, Forward |
 | ⌘1 ⌘2 ⌘3 | Home, Artists, Albums |
 | ⌘F | Search |
+| ⇧⌘F | Favourite (the current song's album in Now Playing, else the open album) |
 | ⌘E | Show/Hide Now Playing |
 | ⌘L | Go to Current Song |
 | ⌥⌘I | Show/Hide Queue |
@@ -279,7 +281,7 @@ The rules are [BP-UI-14](ui.md#bp-ui-14-connection-messages-and-empty-states). T
 | empty queue | `ContentUnavailableView` in the queue column: "Queue Is Empty", "Drag albums, songs or artists here" |
 | no search results | `ContentUnavailableView.search(text:)` |
 | empty library | "No Albums Yet", "Add music to your server, then press ⌘R." |
-| empty Albums sort | Top Rated: "No Rated Albums", "Rate an album and it shows up here."; Favourites: "No Favourites", "Mark an album as a favourite in its menu." |
+| empty Albums sort | Top Rated: "No Rated Albums", "Rate an album and it shows up here."; Favourites: "No Favourites", "Click the heart on an album’s page." |
 | empty playlist | "No Songs", "Save a queue as a playlist to fill it." |
 | loading | the page draws what navigation already carries (title, cover, accent) at once; a bare `ProgressView` only after 0.5 s and only with nothing to draw |
 | failed page | "Couldn't Load Album" with Try Again; a page that has content keeps it |

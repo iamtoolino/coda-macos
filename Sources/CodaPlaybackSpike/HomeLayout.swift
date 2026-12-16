@@ -29,7 +29,7 @@ enum HomeFacts {
     ServerDate.parse(album.played).map { AlbumFacts.relative($0, now: now, calendar: calendar) }
   }
 
-  static func bestNewReadout(_ album: RemoteAlbum) -> String {
+  static func favouriteReadout(_ album: RemoteAlbum) -> String {
     [album.name, AlbumFacts.artistAndYear(album).nonEmpty].compactMap { $0 }.joined(separator: " · ")
   }
 }
@@ -40,9 +40,9 @@ struct HomeLayout: Equatable {
   static let wallGap: CGFloat = 12
   static let heroToWall: CGFloat = 32
   static let shelfGap: CGFloat = 20
-  static let bestNewRows = 2
-  static let bestNewColumnGap: CGFloat = 16
-  static let bestNewRowGap: CGFloat = 12
+  static let favouriteRows = 2
+  static let favouriteColumnGap: CGFloat = 16
+  static let favouriteRowGap: CGFloat = 12
   static let playlistColumnGap: CGFloat = 36
 
   private static let smallestTile: CGFloat = 76
@@ -57,8 +57,8 @@ struct HomeLayout: Equatable {
   let wallColumns: Int
   let shelfCover: CGFloat
   let shelfColumns: Int
-  let bestNewCover: CGFloat
-  let bestNewColumns: Int
+  let favouriteCover: CGFloat
+  let favouriteColumns: Int
   let playlistColumns: Int
   let playlistRows: Int
 
@@ -66,7 +66,7 @@ struct HomeLayout: Equatable {
     (wallTile, wallColumns) = Self.wall(contentWidth)
     heroSize = 2 * wallTile + Self.heroOverTiles
     (shelfColumns, shelfCover) = Self.filledRow(contentWidth, largest: 160, gap: Self.shelfGap, fewest: 1)
-    (bestNewColumns, bestNewCover) = Self.filledRow(contentWidth, largest: 104, gap: Self.bestNewColumnGap, fewest: 4)
+    (favouriteColumns, favouriteCover) = Self.filledRow(contentWidth, largest: 104, gap: Self.favouriteColumnGap, fewest: 4)
     let isWide = contentWidth >= 660
     playlistColumns = isWide ? 2 : 1
     playlistRows = isWide ? 3 : 4

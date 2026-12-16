@@ -22,11 +22,14 @@ struct LibrarySessionTests {
 
   @Test("BP-UI-5: a favourite the server refuses goes back")
   func refusedFavourite() async {
-    let session = await StubServer.connectedSession(["star": .refused])
+    let session = await StubServer.connectedSession(["star": .refused, "unstar": .refused])
     let album = RemoteAlbum(id: "a", name: "A")
     await session.setFavourite(true, album: album)
     #expect(!session.isFavourite(album))
-    #expect(session.actionFailure != nil)
+    #expect(session.actionFailure?.title == "Couldn't Save Favourite")
+    let marked = RemoteAlbum(id: "b", name: "B", starred: "2026-12-01T00:00:00Z")
+    await session.setFavourite(false, album: marked)
+    #expect(session.isFavourite(marked))
   }
 
   @Test("reading an album again takes what another app changed")
