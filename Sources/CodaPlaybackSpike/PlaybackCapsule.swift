@@ -287,6 +287,8 @@ struct PlaybackTransportControls: View {
 /// Now Playing's volume in the toolbar, which unfolds beside the speaker as in the capsule.
 struct NowPlayingVolume: View {
   @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
+  /// The system dims its own toolbar buttons in an inactive window, not a view with a slider beside the button.
+  @Environment(\.appearsActive) private var appearsActive
   @Binding var showsVolume: Bool
   @State private var isHovered = false
   @State private var movesVolume = false
@@ -302,6 +304,7 @@ struct NowPlayingVolume: View {
       PlaybackSpeakerButton(showsVolume: $showsVolume)
     }
     .animation(.easeInOut(duration: 0.2), value: showsVolume)
+    .opacity(appearsActive ? 1 : 0.33)
     .onHover { isHovered = $0 }
     // In the library the volume is the capsule's.
     .closesVolume($showsVolume, isHeld: isHovered || movesVolume || !nowPlaying.isPresented)

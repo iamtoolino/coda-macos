@@ -22,6 +22,17 @@ struct BrowserFactsTests {
     BrowserFacts.albumSections(albums, kind: kind, now: Self.now, calendar: Self.calendar).map(\.title)
   }
 
+  @Test("BP-UI-11: the gaps between the artists played last fill the width until one more fits")
+  func artistRow() {
+    for width in stride(from: CGFloat(232), through: 2_400, by: 8) {
+      let row = ArtistCircleRow(width: width)
+      #expect(CGFloat(row.count) * ArtistCircleRow.size + CGFloat(row.count - 1) * row.gap == width)
+      #expect(row.gap >= ArtistCircleRow.smallestGap)
+      #expect(CGFloat(row.count + 1) * (ArtistCircleRow.size + ArtistCircleRow.smallestGap) > width + ArtistCircleRow.smallestGap)
+    }
+    #expect(ArtistCircleRow(width: 200) == ArtistCircleRow(width: 104))
+  }
+
   @Test("letters fold accents and special letters, everything else is #")
   func letters() {
     for (name, letter) in [

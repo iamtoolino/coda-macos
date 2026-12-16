@@ -45,8 +45,12 @@ enum LibraryRoute: Hashable, Sendable {
     }
   }
 
-  var displayedAlbumID: String? {
-    if case .album(let id) = self { id } else { nil }
+  /// Album and artist pages take their colours from their own picture (BP-COL-1).
+  var hasOwnColours: Bool {
+    switch self {
+    case .album, .artist: true
+    default: false
+    }
   }
 }
 
@@ -386,11 +390,13 @@ enum Motion {
   struct Arrival: Equatable {
     let travel: CGFloat
     let duration: TimeInterval
+
+    var animation: Animation { .easeOut(duration: duration) }
   }
 
   /// Push, forward and a section to the right; from −travel on back and a section to the left.
   static let pageArrival = Arrival(travel: 24, duration: 0.22)
-  /// The shown root starting over: a fade only.
+  /// The shown root starting over, and a search's first results: a fade only.
   static let sectionFade = Arrival(travel: 0, duration: 0.18)
   /// A step this soon after the one before is instant (key repeat, mashing ‹).
   static let instantStepInterval: Duration = .milliseconds(150)

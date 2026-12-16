@@ -127,12 +127,14 @@ struct SearchView: View {
             text, artistCount: Self.artistLimit, albumCount: Self.albumLimit, songCount: Self.songLimit)
         }
       guard !Task.isCancelled, session.isCurrent(request) else { return }
-      (results, errorMessage) = (found, nil)
+      // The page has arrived before its first results, so they fade in; later ones replace them at once (BP-UI-2).
+      withAnimation(answered == nil && !opensTopResult ? Motion.sectionFade.animation : nil) {
+        (results, errorMessage, answered) = (found, nil, text)
+      }
     } catch {
       guard !Task.isCancelled, session.isCurrent(request) else { return }
-      (results, errorMessage) = (.empty, error.localizedDescription)
+      (results, errorMessage, answered) = (.empty, error.localizedDescription, text)
     }
-    answered = text
     if opensTopResult, navigation.path.last == .search { openTopResult() }
     opensTopResult = false
   }
@@ -223,7 +225,7 @@ struct SearchResultsView: View {
       guard !Task.isCancelled, session.isCurrent(request) else { return }
       let longer = results.adding(page)
       hasMore = page.count == Self.pageSize && longer.count > results.count
-      results = longer
+      withAnimation(results.isEmpty ? Motion.sectionFade.animation : nil) { results = longer }
     } catch {
       guard !Task.isCancelled, session.isCurrent(request) else { return }
       errorMessage = error.localizedDescription

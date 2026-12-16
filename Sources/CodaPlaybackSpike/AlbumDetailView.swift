@@ -179,7 +179,7 @@ struct AlbumDetailView: View {
   }
 
   private func showTheme(of album: RemoteAlbum) async {
-    await theme.showAlbumPage(albumID: albumID, cover: session.cover(id: album.artworkID))
+    await theme.showPage(.album(albumID), cover: session.cover(id: album.artworkID))
   }
 
   /// The albums around this one are read ahead, so stepping through them shows each at once.

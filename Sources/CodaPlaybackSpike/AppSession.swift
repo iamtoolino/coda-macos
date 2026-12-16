@@ -63,8 +63,9 @@ final class AppSession: ObservableObject {
   @Published private(set) var libraryChanges = 0
   private let playlistPages = SessionPages<RemotePlaylist>()
   private let appearances = SessionPages<[RemoteAlbum]>()
-  /// Albums as a list showed them when they were opened, for a page's first frame.
+  /// Albums and artists as a list showed them when they were opened, for a page's first frame.
   private var openedAlbums: [String: RemoteAlbum] = [:]
+  private var openedArtists: [String: RemoteArtist] = [:]
   private var automaticConnectionTask: Task<Void, Never>?
   /// Whether Coda keeps asking an unreachable server until it answers (REQ-SRV-5).
   @Published private(set) var isRetryingConnection = false
@@ -529,6 +530,11 @@ final class AppSession: ObservableObject {
   func cachedArtistPage(id artistID: String) -> ArtistPage? { artistPages[artistID] }
   func cachedAlbumMetadata(id albumID: String) -> RemoteAlbum? { albumPages[albumID]?.album }
   func openedAlbum(id albumID: String) -> RemoteAlbum? { cachedAlbumMetadata(id: albumID) ?? openedAlbums[albumID] }
+  func openedArtist(id artistID: String) -> RemoteArtist? { artistPages[artistID]?.artist ?? openedArtists[artistID] }
+  /// Without its songs: Home's, which lists them all.
+  func openedPlaylist(id playlistID: String) -> RemotePlaylist? {
+    homeLists.playlists?.first { $0.id == playlistID }
+  }
 
   func cachedPlaylist(id playlistID: String) -> RemotePlaylist? { playlistPages[playlistID] }
   func cachedAppearances(artistID: String) -> [RemoteAlbum] { appearances[artistID] ?? [] }
@@ -589,6 +595,7 @@ final class AppSession: ObservableObject {
   }
 
   func noteOpenedAlbum(_ album: RemoteAlbum) { openedAlbums[album.id] = album }
+  func noteOpenedArtist(_ artist: RemoteArtist) { openedArtists[artist.id] = artist }
   func forgetAlbumPage(id albumID: String) { albumPages.forget(albumID) }
   func forgetArtistPage(id artistID: String) {
     artistPages.forget(artistID)
@@ -601,6 +608,7 @@ final class AppSession: ObservableObject {
     playlistPages.forgetAll()
     appearances.forgetAll()
     openedAlbums.removeAll()
+    openedArtists.removeAll()
     homeLists = HomeLists()
     artistLists = ArtistLists()
     albumList = nil

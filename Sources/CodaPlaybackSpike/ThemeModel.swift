@@ -26,7 +26,7 @@ final class ThemeModel {
 
   // MARK: Outputs
 
-  /// The library page: the open album's, else the playing album's, else the brand.
+  /// The library page: the open album's or artist's, else the playing album's, else the brand.
   private(set) var page = AccentTheme.brand
   private(set) var playing: PlayingTheme?
   private(set) var nowPlayingIsPresented = false
@@ -41,11 +41,11 @@ final class ThemeModel {
 
   @ObservationIgnored private var isConnected = false
   @ObservationIgnored private var current: QueueEntry?
-  /// The albums on the navigation stack, top last; nil for pages without colours of their own.
-  @ObservationIgnored private var path: [String?] = []
-  @ObservationIgnored private var albumThemes: [String: AccentTheme] = [:]
-  /// The latest request per album page: an older one that finishes later is dropped.
-  @ObservationIgnored private var albumRequests: [String: UUID] = [:]
+  /// The pages on the navigation stack, top last.
+  @ObservationIgnored private var path: [LibraryRoute] = []
+  @ObservationIgnored private var pageThemes: [LibraryRoute: AccentTheme] = [:]
+  /// The latest request per page: an older one that finishes later is dropped.
+  @ObservationIgnored private var pageRequests: [LibraryRoute: UUID] = [:]
   @ObservationIgnored private var preparing: (cover: CoverReference?, task: Task<Void, Never>)?
   @ObservationIgnored private var prefetching: Task<Void, Never>?
   @ObservationIgnored private var subscriptions: Set<AnyCancellable> = []
@@ -74,7 +74,7 @@ final class ThemeModel {
       .removeDuplicates()
       .sink { [weak self] in self?.nowPlayingChanged(isPresented: $0) }
       .store(in: &subscriptions)
-    navigation.pathChanged = { [weak self] in self?.pathChanged($0.map(\.displayedAlbumID)) }
+    navigation.pathChanged = { [weak self] in self?.pathChanged($0) }
     // Refreshed covers: on the next turn, once the cache has let the old ones go.
     ArtworkImageCache.shared.$generation
       .dropFirst()
@@ -88,8 +88,8 @@ final class ThemeModel {
   /// Every new session asks again for the playing cover: the last one may not have answered.
   func connectionChanged(isConnected: Bool) {
     self.isConnected = isConnected
-    albumThemes = [:]
-    albumRequests = [:]
+    pageThemes = [:]
+    pageRequests = [:]
     if isConnected, let current { prepare(current.cover, again: true) }
     resolve()
   }
@@ -111,11 +111,11 @@ final class ThemeModel {
     resolve()
   }
 
-  func pathChanged(_ path: [String?]) {
+  func pathChanged(_ path: [LibraryRoute]) {
     self.path = path
-    let onStack = Set(path.compactMap { $0 })
-    albumThemes = albumThemes.filter { onStack.contains($0.key) }
-    albumRequests = albumRequests.filter { onStack.contains($0.key) }
+    let onStack = Set(path)
+    pageThemes = pageThemes.filter { onStack.contains($0.key) }
+    pageRequests = pageRequests.filter { onStack.contains($0.key) }
     resolve()
   }
 
@@ -124,13 +124,13 @@ final class ThemeModel {
     set(\.nowPlayingIsPresented, to: isPresented)
   }
 
-  /// An album page knows its cover.
-  func showAlbumPage(albumID: String, cover: CoverReference?) async {
+  /// A page with colours of its own knows its picture.
+  func showPage(_ page: LibraryRoute, cover: CoverReference?) async {
     let request = UUID()
-    albumRequests[albumID] = request
+    pageRequests[page] = request
     let theme = await coverTheme(cover)
-    guard albumRequests[albumID] == request, path.contains(albumID) else { return }
-    albumThemes[albumID] = theme ?? albumThemes[albumID] ?? .brand
+    guard pageRequests[page] == request, path.contains(page) else { return }
+    pageThemes[page] = theme ?? pageThemes[page] ?? .brand
     resolve()
   }
 
@@ -146,8 +146,8 @@ final class ThemeModel {
     let next: AccentTheme?
     if !isConnected {
       next = .brand
-    } else if let albumID = path.last ?? nil {
-      next = albumThemes[albumID]
+    } else if let top = path.last, top.hasOwnColours {
+      next = pageThemes[top]
     } else {
       next = current == nil ? .brand : playing?.accent
     }

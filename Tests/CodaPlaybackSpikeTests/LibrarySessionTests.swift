@@ -53,6 +53,21 @@ struct LibrarySessionTests {
     session.forgetAlbumPage(id: "a")
     #expect(session.cachedAlbumPage(id: "a") == nil)
   }
+
+  @Test("BP-UI-2: an artist's page starts with what the list knew, then with what was read")
+  func openedArtist() async throws {
+    let session = await StubServer.connectedSession([
+      "getArtist": .fields(#""artist":{"id":"a","name":"A","coverArt":"new","album":[]}"#)
+    ])
+    let navigation = LibraryNavigation()
+    let known = try JSONDecoder().decode(RemoteArtist.self, from: Data(#"{"id":"a","name":"A","coverArt":"old"}"#.utf8))
+    #expect(session.openedArtist(id: "a") == nil)
+    session.open(known, in: navigation)
+    #expect(navigation.path == [.artist("a")])
+    #expect(session.openedArtist(id: "a")?.coverArt == "old")
+    _ = try await session.readArtistPage(id: "a")
+    #expect(session.openedArtist(id: "a")?.coverArt == "new")
+  }
 }
 
 /// Songs of albums that are read first.

@@ -20,7 +20,7 @@ System font (SF Pro).
 | `detail` | 12 regular (13 in detail-page header lines) | secondary | subtitles ("artist · year"), genres, lengths (`.monospacedDigit()`) |
 | `small` | 11 regular | tertiary | track numbers, totals, year under a shelf |
 | `caps` | 11 semibold, uppercase, tracking 1.1 | secondary; a count in quaternary | shelf and section headings ("RECENTLY PLAYED"); Up Next's heading (ALBUM, EP, LIVE…, PLAYLIST, UP NEXT) |
-| `caps.index` | 11 (13 for letters) semibold | `text` accent | index headings: letters (Artists), months, years, stars (Albums) |
+| `caps.index` | as `caps` | `text` accent | index headings: letters (Artists), months, years, stars (Albums) |
 
 Ink (`CodaInk`, white on the window): primary 92 %, secondary 60 %, tertiary 42 %, quaternary 28 % (counts, empty
 stars, bar tracks; it never carries information alone).
@@ -84,7 +84,7 @@ and the length are in the header line. The first song sits 18 under the header.
 | Artist photo | `clamp(min(0.36 × page, height − 300), 210, 360)` | 10, square on its own page |
 | Now Playing beside Up Next | `min(height − 264, page − 464, 600)`; Up Next 320–440 wide, beside the cover only while the cover gets 360 | 10 |
 | Now Playing alone (window under 824, centred) | `clamp(min(page − 80, height − 264), 180, 480)` | 10 |
-| artist circles | 104 (Artists' Recently Played), 88 (search), 44 (Artists list) | circle |
+| artist circles | 104 (Artists' Recently Played, gaps from 24, filling the row), 88 (search), 44 (Artists list) | circle |
 
 - **No stacked layout:** the page column is never under 600, so picture and header always stand side by side (at 600:
   picture 224, text column 304).
@@ -191,6 +191,7 @@ System controls first (ADR-0006). The ones of Coda's own are listed with their r
 | Albums sort | pills while all six labels fit beside the count, else one pop-up button | `Picker(.segmented)` → `Picker(.menu)`, decided once per width bucket |
 | Home, Artists, Albums | words, or symbols when the page is under 760 and the queue hidden; nothing lit in search and Now Playing | `Picker(.segmented)` at `.principal` |
 | Show/Hide Queue | toolbar button `sidebar.trailing`, never lit: the column shows the state | `Button` with `Label("Show Queue"/"Hide Queue")`, not a toggle |
+| Search | a magnifier; open, a field as wide as the queue at its default width | `.searchable` (BP-UI-3) |
 | Continue from another device | toolbar button `laptopcomputer.and.iphone` with a small dot, only while there is an offer | `Button` with `Label`, `.badge`, `.popover` |
 | Artist page order | one arrow that turns with the order (`arrow.down` oldest first, `arrow.up` newest first) in `CodaInk.secondary`; tooltip "Oldest First" / "Newest First" | `Button`, `.buttonStyle(.plain)` |
 | link | text in the `text` accent, underlined under the pointer | `.buttonStyle(.plain)` |

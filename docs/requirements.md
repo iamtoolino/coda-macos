@@ -80,8 +80,8 @@ linked from each area.
 ## Appearance (UI)
 
 - **REQ-UI-1** The interface is dark and artwork-led, with accents derived from album covers and
-  Liquid Glass controls. One accent per window: the opened album's, else the playing album's
-  ([colours](behaviour/colours.md)).
+  artist pictures, and Liquid Glass controls. One accent per window: the opened album's or artist's,
+  else the playing album's ([colours](behaviour/colours.md)).
 - **REQ-UI-2** Now Playing is a dedicated immersive view whose cover, background and accents follow
   every track change.
 - **REQ-UI-3** Navigating from Now Playing (toolbar, menu, artist or album link) opens the new page

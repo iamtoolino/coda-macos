@@ -8,6 +8,8 @@ final class LibrarySearch {
   var query = ""
   /// The field has the keyboard.
   var fieldIsFocused = false
+  /// Else the system shows a magnifier.
+  var fieldIsOpen: Bool { fieldIsFocused || !query.isEmpty }
   /// Counts ⌘F.
   private(set) var focusRequests = 0
   /// Counts Return in the field.

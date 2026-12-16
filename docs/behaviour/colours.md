@@ -5,10 +5,12 @@ focus and default buttons. The album accent comes from a cover.
 
 ## BP-COL-1 Which accent applies
 
-- The library page uses the opened album's accent. Every other page uses the playing album's.
+- An album page uses its cover's accent, an artist's page its picture's. Every other page uses the
+  playing album's.
 - The backdrop, the queue and the playback controls use the page's accent, so a window never shows
   two. While Now Playing is open, they use the playing album's.
-- With nothing playing and no album open, and without a connection, the accent is Coda's teal.
+- The accent is Coda's teal without a connection, on the page of an album or artist without a
+  picture, and on the other pages while nothing plays.
 - A cover has one colour everywhere. It is picked from the cover's small rendition.
 - New colours appear together, in one cross-fade, once the cover, the backdrop and the palette are
   ready. Until then the old ones stay. The window never passes through teal between two albums.

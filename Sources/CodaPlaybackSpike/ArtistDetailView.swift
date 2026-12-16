@@ -5,6 +5,7 @@ import SwiftUI
 struct ArtistDetailView: View {
   @EnvironmentObject private var session: AppSession
   @EnvironmentObject private var player: PlayerController
+  @Environment(ThemeModel.self) private var theme
   @AppStorage(Discography.newestFirstKey) private var newestFirst = false
   let artistID: String
 
@@ -13,35 +14,46 @@ struct ArtistDetailView: View {
   @State private var errorMessage: String?
 
   var body: some View {
+    // In memory, the page is there in its first frame; else what the list that opened it knew.
     let page = page ?? session.cachedArtistPage(id: artistID)
+    let artist = page?.artist ?? session.openedArtist(id: artistID)
     Group {
-      if let page {
+      if let artist {
         let discography = Discography(
-          page, appearances: appearances.isEmpty ? session.cachedAppearances(artistID: artistID) : appearances,
+          page ?? ArtistPage(artist: artist, albums: []),
+          appearances: appearances.isEmpty ? session.cachedAppearances(artistID: artistID) : appearances,
           newestFirst: newestFirst)
         DetailPageFrame(kind: .artist) {
-          photo(page.artist, albums: discography.own)
-          if !page.artist.isVariousArtists {
+          photo(artist, albums: discography.own)
+          if !artist.isVariousArtists {
             FactsAndTags(
               tags: ArtistFacts.genres(discography.own),
               facts: ArtistFacts.facts(discography.own, rating: session.rating(for:)))
           }
         } header: {
           VStack(alignment: .leading, spacing: 16) {
-            DetailPageTitle(text: page.artist.name, largest: 44)
-            if !page.artist.isVariousArtists { primaryControls(discography.own) }
+            DetailPageTitle(text: artist.name, largest: 44)
+            if !artist.isVariousArtists { primaryControls(discography.own) }
           }
         } content: {
-          ArtistAlbumList(
-            artistID: artistID, sections: discography.sections, newestFirst: $newestFirst)
+          if page == nil {
+            placeholder
+          } else {
+            ArtistAlbumList(
+              artistID: artistID, sections: discography.sections, newestFirst: $newestFirst)
+          }
         }
       } else {
-        PagePlaceholder(name: "Artist", errorMessage: errorMessage) { Task { await load() } }
+        placeholder
       }
     }
-    .navigationTitle(page?.artist.name ?? "Artist")
+    .navigationTitle(artist?.name ?? "Artist")
     .focusedSceneValue(\.codaRefreshAction, CodaRefreshAction(perform: refresh))
     .task { await load() }
+  }
+
+  private var placeholder: some View {
+    PagePlaceholder(name: "Artist", errorMessage: errorMessage) { Task { await load() } }
   }
 
   @ViewBuilder
@@ -57,6 +69,7 @@ struct ArtistDetailView: View {
         .artistDragSource(artistID)
         .contextMenu {
           Button("Play", systemImage: "play") { session.perform(.play, albums: albums, in: player) }
+            .disabled(albums.isEmpty)
           ArtistPlayItems(albums: albums)
         }
     }
@@ -95,14 +108,24 @@ struct ArtistDetailView: View {
 
   private func load() async {
     errorMessage = nil
+    // The colours wait for the picture, the page doesn't wait for them.
+    async let knownTheme: Void = showTheme(of: session.openedArtist(id: artistID))
     do {
       guard let loaded = try await session.readArtistPage(id: artistID) else { return }
       if page != loaded { page = loaded }
+      async let loadedTheme: Void = showTheme(of: loaded.artist)
       let found = await session.appearances(of: loaded)
       if !Task.isCancelled, appearances != found { appearances = found }
+      await loadedTheme
     } catch {
       errorMessage = error.localizedDescription
     }
+    await knownTheme
+  }
+
+  private func showTheme(of artist: RemoteArtist?) async {
+    guard let artist else { return }
+    await theme.showPage(.artist(artistID), cover: session.cover(id: artist.coverArt))
   }
 }
 

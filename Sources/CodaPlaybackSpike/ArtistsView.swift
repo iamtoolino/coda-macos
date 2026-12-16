@@ -7,6 +7,20 @@ struct ArtistLists: Equatable, Sendable {
   var all: [BrowserSection<RemoteArtist>]?
 }
 
+/// As many circles as fit; the gaps between them take the rest of the width (BP-UI-11). Not spacers, which would spread
+/// a last page with fewer artists.
+struct ArtistCircleRow: Equatable {
+  static let size: CGFloat = 104
+  static let smallestGap: CGFloat = 24
+  let count: Int
+  let gap: CGFloat
+
+  init(width: CGFloat) {
+    count = max(1, Int((width + Self.smallestGap) / (Self.size + Self.smallestGap)))
+    gap = count == 1 ? Self.smallestGap : (width - CGFloat(count) * Self.size) / CGFloat(count - 1)
+  }
+}
+
 struct ArtistsView: View {
   private static let gap: CGFloat = 24
   private static let recentAlbums = 100
@@ -84,12 +98,10 @@ struct ArtistsView: View {
   }
 
   private func recentlyPlayed(_ artists: [RemoteArtist], width: CGFloat) -> some View {
-    let size: CGFloat = 104, gap: CGFloat = 24
-    return PagedSection(
-      title: "Recently Played", count: artists.count, pageSize: max(1, Int((width + gap) / (size + gap)))
-    ) { range in
-      HStack(alignment: .top, spacing: gap) {
-        ForEach(artists[range]) { ArtistCircle(artist: $0, size: size, isPlaying: isPlaying($0)) }
+    let row = ArtistCircleRow(width: width)
+    return PagedSection(title: "Recently Played", count: artists.count, pageSize: row.count) { range in
+      HStack(alignment: .top, spacing: row.gap) {
+        ForEach(artists[range]) { ArtistCircle(artist: $0, size: ArtistCircleRow.size, isPlaying: isPlaying($0)) }
       }
     }
   }
@@ -317,7 +329,7 @@ private struct ArtistButton<Label: View>: View {
 
   private var showArtist: some View { Button("Show Artist", systemImage: "person", action: open) }
 
-  private func open() { navigation.open(.artist(artist.id)) }
+  private func open() { session.open(artist, in: navigation) }
 
   private func perform(_ action: QueueAction, newestFirst: Bool = false) {
     session.perform(action, artistID: artist.id, newestFirst: newestFirst, in: player)

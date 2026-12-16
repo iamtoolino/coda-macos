@@ -18,6 +18,8 @@ These rules hold on every page. Their sizes, type, colours and motion values are
   order: Home, Artists, Albums.
 - Steps in quick succession, such as a held key, show their page without motion.
 - With Reduce Motion, pages only fade.
+- A page keeps arriving while its content loads. The first results of a search fade in; later ones
+  replace them at once.
 - The toolbar, the playback controls and the queue stay still.
 
 ## BP-UI-3 Exceptions to system controls
@@ -33,6 +35,7 @@ is listed here, with its reason also beside the code.
 | Song rows in the search results | a system list can't stand in a page that scrolls as one with other sections |
 | Hidden button for Esc | SwiftUI gives a view without the keyboard no Esc |
 | Empty toolbar item without a connection | the title bar is lower without one, and the window's buttons would jump |
+| Empty toolbar item over the queue, as wide as the room beside the buttons | with room for it the system shows the search as an open field, never as a magnifier |
 | Now Playing measured for its cover | no system container makes one view as large as the room the others leave |
 | Playback capsule | the system has no transport bar; its buttons and volume slider are the system's |
 | Seek line | a `Slider` moves in steps with each time update and draws no line this thin, and a continuous fill in SwiftUI redraws every frame |
@@ -129,9 +132,9 @@ is listed here, with its reason also beside the code.
 
 ## BP-UI-11 Artists and Albums
 
-- Artists starts with the artists of the albums played last, without compilations. All artists
-  follow by name under their letters. Articles such as "The" don't count, and names that don't start
-  with A to Z come last.
+- Artists starts with the artists of the albums played last, without compilations. The gaps in their
+  row grow until one more artist fits. All artists follow by name under their letters. Articles such
+  as "The" don't count, and names that don't start with A to Z come last.
 - Letters typed in Artists go to the first name that starts with them. Within a second of a letter,
   Space belongs to the name and doesn't pause. The filter finds them
   anywhere in a name, without regard to accents.
@@ -143,6 +146,8 @@ is listed here, with its reason also beside the code.
 
 ## BP-UI-12 Search
 
+- The search is a magnifier in the toolbar. It opens as a field as wide as the queue, whose button
+  steps aside to the left.
 - The results come over the current page while text is in the field, from the first letter. Clearing
   the field brings that page back; a page opened from the results stays.
 - Typing on a page opened from the results goes back to them. Leaving them with Back or for another

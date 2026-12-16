@@ -10,7 +10,8 @@ struct PlaylistDetailView: View {
   @State private var errorMessage: String?
 
   var body: some View {
-    let playlist = playlist ?? session.cachedPlaylist(id: playlistID)
+    let loaded = playlist ?? session.cachedPlaylist(id: playlistID)
+    let playlist = loaded ?? session.openedPlaylist(id: playlistID)
     Group {
       if let playlist {
         DetailPageFrame(kind: .playlist) {
@@ -24,7 +25,9 @@ struct PlaylistDetailView: View {
         } header: {
           PlaylistHeader(playlist: playlist) { perform($0, playlist) }
         } content: {
-          if playlist.songs.isEmpty {
+          if loaded == nil {
+            placeholder
+          } else if playlist.songs.isEmpty {
             ContentUnavailableView(
               "No Songs", systemImage: "music.note.list", description: Text("Save a queue as a playlist to fill it."))
           } else {
@@ -32,7 +35,7 @@ struct PlaylistDetailView: View {
           }
         }
       } else {
-        PagePlaceholder(name: "Playlist", errorMessage: errorMessage) { Task { await load() } }
+        placeholder
       }
     }
     .navigationTitle(playlist?.name ?? "Playlist")
@@ -40,14 +43,18 @@ struct PlaylistDetailView: View {
     .task(id: session.savedPlaylistCount) { await load() }
   }
 
+  private var placeholder: some View {
+    PagePlaceholder(name: "Playlist", errorMessage: errorMessage) { Task { await load() } }
+  }
+
   private func picture(_ playlist: RemotePlaylist) -> some View {
     DetailPageCover(artworkID: playlist.coverArt, name: playlist.name)
       .playlistDragSource(playlist.id)
-      .contextMenu { PlaylistMenuItems { perform($0, playlist) } }
+      .contextMenu { PlaylistMenuItems { perform($0, playlist) }.disabled(playlist.songs.isEmpty) }
   }
 
   private func perform(_ action: QueueAction, _ playlist: RemotePlaylist) {
-    session.perform(action, songs: playlist.songs, in: player)
+    session.perform(action, songs: playlist.songs, playlistName: playlist.name, in: player)
   }
 
   private func refresh() {

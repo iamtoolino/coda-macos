@@ -38,12 +38,30 @@ final class QueueColumn {
 
 /// The inspector's content: the list on a darker surface up to the window's top.
 struct QueueColumnContent: View {
+  @EnvironmentObject private var nowPlaying: NowPlayingPresentationController
+  @Environment(LibrarySearch.self) private var search
+  @Environment(QueueColumn.self) private var queueColumn
+  @State private var width = CodaWindowMetrics.queueMinimumWidth
+  /// Room for the magnifier and the button, too little for a field.
+  private static let roomForButtons: CGFloat = 185
+
   var body: some View {
     QueueList()
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
       .background {
         QueueColumnSurface()
           .ignoresSafeArea()
+      }
+      // In the column's part of the toolbar, also while the column is hidden: without room there for a field the system
+      // shows the search as a magnifier. The empty item takes that room, as `.searchToolbarBehavior` is for iOS only.
+      .toolbar {
+        ToolbarItem { Color.clear.frame(width: max(0, width - Self.roomForButtons), height: 1).accessibilityHidden(true) }
+          .sharedBackgroundVisibility(.hidden)
+          .hidden(search.fieldIsOpen || !queueColumn.isShown || nowPlaying.isPresented)
+        ToolbarSpacer(.flexible)
+        ToolbarItem { QueueColumnToggle() }
+          .hidden(search.fieldIsOpen)
       }
   }
 }
@@ -73,18 +91,21 @@ struct QueueColumnToggle: View {
   }
 }
 
-/// Another client saved a newer queue (REQ-QUEUE-4). Only here while there is an offer.
+/// Another client saved a newer queue (REQ-QUEUE-4).
 struct ContinueFromButton: View {
   @State private var isOpen = false
-  let queue: RemotePlayQueue
+  /// Nil while the toolbar hides the button.
+  let queue: RemotePlayQueue?
 
   var body: some View {
-    Button(queue.continueTitle, systemImage: "laptopcomputer.and.iphone") { isOpen = true }
+    let title = queue?.continueTitle ?? "Continue"
+    Button(title, systemImage: "laptopcomputer.and.iphone") { isOpen = true }
       .badge(Text(" "))
-      .help(queue.continueTitle)
+      .help(title)
       .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-        ContinueFromOffer(queue: queue, isOpen: $isOpen)
+        if let queue { ContinueFromOffer(queue: queue, isOpen: $isOpen) }
       }
+      .onChange(of: queue == nil) { isOpen = false }
   }
 }
 

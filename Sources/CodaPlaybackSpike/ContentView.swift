@@ -128,15 +128,16 @@ struct ContentView: View {
       SectionSwitch(
         isCompact: !queueIsPresented.wrappedValue && pageWidth < CodaWindowMetrics.sectionWordsMinimumWidth)
     }
-    // Not in the column's part of the toolbar: the open search field fills that and would push them into ».
     ToolbarSpacer(.flexible)
-    // Hidden, not left out: an item that goes while the search field is open leaves the others in ».
+    // Hidden, not left out or empty, here and below: an item that comes or goes leaves others in », or the open search
+    // field wider than the queue column.
     ToolbarItem { NowPlayingVolume(showsVolume: $showsVolume) }
       .hidden(!nowPlayingPresentation.isPresented)
-    if let queue = queueHandoff.continueQueue {
-      ToolbarItem { ContinueFromButton(queue: queue) }
-    }
+    ToolbarItem { ContinueFromButton(queue: queueHandoff.continueQueue) }
+      .hidden(queueHandoff.continueQueue == nil)
+    // Beside the open search field, which fills the queue column's part of the toolbar and would push it into ».
     ToolbarItem { QueueColumnToggle() }
+      .hidden(!search.fieldIsOpen)
   }
 
   /// Now Playing takes the whole window, and the column comes back as it was.
@@ -324,7 +325,8 @@ private struct LibraryPageFrame: ViewModifier {
   let page: LibraryRoute?
 
   func body(content: Content) -> some View {
-    content
+    // One view for the arrival to move: on the page itself it would end when the content takes the place of "Loading".
+    ZStack { content }
       .safeAreaPadding(.top, 16)
       .navigationBarBackButtonHidden()
       .modifier(PageArrival(page: page))

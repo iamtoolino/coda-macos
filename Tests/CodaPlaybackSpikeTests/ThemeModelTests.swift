@@ -88,9 +88,9 @@ struct ThemeModelTests {
     #expect(theme.page.palette == red)
     #expect(theme.page.cover != nil)
 
-    theme.pathChanged(["p"])
+    theme.pathChanged([.album("p")])
     #expect(theme.page.palette == red)
-    await theme.showAlbumPage(albumID: "p", cover: cover("p"))
+    await theme.showPage(.album("p"), cover: cover("p"))
     #expect(theme.page.palette == green && theme.window == theme.page)
     #expect(theme.nowPlaying.palette == red)
 
@@ -99,10 +99,10 @@ struct ThemeModelTests {
     theme.nowPlayingChanged(isPresented: false)
     #expect(theme.window.palette == green)
 
-    // An artist page over the album, back, and back to the section.
-    theme.pathChanged(["p", nil])
+    // A page without colours of its own over the album, back, and back to the section.
+    theme.pathChanged([.album("p"), .search])
     #expect(theme.page.palette == red)
-    theme.pathChanged(["p"])
+    theme.pathChanged([.album("p")])
     #expect(theme.page.palette == green)
     theme.pathChanged([])
     #expect(theme.page.palette == red)
@@ -111,13 +111,31 @@ struct ThemeModelTests {
     #expect(theme.page == .brand && theme.nowPlaying == .brand && theme.nowPlayingArtwork == nil)
   }
 
+  @Test("BP-COL-1: an artist's page takes its colours from the artist's picture, and teal without one")
+  func artistPage() async {
+    let (red, green, blue) = (await palette("a"), await palette("p"), await palette("b"))
+    let theme = connectedModel()
+    theme.songChanged(current: song("1", cover: "a"), next: nil)
+    await wait { theme.playing != nil }
+    // An album and an artist may share an id.
+    theme.pathChanged([.album("x"), .artist("x")])
+    await theme.showPage(.album("x"), cover: cover("b"))
+    await theme.showPage(.artist("x"), cover: cover("p"))
+    #expect(theme.page.palette == green && theme.nowPlaying.palette == red)
+    theme.pathChanged([.album("x")])
+    #expect(theme.page.palette == blue)
+    theme.pathChanged([.artist("y")])
+    await theme.showPage(.artist("y"), cover: nil)
+    #expect(theme.page == .brand)
+  }
+
   @Test("BP-COL-1: one cover gives the window and Now Playing the same colour, from its small rendition")
   func oneColourPerCover() async {
     let red = await palette("a")
     covers.renditions = [cover("a").nowPlayingURL: .blue]
     let theme = connectedModel()
-    theme.pathChanged(["a"])
-    await theme.showAlbumPage(albumID: "a", cover: cover("a"))
+    theme.pathChanged([.album("a")])
+    await theme.showPage(.album("a"), cover: cover("a"))
     theme.songChanged(current: song("1", cover: "a"), next: nil)
     await wait { theme.playing != nil }
     #expect(theme.window.palette == red && theme.window == theme.nowPlaying)
@@ -159,13 +177,13 @@ struct ThemeModelTests {
   func lateAlbumPageIsDropped() async {
     let green = await palette("p")
     let theme = connectedModel()
-    theme.pathChanged(["p"])
+    theme.pathChanged([.album("p")])
     covers.late = [cover("b").thumbnailURL]
-    let early = Task { await theme.showAlbumPage(albumID: "p", cover: cover("b")) }
+    let early = Task { await theme.showPage(.album("p"), cover: cover("b")) }
     await wait { covers.loads.contains(cover("b").thumbnailURL) }
     theme.pathChanged([])
-    theme.pathChanged(["p"])
-    await theme.showAlbumPage(albumID: "p", cover: cover("p"))
+    theme.pathChanged([.album("p")])
+    await theme.showPage(.album("p"), cover: cover("p"))
     covers.release(cover("b").thumbnailURL)
     await early.value
     #expect(theme.page.palette == green)
@@ -280,7 +298,7 @@ struct ThemeModelTests {
     backend.emit(.automaticallyAdvanced)
     await wait { theme.page.palette == blue }
     navigation.open(.album("p"))
-    await theme.showAlbumPage(albumID: "p", cover: cover("p"))
+    await theme.showPage(.album("p"), cover: cover("p"))
     #expect(theme.page.palette == green)
     navigation.back()
     #expect(theme.page.palette == blue)

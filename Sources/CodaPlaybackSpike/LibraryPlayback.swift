@@ -55,6 +55,12 @@ extension AppSession {
     navigation.open(.album(album.id))
   }
 
+  /// The artist's page, with what is known of it already.
+  func open(_ artist: RemoteArtist, in navigation: LibraryNavigation) {
+    noteOpenedArtist(artist)
+    navigation.open(.artist(artist.id))
+  }
+
   /// The song's album from that song on, or the song alone when it has no album.
   func playAlbum(from song: RemoteSong, in player: PlayerController) {
     guard let albumID = song.albumId?.nonEmpty else { return perform(.play, songs: [song], in: player) }
