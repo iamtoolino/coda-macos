@@ -219,6 +219,7 @@ private struct ArtistAlbumRow: View {
   let pageArtistID: String
   let namesArtist: Bool
   @State private var isHovered = false
+  @State private var showsPlay = false
 
   var body: some View {
     let isCurrent = player.currentEntry?.albumID == album.id
@@ -231,7 +232,7 @@ private struct ArtistAlbumRow: View {
           .frame(width: Self.yearWidth, alignment: .leading)
         ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: .small))
           .frame(width: Self.coverSize, height: Self.coverSize)
-          .coverMarks(size: Self.coverSize, rating: session.rating(for: album), chip: isHovered ? nil : chip)
+          .coverMarks(size: Self.coverSize, rating: session.rating(for: album), chip: showsPlay ? nil : chip)
         VStack(alignment: .leading, spacing: 2) {
           Text(album.name)
             .font(.system(size: 15))
@@ -255,15 +256,15 @@ private struct ArtistAlbumRow: View {
     .accessibilityValue(spokenMarks(rating: session.rating(for: album), chip: chip))
     .accessibilityAction(named: "Play", play)
     .overlay(alignment: .bottomLeading) {
-      if isHovered {
-        CoverPlayButton(coverSize: Self.coverSize, help: unfinished == nil ? "Play \(album.name)" : "Resume \(album.name)", action: play)
-          .padding(.leading, Self.yearWidth + Self.spacing)
-          .padding(.bottom, (Self.height - Self.coverSize) / 2)
-          .accessibilityHidden(true)
-      }
+      CoverPlayButton(
+        isShown: showsPlay, coverSize: Self.coverSize, help: unfinished == nil ? "Play \(album.name)" : "Resume \(album.name)", action: play
+      )
+      .padding(.leading, Self.yearWidth + Self.spacing)
+      .padding(.bottom, (Self.height - Self.coverSize) / 2)
     }
     .hoverPlate(isHovered)
     .onHover { isHovered = $0 }
+    .onPointerRest { showsPlay = $0 }
     .contextMenu { AlbumContextMenu(album: album, pageArtistID: pageArtistID) }
   }
 

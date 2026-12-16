@@ -93,24 +93,60 @@ private struct CoverChipView: View {
   }
 }
 
-/// ▶ on a cover under the pointer, in the chip's corner.
+extension View {
+  /// Told when the pointer comes to rest on a cover or its row, and when it leaves, so that what the pointer only passes
+  /// stays as it is (BP-DL-10). What `change` shows and hides fades.
+  func onPointerRest(_ change: @escaping @MainActor (Bool) -> Void) -> some View { modifier(PointerRest(change: change)) }
+}
+
+/// Times the rest itself: `onHover` has no delay of its own.
+private struct PointerRest: ViewModifier {
+  let change: @MainActor (Bool) -> Void
+  @State private var isInside = false
+
+  func body(content: Content) -> some View {
+    content
+      .onHover { isInside in
+        self.isInside = isInside
+        if !isInside { withAnimation(Motion.coverRestOut) { change(false) } }
+      }
+      .task(id: isInside) {
+        guard isInside, (try? await Task.sleep(for: Motion.coverRestDelay)) != nil, isInside else { return }
+        withAnimation(Motion.coverRestIn) { change(true) }
+      }
+      // A cover that goes from under the pointer isn't told that the pointer left.
+      .onDisappear {
+        isInside = false
+        change(false)
+      }
+  }
+}
+
+/// ▶ on a cover the pointer rests on, in the chip's corner.
 struct CoverPlayButton: View {
+  let isShown: Bool
   let coverSize: CGFloat
   let help: String
   let action: () -> Void
 
   var body: some View {
     let size: CGFloat = coverSize < 180 ? 28 : 36
-    Button(action: action) {
-      Image(systemName: "play.fill")
-        .font(.system(size: size * 0.4, weight: .semibold))
-        .frame(width: size - 12, height: size - 12)
+    // Stays while the button comes and goes: without it the glass changes its tone as it fades.
+    GlassEffectContainer {
+      if isShown {
+        Button(action: action) {
+          Image(systemName: "play.fill")
+            .font(.system(size: size * 0.4, weight: .semibold))
+            .frame(width: size - 12, height: size - 12)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .help(help)
+        .padding(coverSize < 96 ? 4 : 8)
+      }
     }
-    .buttonStyle(.glass)
-    .buttonBorderShape(.circle)
-    .help(help)
-    .accessibilityLabel(help)
-    .padding(coverSize < 96 ? 4 : 8)
+    // The cover or its row has a Play action of its own.
+    .accessibilityHidden(true)
   }
 }
 

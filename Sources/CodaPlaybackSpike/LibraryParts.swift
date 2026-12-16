@@ -158,7 +158,7 @@ struct CountedHeading: View {
 /// cover and which would take the trackpad swipe from Back and Forward (BP-UI-3).
 struct PagedSection<Content: View>: View {
   let title: String
-  /// Names the item under the pointer.
+  /// Names the item the pointer rests on.
   var readout: String?
   let count: Int
   let pageSize: Int
@@ -246,7 +246,8 @@ struct CoverRows<Item: Identifiable, Cover: View>: View {
         GridRow {
           ForEach(0..<columns, id: \.self) { column in
             if let item = items[safe: items.startIndex + row * columns + column] {
-              cover(item)
+              // A new cover when another item takes the place, so the pointer's rest never passes to it.
+              cover(item).id(item.id)
             } else {
               Color.clear.frame(width: size, height: size)
             }
@@ -267,11 +268,11 @@ struct AlbumCoverButton: View {
   let size: CGFloat
   /// A pie where the user left the album, and ▶ goes on from there.
   var resumes = false
-  /// For VoiceOver: what the page shows of the cover under the pointer (REQ-UI-8).
+  /// For VoiceOver: what the page shows of the cover the pointer rests on (REQ-UI-8).
   var spokenDetail = ""
-  /// Told when the pointer comes and goes.
-  var hover: (Bool) -> Void = { _ in }
-  @State private var isHovered = false
+  /// Told when the pointer comes to rest on the cover and when it leaves.
+  var pointerRest: (Bool) -> Void = { _ in }
+  @State private var showsPlay = false
 
   var body: some View {
     let isCurrent = player.currentEntry?.albumID == album.id
@@ -282,7 +283,7 @@ struct AlbumCoverButton: View {
     Button(action: open) {
       ArtworkImage(url: session.artworkURL(id: album.artworkID, purpose: size > 96 ? .standard : .small))
         .frame(width: size, height: size)
-        .coverMarks(size: size, rating: rating, chip: isHovered ? nil : chip)
+        .coverMarks(size: size, rating: rating, chip: showsPlay ? nil : chip)
     }
     .buttonStyle(.plain)
     .focusEffectDisabled(false)
@@ -290,16 +291,13 @@ struct AlbumCoverButton: View {
     .accessibilityValue(spokenMarks(rating: rating, chip: chip, detail: spokenDetail))
     .accessibilityAction(named: "Play") { session.play(album, unfinished: unfinished, in: player) }
     .overlay(alignment: .bottomLeading) {
-      if isHovered {
-        CoverPlayButton(coverSize: size, help: "\(unfinished == nil ? "Play" : "Resume") \(album.name)") {
-          session.play(album, unfinished: unfinished, in: player)
-        }
-        .accessibilityHidden(true)
+      CoverPlayButton(isShown: showsPlay, coverSize: size, help: "\(unfinished == nil ? "Play" : "Resume") \(album.name)") {
+        session.play(album, unfinished: unfinished, in: player)
       }
     }
-    .onHover {
-      isHovered = $0
-      hover($0)
+    .onPointerRest {
+      showsPlay = $0
+      pointerRest($0)
     }
     .contextMenu { AlbumContextMenu(album: album) }
     .albumDragSource(album.id)

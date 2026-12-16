@@ -108,11 +108,12 @@ is listed here, with its reason also beside the code.
   Album Rating Badges is on.
 - At the bottom left the playing album shows the playing indicator. Home's Recently Played and artist
   pages mark an unfinished album there with a pie of how far it got.
-- Under the pointer ▶ takes that corner. It resumes an album marked with a pie (BP-AR-1) and plays
+- When the pointer rests on a cover, ▶ takes that corner. It resumes an album marked with a pie (BP-AR-1) and plays
   any other from its start.
 - Covers carry no heart.
-- Smaller covers carry no marks. Where they can be played, the whole cover dims under the pointer
-  and shows ▶.
+- Smaller covers carry no marks. Where they can be played, the whole cover dims and shows ▶
+  when the pointer rests on it or its row.
+- A pointer that only passes changes nothing on a cover or in a heading.
 
 ## BP-UI-8 Artist page
 
@@ -134,7 +135,7 @@ is listed here, with its reason also beside the code.
 
 - The big cover is the album played last, the wall beside it the ones before. Neither shows the
   playing album, which the queue and the playback controls show already.
-- Covers without text are named in their section's heading line while the pointer is on them:
+- Covers without text are named in their section's heading line while the pointer rests on them:
   Recently Played with the last play and an unfinished album's song, Favourites with artist and year.
 - Favourites has the newest mark first and keeps the playing album. An album leaves it at once when
   its mark is removed, and comes first once a new mark is saved.
@@ -182,8 +183,8 @@ is listed here, with its reason also beside the code.
 - It opens with ⌘E or from the controls (BP-UI-4), and by itself after a minute without input while
   music plays. BP-UI-1 says how it closes.
 - The player stands on the left, Up Next on the right. Without room for both the player stands alone,
-  with the album's stars and heart after the song title, which is cut before them, and the album and its
-  year after the artist.
+  with the album and its year after the artist and without stars and heart. The menus still rate and mark
+  the album.
 - Up Next lists what plays, with the songs already played:
   - a playlist, from when it is started until another queue starts or songs are added after its end.
     It keeps its name through other edits;

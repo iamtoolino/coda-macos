@@ -149,7 +149,7 @@ Which covers carry which mark is [BP-UI-7](ui.md#bp-ui-7-marks-on-album-covers).
 | under 64 (rows, search, Playlists, queue) | none, and no rating in the text line either; rate from the context menu | none on the cover: speaker glyph (11, `text` accent) before the title |
 | 64–159 (Home wall 76, Favourites up to 104, Albums grid, discography 64) | 16 square, number 10, inset 5 | round chip 16, bottom-left, white glyph on dark glass |
 | 160–299 (Home's big cover, large Albums grid) | 20 square, number 12, inset 7 | round chip 20, bottom-left |
-| Album, Playlist and Artist page, Now Playing | none: stars and heart in the header | none: the song row shows it |
+| Album, Playlist and Artist page, Now Playing | none: an album's stars and heart are in the header, in Now Playing in Up Next's heading | none: the song row shows it |
 
 - **Badge:** dark glass (black 78 %, a 0.5 white 14 % edge), radius 28 % of its size, top-right. Only when rated.
 - **Never the word "Playing":** a glyph scales to small covers where a word would not. Badge and chip sizes follow the
@@ -210,7 +210,7 @@ System controls first (ADR-0006). The ones of Coda's own are listed with their r
   in the `text` accent.
 - **Tiles** (New in Library, Albums grid): the cover, then the name (`body` medium) and "artist · year" (`detail`), one
   line each, cut at the end. No text over covers except badges and chips. Home's wall and Favourites have no text: the
-  heading line names the cover under the pointer (BP-UI-10).
+  heading line names the cover the pointer rests on (BP-UI-10).
 - **Shelves:** pages of whole covers, ‹ › at the heading's right, a 0.26 s slide; never a cut-off cover at rest.
 - **Hairlines:** only the inspector's divider (the system's).
 
@@ -219,11 +219,14 @@ System controls first (ADR-0006). The ones of Coda's own are listed with their r
 - **Objects:** every album, artist, playlist and song opens on a click, plays on ▶, drags and has a context menu
   (REQ-UI-6). A single click never starts playback except on ▶.
 - **Hover:** nothing lifts. Covers from 64 show ▶ bottom-left only (28 glass circles, 36 on covers from 180; inset 4
-  under 96, 8 from 96), with no fade. A row with a cover under 64 shows the hover plate and dims that cover (black 45 %)
+  under 96, 8 from 96). A row with a cover under 64 shows the hover plate and dims that cover (black 45 %)
   with `play.fill` centred on it (white semibold, about 0.28 × the cover, never under 11): a click on the cover plays, a
   click on the text still opens or selects. That holds for search albums (plays the album) and songs, Home Playlists
   (plays the playlist) and playlist songs (plays from that song). Not on artist circles, queue rows, page pictures or Now
   Playing. Rows without a cover keep ▶ in the number column. Keyboard focus shows the same controls.
+- **Rest:** ▶ comes once the pointer has rested on the cover or its row for 300 ms, and fades in. With it comes the name in
+  the heading line, and the chip in its corner goes. All of it fades back as soon as the pointer leaves. A pointer that only
+  passes changes nothing but a row's plate, which has no wait. Until ▶ shows, a click there opens or selects.
 - **The capsule's cover** never shows ▶: under the pointer the cover and song line dim the cover (black 42 %, 55 % with
   Increase Contrast) under `arrow.up.left.and.arrow.down.right`, fading in 0.12 s and out 0.18 s; a click opens Now
   Playing.
@@ -265,6 +268,7 @@ Type-select works in every list of names.
 | a root starting over, a search's first results | fade only, 0.18 s (`Motion.sectionFade`) |
 | a step less than 150 ms after the one before | instant |
 | shelf paging | 0.26 s slide |
+| ▶ and the name of a cover the pointer rests on | after 300 ms, in 0.2 s, out 0.12 s, ease-out (`Motion.coverRest…`) |
 | Now Playing's volume opening and closing | 0.28 s spring without bounce |
 | Now Playing opening and closing | 0.34 s ease-in-out for everything it changes (`NowPlayingPresentationMotion`) |
 | accent change | 0.35 s cross-fade of the backdrop |

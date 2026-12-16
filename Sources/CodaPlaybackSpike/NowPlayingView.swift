@@ -35,7 +35,6 @@ struct NowPlayingView: View {
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var presentation: NowPlayingPresentationController
   @Environment(LibraryNavigation.self) private var navigation
-  @Environment(ThemeModel.self) private var theme
   /// Worked out only for another queue or song, not for each change of the volume.
   @State private var run: UpNextRun?
   /// The playing album, once known.
@@ -88,18 +87,13 @@ struct NowPlayingView: View {
         NowPlayingCover(entry: entry)
           .frame(width: layout.coverSize, height: layout.coverSize)
         VStack(alignment: .leading, spacing: 4) {
-          HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(entry.title)
-              .font(.system(size: 26, weight: .bold))
-              .foregroundStyle(CodaInk.primary)
-              .lineLimit(1)
-              .help(entry.title)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .accessibilityAddTraits(.isHeader)
-            // Beside Up Next they are in its heading.
-            if layout.upNextWidth == nil, entry.albumID != nil { AlbumMarks(album: album, accent: theme.nowPlaying) }
-          }
-          .frame(height: 31)
+          Text(entry.title)
+            .font(.system(size: 26, weight: .bold))
+            .foregroundStyle(CodaInk.primary)
+            .lineLimit(1)
+            .help(entry.title)
+            .accessibilityAddTraits(.isHeader)
+            .frame(height: 31)
           NowPlayingCredit(
             entry: entry,
             // Beside Up Next the album's name is in its heading.

@@ -258,6 +258,7 @@ private struct AlbumRow: View {
   let album: RemoteAlbum
   let isMatch: Bool
   @State private var isHovered = false
+  @State private var showsPlay = false
 
   var body: some View {
     let isPlaying = player.currentEntry?.albumID == album.id ? player.isPlaying : nil
@@ -288,13 +289,14 @@ private struct AlbumRow: View {
     .accessibilityValue(rowAccessibilityValue(isPlaying: isPlaying, isMatch: isMatch))
     .accessibilityAction(named: "Play", play)
     .overlay(alignment: .leading) {
-      if isHovered {
+      if showsPlay {
         SmallCoverPlayButton(coverSize: Self.coverSize, help: "Play \(album.name)", action: play)
           .accessibilityHidden(true)
       }
     }
     .hoverPlate(isHovered)
     .onHover { isHovered = $0 }
+    .onPointerRest { showsPlay = $0 }
     .contextMenu { AlbumContextMenu(album: album) }
     .albumDragSource(album.id)
   }

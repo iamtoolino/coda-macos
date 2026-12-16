@@ -144,12 +144,12 @@ private struct RecentlyPlayed: View {
   let last: RemoteAlbum
   let earlier: [RemoteAlbum]
   let layout: HomeLayout
-  @State private var hoveredID: String?
+  @State private var restedID: String?
   @State private var glow: Color?
 
   var body: some View {
     // Looked up, so an album that leaves from under the pointer is no longer named.
-    let hovered = hoveredID.flatMap { id in ([last] + earlier).first { $0.id == id } }
+    let rested = restedID.flatMap { id in ([last] + earlier).first { $0.id == id } }
     HStack(alignment: .top, spacing: HomeLayout.heroToWall) {
       cover(last, size: layout.heroSize)
         .background {
@@ -160,7 +160,7 @@ private struct RecentlyPlayed: View {
           }
         }
       PagedSection(
-        title: "Recently Played", readout: hovered.map { HomeFacts.readout($0, place: albumResume.places[$0.id]) },
+        title: "Recently Played", readout: rested.map { HomeFacts.readout($0, place: albumResume.places[$0.id]) },
         count: earlier.count, pageSize: layout.wallColumns * HomeLayout.wallRows
       ) { range in
         CoverRows(
@@ -179,8 +179,8 @@ private struct RecentlyPlayed: View {
     AlbumCoverButton(
       album: album, size: size, resumes: true,
       spokenDetail: HomeFacts.spokenReadout(album, place: albumResume.places[album.id])
-    ) { isInside in
-      if isInside { hoveredID = album.id } else if hoveredID == album.id { hoveredID = nil }
+    ) { rests in
+      if rests { restedID = album.id } else if restedID == album.id { restedID = nil }
     }
   }
 }
@@ -206,11 +206,11 @@ private struct NewInLibrary: View {
 private struct Favourites: View {
   let albums: [RemoteAlbum]
   let layout: HomeLayout
-  @State private var hoveredID: String?
+  @State private var restedID: String?
 
   var body: some View {
     PagedSection(
-      title: "Favourites", readout: albums.first { $0.id == hoveredID }.map(HomeFacts.favouriteReadout), count: albums.count,
+      title: "Favourites", readout: albums.first { $0.id == restedID }.map(HomeFacts.favouriteReadout), count: albums.count,
       pageSize: layout.favouriteColumns * HomeLayout.favouriteRows
     ) { range in
       CoverRows(
@@ -222,8 +222,8 @@ private struct Favourites: View {
         AlbumCoverButton(
           album: album, size: layout.favouriteCover,
           spokenDetail: album.releaseYear.map(String.init) ?? ""
-        ) { isInside in
-          if isInside { hoveredID = album.id } else if hoveredID == album.id { hoveredID = nil }
+        ) { rests in
+          if rests { restedID = album.id } else if restedID == album.id { restedID = nil }
         }
       }
     }
@@ -257,6 +257,7 @@ private struct PlaylistRow: View {
   @Environment(LibraryNavigation.self) private var navigation
   let playlist: RemotePlaylist
   @State private var isHovered = false
+  @State private var showsPlay = false
 
   var body: some View {
     Button {
@@ -284,13 +285,14 @@ private struct PlaylistRow: View {
     .focusEffectDisabled(false)
     .accessibilityAction(named: "Play") { perform(.play) }
     .overlay(alignment: .leading) {
-      if isHovered {
+      if showsPlay {
         SmallCoverPlayButton(coverSize: Self.coverSize, help: "Play \(playlist.name)") { perform(.play) }
           .accessibilityHidden(true)
       }
     }
     .hoverPlate(isHovered)
     .onHover { isHovered = $0 }
+    .onPointerRest { showsPlay = $0 }
     .contextMenu { PlaylistMenuItems(perform: perform) }
     .playlistDragSource(playlist.id)
   }

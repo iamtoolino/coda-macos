@@ -136,7 +136,7 @@ struct SongRow: View {
   /// Nil when another song is the current one.
   let isPlaying: Bool?
   let play: () -> Void
-  @State private var isHovered = false
+  @State private var showsPlay = false
 
   var body: some View {
     let ink = RowInk(isSelected: isSelected)
@@ -144,7 +144,7 @@ struct SongRow: View {
       ArtworkImage(url: coverURL)
         .frame(width: coverSize, height: coverSize)
         .overlay {
-          if isHovered { SmallCoverPlayButton(coverSize: coverSize, help: "Play from \(song.title)", action: play) }
+          if showsPlay { SmallCoverPlayButton(coverSize: coverSize, help: "Play from \(song.title)", action: play) }
         }
       VStack(alignment: .leading, spacing: 2) {
         PlayingTitle(
@@ -163,7 +163,7 @@ struct SongRow: View {
     .fadesWithTheme(theme.page)
     .frame(height: height)
     .contentShape(Rectangle())
-    .onHover { isHovered = $0 }
+    .onPointerRest { showsPlay = $0 }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(
       [song.title, song.artistName, song.albumName, spokenDuration(song.duration ?? 0)].compactMap(\.nonEmpty)

@@ -400,4 +400,8 @@ enum Motion {
   static let sectionFade = Arrival(travel: 0, duration: 0.18)
   /// A step this soon after the one before is instant (key repeat, mashing ‹).
   static let instantStepInterval: Duration = .milliseconds(150)
+  /// ▶ and the name of a cover the pointer rests on.
+  static let coverRestDelay: Duration = .milliseconds(300)
+  static let coverRestIn = Animation.easeOut(duration: 0.2)
+  static let coverRestOut = Animation.easeOut(duration: 0.12)
 }
