@@ -298,7 +298,7 @@ private struct ArtistButton<Label: View>: View {
       label.contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .accessibilityLabel([artist.name, artist.albumCount.map { countLabel($0, "album") }].compactMap { $0 }.joined(separator: ", "))
     .accessibilityValue(rowAccessibilityValue(isPlaying: isPlaying, isMatch: isMatch))
     // Various Artists isn't played as a whole (BP-UI-8).

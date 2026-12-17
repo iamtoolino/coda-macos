@@ -102,6 +102,29 @@ struct LibraryInteractionTests {
     #expect(!listHasKeyboard(in: window))
   }
 
+  @Test("BP-DL-8: covers, rows, stars and the heart show their focus ring in a window that turns rings off")
+  func focusRingComesBackInsideTheWindow() {
+    final class Seen { var ring: [String: Bool] = [:] }
+    struct Probe: View {
+      @Environment(\.isFocusEffectEnabled) private var ring
+      let name: String
+      let seen: Seen
+      var body: some View {
+        seen.ring[name] = ring
+        return Color.clear
+      }
+    }
+    let seen = Seen()
+    let view = NSHostingView(
+      rootView: VStack {
+        Probe(name: "other button", seen: seen)
+        Probe(name: "cover", seen: seen).showsFocusRing()
+      }.focusEffectDisabled())
+    view.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
+    view.layoutSubtreeIfNeeded()
+    #expect(seen.ring == ["other button": false, "cover": true])
+  }
+
   @Test("REQ-PLAT-2: Space goes to an input method that is composing")
   func spaceConfirmsComposedText() throws {
     final class TextView: NSTextView {

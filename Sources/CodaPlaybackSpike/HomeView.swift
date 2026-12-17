@@ -276,7 +276,7 @@ private struct PlaylistRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .accessibilityAction(named: "Play") { perform(.play) }
     .overlay(alignment: .leading) {
       if showsPlay {

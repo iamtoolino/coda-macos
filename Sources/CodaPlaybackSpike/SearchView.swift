@@ -289,7 +289,7 @@ private struct AlbumRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .accessibilityLabel([album.name, AlbumFacts.artistAndYear(album)].compactMap(\.nonEmpty).joined(separator: ", "))
     .accessibilityValue(rowAccessibilityValue(isPlaying: isPlaying, isMatch: isMatch))
     .accessibilityAction(named: "Play", play)
@@ -323,7 +323,7 @@ private struct SongResultRow: View {
     .hoverPlate()
     .onTapGesture(count: 2, perform: play)
     .focusable(interactions: .activate)
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .onKeyPress(.return) {
       play()
       return .handled

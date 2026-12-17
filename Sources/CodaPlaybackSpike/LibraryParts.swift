@@ -137,7 +137,7 @@ private struct ShowAllButton: View {
       .buttonStyle(.link)
       .foregroundStyle(theme.page.text)
       .font(.system(size: 12))
-      .focusEffectDisabled(false)
+      .showsFocusRing()
       .accessibilityLabel("Show All \(title)")
   }
 }
@@ -232,7 +232,7 @@ struct PagedSection<Content: View>: View {
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .disabled(!isEnabled)
     .help(label)
     .accessibilityLabel("\(label), \(title)")
@@ -294,7 +294,7 @@ struct AlbumCoverButton: View {
         .coverMarks(size: size, rating: rating, chip: showsPlay ? nil : chip)
     }
     .buttonStyle(.plain)
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .accessibilityLabel([album.name, album.artistName].compactMap(\.nonEmpty).joined(separator: ", "))
     .accessibilityValue(spokenMarks(rating: rating, chip: chip, detail: spokenDetail))
     .accessibilityAction(named: "Play") { session.play(album, unfinished: unfinished, in: player) }

@@ -15,6 +15,10 @@ enum CodaWindowMetrics {
 }
 
 extension View {
+  /// The ring the window's other buttons go without (BP-DL-8). `focusEffectDisabled(false)` can't bring it back: like
+  /// `disabled(_:)` it never undoes what a view around it has switched off.
+  func showsFocusRing() -> some View { environment(\.isFocusEffectEnabled, true) }
+
   fileprivate func windowMinimum() -> some View {
     frame(minWidth: CodaWindowMetrics.minimumWidth, minHeight: CodaWindowMetrics.minimumHeight)
   }

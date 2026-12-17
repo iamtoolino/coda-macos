@@ -200,7 +200,7 @@ private struct ArtistAlbumList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled(false)
+        .showsFocusRing()
         .help(order)
         .accessibilityLabel(order)
       }
@@ -255,7 +255,7 @@ private struct ArtistAlbumRow: View {
       .libraryDragSource(.album(album.id))
     }
     .buttonStyle(.plain)
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .accessibilityLabel([album.name, album.releaseYear.map(String.init), detail(spoken: true)].compactMap { $0 }.joined(separator: ", "))
     .accessibilityValue(spokenMarks(rating: session.rating(for: album), chip: chip))
     .accessibilityAction(named: "Play", play)

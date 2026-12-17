@@ -191,7 +191,7 @@ struct PlayMenuButton<MenuItems: View>: View {
     }
     .buttonStyle(.plain)
     // The window turns focus rings off; these two keep theirs for keyboard navigation.
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .frame(height: 28)
     .glassEffect(.regular.interactive(), in: .capsule)
     .fixedSize()
@@ -231,7 +231,7 @@ struct RatingStars: View {
     }
     .font(.system(size: 14))
     .buttonStyle(.plain)
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .disabled(isUpdating)
     // A disabled star may miss the pointer leaving.
     .onChange(of: isUpdating) { if isUpdating { hovered = nil } }
@@ -287,7 +287,7 @@ private struct FavouriteHeart: View {
     }
     .toggleStyle(.button)
     .buttonStyle(.plain)
-    .focusEffectDisabled(false)
+    .showsFocusRing()
     .padding(.horizontal, -2)
     .padding(.vertical, -4)
     .onHover { isHovered = $0 }
