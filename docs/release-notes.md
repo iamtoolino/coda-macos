@@ -1,5 +1,51 @@
 # Release notes
 
+## Coda 3.0.0
+
+### What's new
+
+Coda has a new interface, from the Home page to Now Playing.
+
+- **Home** shows the albums you played last, with a small pie on those you didn't finish. Below them come new albums, your favourites and your playlists.
+- **Favourites:** mark an album with the heart beside its stars. Favourites have a shelf on Home and a sort in Albums.
+- **Now Playing** takes the whole window and shows the playing album or playlist beside the cover.
+- **Artist pages** separate albums, EPs and singles, live albums, compilations and appearances on other albums.
+- **Search** opens from every page and shows results from the first letter.
+- **The queue** is a column that you show or hide in any window size.
+- **The playback controls** show the cover and song with a thin seek line. Click the cover to open Now Playing.
+- **More keyboard shortcuts:** ⌘1 to ⌘3 for the sections, ⌘] for Forward, ⌘L for the current song, ⌥⌘I for the queue, ⇧⌘F for Favourite and 0 to 5 to rate the album in Now Playing.
+
+### Improvements and fixes
+
+- Coda keeps its queue on this Mac and brings it back at launch, even if another app has saved its own since. Signing out deletes it.
+- A queue from another device is offered by a button in the toolbar. Coda no longer moves you to Home for it.
+- Quitting Coda while it is paused no longer overwrites a newer queue from another device.
+- If the server can't be reached, Coda keeps trying and connects once it answers.
+- When a song can't be played, Coda says so and keeps its place. A finished queue stays listed and can be played again.
+- Names, searches and logins with a plus sign now work.
+- "Now playing" is reported to the server only when a song really plays.
+
+### Security
+
+- Over https, Coda now checks the server's certificate for music too, not only for the library and covers. If you use Coda over https outside your home network, please update.
+
+### Changed or removed
+
+- Albums can no longer be sorted by Most Played, and artists are always sorted by name.
+- Home no longer has Continue Listening. Unfinished albums are marked in Recently Played instead, and ▶ resumes them. The Recent Releases shelf is gone too; the sort in Albums stays.
+- The toolbar no longer names the place while you scroll. Headings in Artists and Albums do that now.
+- A server address that contains a login (`https://user:password@…`) is no longer accepted. Enter the username and password in their own fields.
+
+### Installation
+
+Requires macOS 26 and Apple Silicon. Download the ZIP, extract Coda, and move it to Applications.
+
+Coda is not Developer ID signed or notarized. If macOS blocks the downloaded app, after verifying you trust this release, run:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Coda.app
+```
+
 ## Coda 2.4.0
 
 ### What's new

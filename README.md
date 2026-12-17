@@ -7,31 +7,23 @@ Website: [coda-macos.vercel.app](https://coda-macos.vercel.app/)
 
 Coda is an independent community project and is not affiliated with or endorsed by Navidrome.
 
-<p align="center">
-  <img src="screenshots/Home.png" width="49%" alt="Coda home screen">
-  <img src="screenshots/Album.png" width="49%" alt="Coda album view">
-</p>
-
-<p align="center">
-  <img src="screenshots/nowplaying.png" width="49%" alt="Coda Now Playing screen">
-  <img src="screenshots/search.png" width="49%" alt="Coda search results">
-</p>
-
 ## Highlights
 
 - Artwork-led native macOS design with album-derived colors and Liquid Glass controls.
-- Album-first browsing with chronological discographies, multidisc releases, ratings, and search.
-- While you scroll Albums or Artists, the toolbar quietly names what is on screen, such as
-  "Added in September" or "A – C".
+- Album-first browsing: artist pages separate albums, EPs and singles, live albums, compilations and
+  appearances, and multidisc releases show their discs.
+- Ratings and favourites, with a shelf of favourite albums on Home.
+- Search from every page, with results from the first letter.
 - Proper artist credits: compilations show each track's artist, and Various Artists opens as a
   compilation collection.
-- A visible, editable queue with drag-and-drop, album grouping, and queue handoff.
-  In narrow windows it slides in from the right edge.
-- Original-format playback with sample-exact gapless transitions in common formats, plus seeking,
-  scrobbling, and saved queue restoration.
-- Optional ReplayGain (Playback → ReplayGain) that picks album or track gain automatically.
+- A visible, editable queue beside the page, with drag-and-drop, album grouping, saving as a playlist
+  and handoff between devices. Coda brings its own queue back at launch.
 - Home marks unfinished albums and picks them up where you left off.
-- Native media keys, macOS Now Playing integration, and a dedicated immersive Now Playing view.
+- An immersive Now Playing view with the playing album or playlist beside the cover.
+- Original-format playback with sample-exact gapless transitions in common formats, plus seeking and
+  scrobbling.
+- Optional ReplayGain (Playback → ReplayGain) that picks album or track gain automatically.
+- Native media keys and macOS Now Playing integration.
 
 ## Install
 
@@ -70,6 +62,8 @@ configured by the user.
 
 Artwork responses are cached only in memory and are discarded when Coda exits. The artwork cache
 does not intentionally write OpenSubsonic authentication values or request URLs to disk.
+
+The queue is kept in a private file on this Mac, without login or server address.
 
 ## License
 
