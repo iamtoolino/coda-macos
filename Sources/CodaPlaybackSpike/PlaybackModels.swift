@@ -166,9 +166,9 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
   }
 }
 
-/// A length as the server says it, within bounds in which lengths can be added up without overflowing.
+/// A length, count or rating as the server says it, within bounds in which many can be added up without overflowing.
 @propertyWrapper
-struct BoundedSeconds: Codable, Hashable, Sendable {
+struct BoundedCount: Codable, Hashable, Sendable {
   var wrappedValue: Int?
 
   init(wrappedValue: Int?) { self.wrappedValue = wrappedValue }
@@ -181,8 +181,8 @@ struct BoundedSeconds: Codable, Hashable, Sendable {
 }
 
 extension KeyedDecodingContainer {
-  func decode(_ type: BoundedSeconds.Type, forKey key: Key) throws -> BoundedSeconds {
-    try decodeIfPresent(type, forKey: key) ?? BoundedSeconds(wrappedValue: nil)
+  func decode(_ type: BoundedCount.Type, forKey key: Key) throws -> BoundedCount {
+    try decodeIfPresent(type, forKey: key) ?? BoundedCount(wrappedValue: nil)
   }
 }
 
@@ -202,7 +202,7 @@ struct RemoteSong: Codable, Identifiable, Hashable, Sendable {
   var track: Int? = nil
   var discNumber: Int? = nil
   var discSubtitle: String? = nil
-  @BoundedSeconds var duration: Int? = nil
+  @BoundedCount var duration: Int? = nil
   var year: Int? = nil
   var suffix: String? = nil
   var type: String? = nil
@@ -241,13 +241,13 @@ struct RemoteAlbum: Decodable, Identifiable, Hashable, Sendable {
   var isCompilation: Bool? = nil
   var artistId: String? = nil
   var coverArt: String? = nil
-  var songCount: Int? = nil
-  @BoundedSeconds var duration: Int? = nil
+  @BoundedCount var songCount: Int? = nil
+  @BoundedCount var duration: Int? = nil
   var created: String? = nil
   var year: Int? = nil
   var originalReleaseDate: ItemDate? = nil
   var releaseDate: ItemDate? = nil
-  var userRating: Int? = nil
+  @BoundedCount var userRating: Int? = nil
   var discTitles: [RemoteDiscTitle]? = nil
   var genre: String? = nil
   var genres: [RemoteName]? = nil
@@ -308,7 +308,7 @@ struct RemotePlaylist: Decodable, Identifiable, Hashable, Sendable {
   let id: String
   let name: String
   var songCount: Int? = nil
-  @BoundedSeconds var duration: Int? = nil
+  @BoundedCount var duration: Int? = nil
   var changed: String? = nil
   var coverArt: String? = nil
   var owner: String? = nil

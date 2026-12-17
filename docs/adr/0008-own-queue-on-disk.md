@@ -25,6 +25,11 @@ back when it connects. The server's saved queue is for handing over between clie
   its place and the playlist's name. Stream and cover addresses carry the login and are made again.
   The account is a digest.
 - Clear Queue and Sign Out delete it. A finished queue is kept and starts from its first song.
+- Undo Clear Queue belongs to the playback window, also when Clear Queue is chosen with Coda Status in
+  front. It goes with signing out and with any other login, because the songs' addresses carry the
+  login. Connecting again with the same login keeps it.
+- Not Now is kept in Coda's settings as one digest of the account and the declined queue. Signing out
+  deletes it.
 
 ## Context
 

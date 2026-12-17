@@ -71,6 +71,15 @@ struct DiscographyTests {
     #expect(ArtistFacts.facts([], rating: { _ in nil }).isEmpty)
   }
 
+  @Test("the artist's facts survive absurd counts and ratings from the server")
+  func absurdArtistFacts() throws {
+    let json = #"{"id":"a","name":"A","songCount":9223372036854775807,"userRating":9223372036854775807}"#
+    let album = try JSONDecoder().decode(RemoteAlbum.self, from: Data(json.utf8))
+    #expect(ArtistFacts.facts([album, album], rating: \.userRating).map(\.label) == ["Songs", "Rating"])
+    let plain = try JSONDecoder().decode(RemoteAlbum.self, from: Data(#"{"id":"a","name":"A"}"#.utf8))
+    #expect(plain.songCount == nil && plain.userRating == nil)
+  }
+
   @Test("the playlist's words name its size, its albums and who made it")
   func playlistFacts() {
     let songs = ["a", "a", "b"].enumerated().map {

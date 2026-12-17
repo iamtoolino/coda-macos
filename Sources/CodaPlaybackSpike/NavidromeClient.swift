@@ -15,7 +15,7 @@ enum CodaURLSessions {
   }
 }
 
-struct NavidromeConfiguration: Sendable {
+struct NavidromeConfiguration: Equatable, Sendable {
   static let clientName = makeClientName(deviceName: currentComputerName())
 
   let serverURL: URL

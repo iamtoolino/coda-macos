@@ -21,18 +21,35 @@ struct OwnQueueTests {
     #""playQueue":{"changedBy":"\#(NavidromeConfiguration.clientName)","entry":[{"id":"8","title":"Eight"}]}"#
 
   /// Coda as it starts: the queue is empty until the session connects.
-  private func launch(_ session: AppSession, username: String = "listener") async -> (player: PlayerController, coordinator: QueueHandoffCoordinator) {
+  private func launch(
+    _ session: AppSession, username: String = "listener", defaults: UserDefaults? = nil
+  ) async -> (player: PlayerController, coordinator: QueueHandoffCoordinator) {
     let player = PlayerController(backend: TestPlaybackBackend())
-    let coordinator = QueueHandoffCoordinator(session: session, player: player, ownQueues: OwnQueueStore(url: url))
-    let server = session.configuration!.serverURL.absoluteString
-    await session.logIn(server: server, username: username, password: "secret")
-    await settle()
+    let coordinator = QueueHandoffCoordinator(
+      session: session, player: player, ownQueues: OwnQueueStore(url: url), defaults: defaults)
+    await logIn(session, username: username)
     return (player, coordinator)
+  }
+
+  private func logIn(_ session: AppSession, username: String = "listener", password: String = "secret") async {
+    await session.logIn(
+      server: session.configuration!.serverURL.absoluteString, username: username, password: password)
+    await settle()
   }
 
   /// Lets what the player and the session published arrive.
   private func settle() async {
     for _ in 0..<20 { await Task.yield() }
+  }
+
+  /// Clears the queue as one event of the user's, which is over.
+  private func clearing(_ player: PlayerController) -> UndoManager {
+    let undo = UndoManager()
+    undo.groupsByEvent = false
+    undo.beginUndoGrouping()
+    player.clearQueue(undoManager: undo)
+    undo.endUndoGrouping()
+    return undo
   }
 
   @Test("REQ-QUEUE-5: the queue comes back after a restart, paused where it was")
@@ -214,6 +231,75 @@ struct OwnQueueTests {
     first.coordinator.keepOwnQueueBeforeQuitting()
     let after = await launch(session, username: "another")
     #expect(after.player.queue.map(\.sourceID) == ["8"])
+  }
+
+  @Test("ADR-0008: Undo Clear Queue stays for the same login, and goes with another login or account")
+  func undoAfterReconnecting() async {
+    for (username, password, stays) in [
+      ("listener", "secret", true), ("listener", "changed", false), ("another", "secret", false),
+    ] {
+      let session = await StubServer.connectedSession()
+      let started = await launch(session)
+      session.play(songs: songs, startsPlaying: false, with: started.player)
+      let undo = clearing(started.player)
+      await settle()
+      await logIn(session, username: username, password: password)
+      #expect(undo.canUndo == stays)
+      undo.undo()
+      #expect(started.player.queue.count == (stays ? 3 : 0))
+    }
+  }
+
+  @Test("ADR-0008: Undo Clear Queue, and Redo, go with signing out")
+  func undoAfterSigningOut() async {
+    for undoes in [false, true] {
+      let session = await StubServer.connectedSession()
+      let started = await launch(session)
+      session.play(songs: songs, startsPlaying: false, with: started.player)
+      let undo = clearing(started.player)
+      if undoes { undo.undo() }
+      #expect(undoes ? undo.canRedo : undo.canUndo)
+      await session.signOut()
+      #expect(!undo.canUndo && !undo.canRedo)
+    }
+  }
+
+  @Test("REQ-QUEUE-4: Not Now lasts over reconnecting and restarting, until a client saves again or the user signs out")
+  func notNowLasts() async throws {
+    let suite = "coda-tests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let saved = Mutex(Self.others)
+    let session = await StubServer.connectedSession(["getPlayQueue": .reply { _ in saved.withLock { $0 } }])
+    let first = await launch(session, defaults: defaults)
+    await first.coordinator.refreshRemoteQueue()
+    #expect(first.coordinator.continueQueue != nil)
+    first.coordinator.declineOffer()
+
+    await logIn(session)
+    await first.coordinator.refreshRemoteQueue()
+    #expect(first.coordinator.continueQueue == nil)
+    let second = await launch(session, defaults: defaults)
+    await second.coordinator.refreshRemoteQueue()
+    #expect(second.coordinator.continueQueue == nil)
+    let kept = try #require(defaults.string(forKey: QueueHandoffCoordinator.declinedQueueKey))
+    #expect(kept.count == 64 && kept.allSatisfy(\.isHexDigit), "a digest only (REQ-PRIV-2)")
+
+    // Another account has not been asked.
+    await logIn(session, username: "another")
+    await second.coordinator.refreshRemoteQueue()
+    #expect(second.coordinator.continueQueue != nil)
+
+    // The same songs, saved again.
+    await logIn(session)
+    saved.withLock { $0 = $0.replacing("2026-01-01", with: "2026-01-02") }
+    await second.coordinator.refreshRemoteQueue()
+    #expect(second.coordinator.continueQueue != nil)
+    second.coordinator.declineOffer()
+    #expect(defaults.string(forKey: QueueHandoffCoordinator.declinedQueueKey) != kept)
+
+    await session.signOut()
+    #expect(defaults.string(forKey: QueueHandoffCoordinator.declinedQueueKey) == nil)
   }
 
   @Test("ADR-0008: the newest write wins, also over a delete before it")

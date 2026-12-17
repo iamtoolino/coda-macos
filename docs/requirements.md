@@ -12,7 +12,8 @@ linked from each area.
 - **REQ-PLAT-2** Coda follows native macOS behaviour for keyboard focus, first click, inactive
   windows, accessibility, menus and window resizing. Shortcuts that are also text keys (Space, ⌘←,
   ⌘→, ⌘↑, ⌘⌫) edit the text while a text field is in use, and window commands wait while a sheet or
-  alert is open. Back and Forward also work with the trackpad swipe and the mouse's side buttons.
+  alert is open. Space presses a button that has the keyboard, and else plays or pauses, also from a
+  list. Back and Forward also work with the trackpad swipe and the mouse's side buttons.
 - **REQ-PLAT-3** Coda responds to media keys and publishes the current track to macOS Now Playing.
 
 ## Server and account (SRV)
@@ -61,7 +62,8 @@ linked from each area.
 - **REQ-QUEUE-4** Coda supports OpenSubsonic queue handoff with other clients. A queue
   from another client is offered by a toolbar button that shows only while there is an offer. Coda
   never changes the page, scrolls or closes Now Playing for it. An offer comes only while nothing plays
-  here. Not Now drops it until a client saves its queue again.
+  here. Not Now drops it until a client saves its queue again or the user signs out, also over a
+  reconnection or a restart.
 - **REQ-QUEUE-5** Coda keeps its own queue on this Mac and restores it on launch, paused at its
   place, whatever other clients saved ([ADR-0008](adr/0008-own-queue-on-disk.md)). A place saved at
   the very end of a song resumes just before that end.
@@ -78,7 +80,7 @@ linked from each area.
 - **REQ-PLAY-6** When a song cannot be played, Coda says so and keeps its place: Play tries the same
   song again from where it stopped, or from the start if it never played.
 - **REQ-PLAY-7** When the queue has finished, it stays listed, the playback controls stay visible and
-  Play starts it again from its first song.
+  Play starts it again from its first song. Songs added to it become the current ones, paused.
 - **REQ-PLAY-8** Volume and mute have menu commands and shortcuts.
 
 ## Appearance (UI)
@@ -89,9 +91,9 @@ linked from each area.
 - **REQ-UI-2** Now Playing is a dedicated immersive view whose cover, background and accents follow
   every track change.
 - **REQ-UI-3** Navigating from Now Playing (toolbar, menu, artist or album link) opens the new page
-  beneath it, then Now Playing closes over it. Now Playing closes only through its cover, Esc, Back,
-  ⌘E or a step in the library ([interface behaviour](behaviour/ui.md)). It never opens by itself
-  while a sheet or alert is open.
+  beneath it, then Now Playing closes over it. What else closes it is in
+  [interface behaviour](behaviour/ui.md#bp-ui-1-closing-now-playing). It never opens by itself while
+  a sheet or alert is open.
 - **REQ-UI-4** A cover keeps its picture until the next one has loaded. A missing cover is a symbol
   on a grey square, never an empty slot.
 - **REQ-UI-5** Coda uses the system's controls. Each exception is listed with its reason in

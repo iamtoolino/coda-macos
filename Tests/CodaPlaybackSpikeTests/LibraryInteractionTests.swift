@@ -2,6 +2,7 @@ import AppKit
 import AudioToolbox
 import Combine
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import CodaPlaybackSpike
@@ -79,6 +80,26 @@ struct LibraryInteractionTests {
     #expect(TextFieldKeys.typeSpace(in: textView))
     #expect(textView.string == "a b")
     #expect(!TextFieldKeys.typeSpace(in: nil))
+  }
+
+  @Test("REQ-PLAT-2: Space is a list's only while the list itself has the keyboard, not a button in a row")
+  func spaceInAListIsForTheListItself() throws {
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: List { Button("Play") {} }.listStyle(.sidebar))
+    window.layoutIfNeeded()
+    func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
+    let table = try #require(views(window.contentView!).first { $0 is NSTableView })
+    window.makeFirstResponder(table)
+    #expect(listHasKeyboard(in: window))
+    // A focused button of a row is a view of its own inside the table.
+    let inRow = NSTextView()
+    table.addSubview(inRow)
+    window.makeFirstResponder(inRow)
+    #expect(!listHasKeyboard(in: window))
+    window.makeFirstResponder(nil)
+    #expect(!listHasKeyboard(in: window))
   }
 
   @Test("REQ-PLAT-2: Space goes to an input method that is composing")

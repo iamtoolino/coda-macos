@@ -217,6 +217,27 @@ struct PlaybackTests {
     #expect(backend.loadCalls.last?.autoplay == true)
   }
 
+  @Test("REQ-PLAY-7: songs dropped into a finished queue wait there as the current ones, paused")
+  func songsInsertedIntoAFinishedQueue() {
+    for isDroppedBeforeLast in [true, false] {
+      let backend = TestPlaybackBackend()
+      let player = PlayerController(backend: backend)
+      let queue = failingQueue()
+      player.replaceQueue(queue, startAt: queue.count - 1, startsPlaying: true, playlistName: "P")
+      backend.hasLoadedItem = false
+      backend.emit(.finished)
+
+      let added = failingQueue()
+      player.insert(added, before: isDroppedBeforeLast ? queue.last?.id : nil)
+      #expect(player.currentEntry?.id == added.first?.id)
+      #expect(player.queue.count == queue.count + added.count)
+      #expect(!player.isPlaying)
+      #expect(backend.loadCalls.last?.url == added.first?.url)
+      #expect(backend.loadCalls.last?.autoplay == false)
+      #expect(player.playlistName == nil)
+    }
+  }
+
   @Test("REQ-QUEUE-5: a place saved at a song's end starts just before that end")
   func savedPlaceAtTheEndStartsBeforeIt() {
     #expect(PlayerController.startPosition(235, durationSeconds: 235) == 233)

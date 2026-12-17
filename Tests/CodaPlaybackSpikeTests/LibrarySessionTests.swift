@@ -204,7 +204,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [StubServer.self]
     let session = AppSession(
-      loadCredentials: false, urlSession: URLSession(configuration: configuration), saveLogin: { _ in })
+      loadCredentials: false, urlSession: URLSession(configuration: configuration), saveLogin: { _ in },
+      deleteLogin: {})
     await session.logIn(server: "http://\(host)", username: "listener", password: "secret")
     #expect(session.hasEstablishedConnection)
     return session

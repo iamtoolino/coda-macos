@@ -7,6 +7,8 @@ These rules hold on every page. Their sizes, type, colours and motion values are
 
 - Now Playing closes through its cover, Esc, Back, ⌘E or a step in the library. A click beside its
   content does nothing.
+- It closes by itself when nothing is left to show: the queue has ended or is emptied, or the
+  connection is lost.
 - Back closes Now Playing first and leaves the page beneath it as it was.
 - A step in the library changes the page beneath Now Playing without motion. Now Playing then fades
   out over the new page. Opening the search is such a step.
@@ -36,7 +38,7 @@ is listed here, with its reason also beside the code.
 | --- | --- |
 | Event monitor for a click below a list's rows | SwiftUI gives a list no such click, and it clears the selection as in the Finder |
 | Tracking the list row under the pointer | a list hands a double-click its whole selection, not the row it hit |
-| Passing Space from a list to the Playback menu | a list keeps the key for finding a row by typing |
+| Passing Space from a list to the Playback menu | a list keeps the key for finding a row by typing; a button in a row still takes it first |
 | Song rows in the search results | a system list can't stand in a page that scrolls as one with other sections |
 | Hidden button for Esc | SwiftUI gives a view without the keyboard no Esc |
 | Empty toolbar item without a connection | the title bar is lower without one, and the window's buttons would jump |

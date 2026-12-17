@@ -28,8 +28,11 @@ struct OwnQueue: Codable, Equatable, Sendable {
   }
 
   static func account(_ configuration: NavidromeConfiguration) -> String {
-    SHA256.hash(data: Data("\(configuration.serverURL.absoluteString)\n\(configuration.username)".utf8))
-      .map { String(format: "%02x", $0) }.joined()
+    digest("\(configuration.serverURL.absoluteString)\n\(configuration.username)")
+  }
+
+  static func digest(_ text: String) -> String {
+    SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
   }
 }
 

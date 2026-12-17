@@ -35,7 +35,8 @@ struct CodaPlaybackSpikeApp: App {
     _playlistSaver = StateObject(
       wrappedValue: QueuePlaylistSaveCoordinator(session: session)
     )
-    let queueHandoff = QueueHandoffCoordinator(session: session, player: player, ownQueues: OwnQueueStore())
+    let queueHandoff = QueueHandoffCoordinator(
+      session: session, player: player, ownQueues: OwnQueueStore(), defaults: .standard)
     _queueHandoff = StateObject(wrappedValue: queueHandoff)
     _albumResume = StateObject(
       wrappedValue: AlbumResumeCoordinator(session: session, player: player)
@@ -91,7 +92,12 @@ struct CodaPlaybackSpikeApp: App {
         nowPlayingPresentation: nowPlayingPresentation,
         playlistSaver: playlistSaver
       )
-      CodaPlaybackCommands(session: session, player: player, playlistSaver: playlistSaver)
+      CodaPlaybackCommands(
+        session: session,
+        player: player,
+        nowPlayingPresentation: nowPlayingPresentation,
+        playlistSaver: playlistSaver
+      )
     }
 
     Window("Coda Status", id: "coda-status") {
@@ -110,6 +116,12 @@ struct CodaPlaybackSpikeApp: App {
 @MainActor
 private func windowIsBlocked(_ session: AppSession, _ playlistSaver: QueuePlaylistSaveCoordinator) -> Bool {
   playlistSaver.isPresented || session.actionFailure != nil
+}
+
+/// A disabled item still takes its key. Keys that also belong to text, lists and alerts go without while it is off
+/// (REQ-PLAT-2).
+private func shortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command, isOff: Bool) -> KeyboardShortcut? {
+  isOff ? nil : KeyboardShortcut(key, modifiers: modifiers)
 }
 
 // Menu contents live in Commands types that observe only what they show, so the App body
@@ -207,6 +219,7 @@ private struct CodaLibraryCommands: Commands {
         .disabled(!navigation.canGoForward || isBlocked)
 
       // Finder's Go ▸ Enclosing Folder: from an album to its artist. Not over Now Playing, which hides the album page.
+      let upIsOff = albumPage?.upALevel == nil || nowPlayingPresentation.isPresented || isBlocked
       Button("Up a Level") {
         if let textView = TextFieldKeys.editedText {
           textView.moveToBeginningOfDocument(nil)
@@ -214,8 +227,8 @@ private struct CodaLibraryCommands: Commands {
           albumPage?.upALevel?()
         }
       }
-      .keyboardShortcut(.upArrow, modifiers: [.command])
-      .disabled(albumPage?.upALevel == nil || nowPlayingPresentation.isPresented || isBlocked)
+      .keyboardShortcut(shortcut(.upArrow, isOff: upIsOff))
+      .disabled(upIsOff)
 
       // Arrows, because "[" and "]" need ⌥ on a German keyboard.
       Button("Previous Album") { albumPage?.previousAlbum?() }
@@ -294,6 +307,7 @@ extension FocusedValues {
 private struct CodaPlaybackCommands: Commands {
   @ObservedObject var session: AppSession
   @ObservedObject var player: PlayerController
+  let nowPlayingPresentation: NowPlayingPresentationController
   @ObservedObject var playlistSaver: QueuePlaylistSaveCoordinator
   @FocusedValue(\.typeSelectSpace) private var typeSelectSpace
 
@@ -365,21 +379,17 @@ private struct CodaPlaybackCommands: Commands {
     }
   }
 
-  /// A disabled item still takes its key. These keys also belong to text, lists and alerts, so off, it goes without.
-  private func shortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command, isOff: Bool) -> KeyboardShortcut? {
-    isOff ? nil : KeyboardShortcut(key, modifiers: modifiers)
-  }
-
   private func clearQueueOrEditText() {
     if let textView = TextFieldKeys.editedText {
       textView.deleteToBeginningOfLine(nil)
     } else if NSApp.keyWindow?.sheetParent == nil {
-      player.clearQueue(undoManager: NSApp.keyWindow?.undoManager)
+      // Undone where the queue is, also when the Status window is in front.
+      player.clearQueue(undoManager: nowPlayingPresentation.playbackWindow?.undoManager)
     }
   }
 }
 
-/// Menu shortcuts that are also text keys (Space, ⌘←, ⌘→, ⌘⌫) act on the text while one is edited (REQ-PLAT-2).
+/// Menu shortcuts that are also text keys (Space, ⌘←, ⌘→, ⌘↑, ⌘⌫) act on the text while one is edited (REQ-PLAT-2).
 @MainActor
 enum TextFieldKeys {
   /// The text a pressed key edits in the key window, if any: a focused text field edits through an NSTextView.

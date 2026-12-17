@@ -247,14 +247,18 @@ final class PlayerController: ObservableObject {
       updatedQueue.firstIndex(where: { $0.id == target })
     } ?? updatedQueue.endIndex
     updatedQueue.insert(contentsOf: entries, at: insertionIndex)
-    forgetFinishedPlaylist()
+    // A finished queue goes on with the new songs, as in `enqueue`.
+    guard currentIndex != nil else {
+      forgetFinishedPlaylist()
+      queue = updatedQueue
+      load(index: insertionIndex, position: 0, autoplay: false)
+      return
+    }
     applyReorderedQueue(updatedQueue)
   }
 
   /// Songs added after a playlist's end are no longer the playlist (BP-UI-13).
-  private func forgetFinishedPlaylist() {
-    if currentIndex == nil { playlistName = nil }
-  }
+  private func forgetFinishedPlaylist() { playlistName = nil }
 
   func replaceQueue(
     _ entries: [QueueEntry],
@@ -442,6 +446,12 @@ final class PlayerController: ObservableObject {
     let playlistName: String?
   }
 
+  /// Where a cleared queue waits for Undo.
+  private weak var clearingUndoManager: UndoManager?
+
+  /// Undo and Redo of Clear Queue go, when the cleared songs no longer play or are another account's (ADR-0008).
+  func forgetClearedQueue() { clearingUndoManager?.removeAllActions(withTarget: self) }
+
   /// Clears the queue as one undoable action ("Undo Clear Queue"), so the one-keystroke
   /// clear needs no confirmation.
   func clearQueue(undoManager: UndoManager?) {
@@ -454,6 +464,7 @@ final class PlayerController: ObservableObject {
       playlistName: playlistName
     )
     clear()
+    clearingUndoManager = undoManager
     undoManager?.registerUndo(withTarget: self) { player in
       MainActor.assumeIsolated { player.restoreQueue(snapshot, undoManager: undoManager) }
     }

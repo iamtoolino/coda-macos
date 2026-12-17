@@ -44,10 +44,10 @@ extension View {
   }
 
   /// Space plays or pauses while a list has the keyboard. Its table keeps the key for type-select, so the Playback
-  /// menu never sees it.
+  /// menu never sees it. A button in a row that has the keyboard takes the key itself (REQ-PLAT-2).
   func passesSpaceToPlayback() -> some View {
     onKeyPress(.space, phases: .down) { _ in
-      guard let event = NSApp.currentEvent, event.type == .keyDown,
+      guard listHasKeyboard(in: NSApp.keyWindow), let event = NSApp.currentEvent, event.type == .keyDown,
         NSApp.mainMenu?.performKeyEquivalent(with: event) == true
       else { return .ignored }
       return .handled
@@ -64,6 +64,11 @@ extension View {
     .onEmptyAreaClick(clear)
   }
 }
+
+/// Whether a list itself has the keyboard, not something in one of its rows: SwiftUI gives a list's key handler the keys
+/// of both. Its lists are table views.
+@MainActor
+func listHasKeyboard(in window: NSWindow?) -> Bool { window?.firstResponder is NSTableView }
 
 struct DiscSectionHeading: View {
   let number: Int

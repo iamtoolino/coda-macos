@@ -98,8 +98,11 @@ final class QueueHandoffCoordinator: ObservableObject {
   private let player: PlayerController
   /// Nil where nothing is kept on disk, as in tests.
   private let ownQueues: OwnQueueStore?
-  /// The connected account, and the last one while there is no connection.
-  private var account: String?
+  /// Keeps the answer Not Now; nil in tests that don't need it.
+  private let defaults: UserDefaults?
+  /// The connected login, and the last one while there is no connection.
+  private var configuration: NavidromeConfiguration?
+  private var account: String? { configuration.map(OwnQueue.account) }
   /// The queue put there when connecting, whose arrival in the player is not an edit.
   private var restoredEntryIDs: [UUID]?
   private var cancellables: Set<AnyCancellable> = []
@@ -117,10 +120,13 @@ final class QueueHandoffCoordinator: ObservableObject {
   /// A newer queue from another client, offered in the toolbar (REQ-QUEUE-4).
   @Published private(set) var continueQueue: RemotePlayQueue?
 
-  init(session: AppSession, player: PlayerController, ownQueues: OwnQueueStore? = nil) {
+  init(
+    session: AppSession, player: PlayerController, ownQueues: OwnQueueStore? = nil, defaults: UserDefaults? = nil
+  ) {
     self.session = session
     self.player = player
     self.ownQueues = ownQueues
+    self.defaults = defaults
     observePlayback()
     observeApplicationLifecycle()
     startPeriodicSaves()
@@ -182,11 +188,25 @@ final class QueueHandoffCoordinator: ObservableObject {
     )
   }
 
-  /// Not Now: no offer until a client saves its queue again.
+  /// Not Now: no offer until a client saves its queue again, also after a reconnection or a restart (REQ-QUEUE-4).
   func declineOffer() {
     guard let queue = continueQueue else { return }
     session.markPlayQueueHandled(queue)
+    defaults?.set(declinedMark(of: queue), forKey: Self.declinedQueueKey)
     continueQueue = nil
+  }
+
+  static let declinedQueueKey = "declined-queue"
+
+  /// Tells the queue and its account apart from others, as a digest: no address, name or song (REQ-PRIV-2).
+  private func declinedMark(of queue: RemotePlayQueue) -> String? {
+    account.map { OwnQueue.digest("\($0)\n\(queue.handoffIdentity)") }
+  }
+
+  private func wasAnswered(_ queue: RemotePlayQueue) -> Bool {
+    if session.hasHandledPlayQueue(queue) { return true }
+    guard let declined = defaults?.string(forKey: Self.declinedQueueKey) else { return false }
+    return declined == declinedMark(of: queue)
   }
 
   func refreshRemoteQueue() async {
@@ -288,12 +308,14 @@ final class QueueHandoffCoordinator: ObservableObject {
       }
       .store(in: &cancellables)
 
-    // The queue goes with the login, also while the server doesn't answer (BP-UI-14).
+    // The queue goes with the login, also while the server doesn't answer (BP-UI-14), and so do its undo and Not Now.
     session.$isSigningOut
       .filter { $0 }
       .sink { [weak self] _ in
-        self?.account = nil
+        self?.configuration = nil
         self?.ownQueues?.save(nil)
+        self?.player.forgetClearedQueue()
+        self?.defaults?.removeObject(forKey: Self.declinedQueueKey)
       }
       .store(in: &cancellables)
   }
@@ -455,7 +477,9 @@ final class QueueHandoffCoordinator: ObservableObject {
     }
     ownership = .awaitingInitialQueue(sessionID)
     let previousAccount = account
-    account = session.configuration.map(OwnQueue.account)
+    // Song addresses carry the login, so a cleared queue plays again only with the same one.
+    if configuration != session.configuration { player.forgetClearedQueue() }
+    configuration = session.configuration
     // Another account's songs don't play here.
     if previousAccount != nil, previousAccount != account {
       restoredEntryIDs = []
@@ -473,7 +497,7 @@ final class QueueHandoffCoordinator: ObservableObject {
       allowsOwnedQueueRestore: allowsOwnedQueueRestore,
       localQueueIsEmpty: player.queue.isEmpty,
       localPlaybackIsPlaying: player.isPlaying,
-      queueWasHandled: queue.map(session.hasHandledPlayQueue) ?? false
+      queueWasHandled: queue.map(wasAnswered) ?? false
     ) {
     case .restore:
       guard let queue else { return }
