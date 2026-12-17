@@ -150,6 +150,8 @@ struct SearchResultsView: View {
 
   @State private var results = LibrarySearchResults.empty
   @State private var hasMore = true
+  /// Counts the lists read from their start: a page that belongs to an earlier one is dropped.
+  @State private var lists = 0
   @State private var errorMessage: String?
   @State private var reloads = 0
 
@@ -211,13 +213,14 @@ struct SearchResultsView: View {
       ProgressView()
         .controlSize(.small)
         .frame(maxWidth: .infinity, minHeight: 60)
-        .task(id: results.count) { await load(after: results) }
+        .task(id: [lists, results.count]) { await load(after: results) }
     }
   }
 
   /// The page after `known`; after none, it takes the place of what is shown.
   private func load(after known: LibrarySearchResults) async {
     guard let request = session.sessionRequestContext() else { return }
+    let list = lists
     errorMessage = nil
     func count(_ other: SearchKind) -> Int { kind == other ? Self.pageSize : 0 }
     do {
@@ -225,7 +228,8 @@ struct SearchResultsView: View {
         query, artistCount: count(.artists), albumCount: count(.albums), songCount: count(.songs),
         artistOffset: known.artists.count, albumOffset: known.albums.count, songOffset: known.songs.count)
       // A refresh in the meantime has another end to go on from.
-      guard !Task.isCancelled, session.isCurrent(request), known.isEmpty || known.count == results.count else { return }
+      guard !Task.isCancelled, session.isCurrent(request), known.isEmpty || list == lists else { return }
+      if known.isEmpty { lists += 1 }
       let longer = known.adding(page)
       hasMore = page.count == Self.pageSize && longer.count > known.count
       withAnimation(results.isEmpty ? Motion.sectionFade.animation : nil) { results = longer }

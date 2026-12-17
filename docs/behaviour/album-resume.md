@@ -43,7 +43,8 @@ primitives.
   behavior remain unchanged.
 - This is a bonus feature: failure must leave current playback untouched and need not present a
   blocking error.
-  A failed album lookup or missing resume target does not start track 1 or delete the marker.
+  A failed album lookup starts nothing and deletes no marker. With a missing resume target the marker
+  stays too, and ▶ on the cover plays the album from its start (BP-UI-7).
   The marker is omitted if its target is missing from the loaded album.
 
 ## BP-AR-2 Completion mutation path

@@ -82,13 +82,16 @@ extension AppSession {
     }
   }
 
-  /// Goes on with an unfinished album. When its saved song is gone, what plays stays (BP-AR-1).
+  /// Goes on with an unfinished album. When its saved song is gone, its cover carries no pie and it plays from its
+  /// start (BP-AR-1).
   func resume(_ item: AlbumResumeItem, with player: PlayerController) {
     readThenPlay(startsPlaying: true, in: player) { session in
       guard let page = try await session.readAlbumPage(id: item.album.id) else { return {} }
-      guard let point = AlbumResumePoint(item, in: page) else { return {} }
+      let point = AlbumResumePoint(item, in: page)
       return {
-        session.play(songs: page.songs, startAt: point.index, albumContinuationID: page.album.id, with: player)
+        session.play(
+          songs: page.songs, startAt: point?.index ?? 0, albumContinuationID: point == nil ? nil : page.album.id,
+          with: player)
       }
     }
   }

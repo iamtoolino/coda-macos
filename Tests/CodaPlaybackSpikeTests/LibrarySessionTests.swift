@@ -114,18 +114,15 @@ struct LibraryPlaybackTests {
     #expect(player.currentIndex == 2)
   }
 
-  @Test("BP-AR-1: an unfinished album whose saved song is gone leaves what plays alone")
-  func resumesNothingWithoutItsSong() async {
+  @Test("BP-UI-7: an unfinished album whose saved song is gone plays from its start")
+  func playsFromStartWithoutItsSong() async {
     let session = await StubServer.connectedSession(["getAlbum": answer])
     let player = PlayerController(backend: TestPlaybackBackend())
-    session.play(songs: [RemoteSong(id: "now", title: "Now")], with: player)
-    session.resume(AlbumResumeItem(album: album, anchorSongID: "1", resumeSongID: "gone", changed: ""), with: player)
-    await waitUntil { session.cachedAlbumPage(id: "a") != nil }
-    session.perform(.addToQueue, albums: [album], in: player)
-    await waitUntil { player.queue.count > 1 }
-    #expect(player.queue.map(\.sourceID) == ["now", "1", "2", "3"])
+    let item = AlbumResumeItem(album: album, anchorSongID: "1", resumeSongID: "gone", changed: "")
+    session.play(album, unfinished: item, in: player)
+    await waitUntil { !player.queue.isEmpty }
+    #expect(player.queue.map(\.sourceID) == ["1", "2", "3"])
     #expect(player.currentIndex == 0)
-    #expect(player.isPlaying)
   }
 
   @Test("something played while an album is read wins over it")
